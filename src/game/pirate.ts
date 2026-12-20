@@ -26,7 +26,28 @@ import { hasSkill, type PlayerClass } from './player';
  *             per time in the air). On the ground ↓ is still the low shot.
  *   shadow    a shadow ball trails behind every ball: weaker, less knock-back (not grape shot)
  *   crack     the cannon reloads much faster
+ *
+ * Cannoneer path skills (each builds on the last):
+ *   roll      Roll Down: ride rolling balls; a ball you ride hits harder
+ *   sealegs   Sea Legs: ←/→ while riding pushes the ball that way; jumping off
+ *             gives it a last kick in that direction
+ *   wrought   Wrought Iron: balls last longer
+ *   call      Call of Iron: hold fire and aim up and your rolling balls roll back
+ *             toward you (works while reloading too)
+ *   belly     Iron Belly: run into a ball and it bounces off the way you hit it
+ *   spikes    Davy Jones' Spikes: anything that touches a slow or resting ball
+ *             is pinned in place for a moment (fast balls still bowl)
  */
+export const CANNONEER = {
+  seaLegsPush: 520,
+  seaLegsMax: 720,
+  seaLegsKick: 420,
+  wroughtLife: 1.6,
+  callPull: 650,
+  callMax: 520,
+  bellyKick: 460,
+  pinTime: 1.6,
+};
 export const GUNNER = {
   hotChance: 0.25,
   hotDamage: 1.5,
@@ -98,6 +119,7 @@ function spawnBall(w: World, p: Entity, s: BallSpec, kind: ShotKind) {
   // Don't spawn a ball inside a wall.
   const x = w.map.solid(Math.floor(s.x / 40), Math.floor((s.y - s.r) / 40)) ? p.x : s.x;
   const solid = !kind.grape && !kind.shadow;
+  if (solid && hasSkill(p, 'wrought')) s = { ...s, life: s.life * CANNONEER.wroughtLife };
   return w.add('ball', x, s.y, {
     vx: s.vx,
     vy: s.vy,
@@ -109,7 +131,7 @@ function spawnBall(w: World, p: Entity, s: BallSpec, kind: ShotKind) {
     bounce: 0.55,
     // Grape shot and shadows are just projectiles: nothing stands on them or plugs with them.
     flags: { standable: solid, plug: solid && s.r >= 18 },
-    data: { owner: p.id, r: s.r, k: s.k, life: s.life, max: s.life, hits: [] as number[], spin: 0, ...kind },
+    data: { owner: p.id, r: s.r, k: s.k, life: s.life, max: s.life, hits: [] as number[], spin: 0, spikes: solid && hasSkill(p, 'spikes'), ...kind },
   });
 }
 
@@ -194,10 +216,44 @@ export const pirate: PlayerClass = {
     }
   },
 
-  beforeMove(w, p, _inp, dt) {
+  beforeMove(w, p, inp, dt) {
     const d = p.data;
     d.reload = Math.max(0, d.reload - dt);
     if (p.onGround) d.lifted = false;
+    const dir = inp.ax > 0.05 ? 1 : inp.ax < -0.05 ? -1 : 0;
+
+    // Sea Legs: lean on the ball you're riding to push it, and kick it off as you jump.
+    const ride = p.onGround && p.ground?.ent ? w.get(p.ground.ent) : undefined;
+    const ball = ride?.kind === 'ball' ? ride : undefined;
+    if (hasSkill(p, 'sealegs')) {
+      if (ball && dir) {
+        // Get it rolling, then keep pushing.
+        if (sign(ball.vx) !== dir || Math.abs(ball.vx) < 80) ball.vx = dir * Math.max(80, sign(ball.vx) === dir ? Math.abs(ball.vx) : 0);
+        ball.vx = clamp(ball.vx + dir * CANNONEER.seaLegsPush * dt, -CANNONEER.seaLegsMax, CANNONEER.seaLegsMax);
+        p.vx = 0; // you stay on top while you lean
+      }
+      const left = w.get(d.rideBall);
+      if (!ball && left && !left.gone && p.vy < -200) {
+        left.vx = clamp(left.vx + (dir || p.face) * CANNONEER.seaLegsKick, -CANNONEER.seaLegsMax * 1.3, CANNONEER.seaLegsMax * 1.3);
+        left.data.hits = [];
+        w.emit({ t: 'splat', x: left.x, y: left.y - left.data.r, color: 0xe9ecf7, n: 8 });
+      }
+    }
+    d.rideBall = ball ? ball.id : 0;
+
+    // Call of Iron: holding fire and aiming up calls your rolling balls back (even while reloading).
+    d.calling = hasSkill(p, 'call') && inp.action && inp.up;
+    if (d.calling)
+      for (const b of w.ents) {
+        // Rolling balls answer the call (and keep answering while it lasts).
+        if (b.kind !== 'ball' || b.data.owner !== p.id || b.gone || !b.onGround || (Math.abs(b.vx) < 18 && !(b.data.called > 0)) || b.data.grape || b.data.shadow) continue;
+        if (Math.abs(b.y - p.y) > 240 || Math.abs(b.x - p.x) < 50) continue;
+        const to = sign(p.x - b.x);
+        b.vx = clamp(b.vx + to * CANNONEER.callPull * dt, -CANNONEER.callMax, CANNONEER.callMax);
+        if (Math.abs(b.vx) < 80) b.vx = to * 80; // turn round without stalling
+        if (sign(b.vx) === to) b.data.hits = []; // coming back, it can bowl things over again
+        b.data.called = 0.1;
+      }
     // Shadow balls waiting to follow their shot.
     if (d.shadows?.length) {
       for (const q of d.shadows) q.t -= dt;
@@ -211,7 +267,28 @@ export const pirate: PlayerClass = {
     }
   },
 
-  afterMove() {},
+  afterMove(w, p) {
+    // Iron Belly: run into a ball and it bounces off the way you hit it.
+    if (!hasSkill(p, 'belly') || Math.abs(p.vx) < 80) return;
+    const d = p.data;
+    for (const b of w.ents) {
+      if (b.kind !== 'ball' || b.gone || b.data.grape || b.data.shadow || (b.data.bellyCd ?? 0) > w.time) continue;
+      if (p.onGround && p.ground?.ent === b.id) continue; // riding it, not running into it
+      const r = b.data.r;
+      const dx = b.x - p.x;
+      if (Math.abs(dx) > r + p.hw || p.y < b.y - 2 * r + 8 || p.y - p.h > b.y) continue;
+      if (sign(dx) !== sign(p.vx)) continue;
+      const dir = sign(p.vx);
+      b.vx = dir * Math.max(CANNONEER.bellyKick, Math.abs(p.vx) * 1.8);
+      if (b.onGround) b.vy = -160;
+      b.onGround = false;
+      b.data.hits = [];
+      b.data.bellyCd = w.time + 0.3;
+      w.emit({ t: 'shake', s: 0.05 });
+      w.emit({ t: 'splat', x: b.x - dir * r, y: b.y - r, color: 0xe9ecf7, n: 6 });
+      d.sq = 0.12;
+    }
+  },
   runFactor: (p) => (p.data.charging ? 0.45 : 1),
   canJump: () => true,
   canDash: () => true,
@@ -233,6 +310,7 @@ export const ballBehavior: Behavior = {
   update(w, b, dt) {
     const d = b.data;
     d.life -= dt;
+    if (d.called > 0) d.called -= dt;
     // A downward shot drops through platforms until it reaches solid ground.
     if (d.through) {
       b.dropT = 0.05;
@@ -291,6 +369,8 @@ export const ballBehavior: Behavior = {
           w.emit({ t: 'splat', x: m.x, y: m.y - 20, color: 0xff9a3d, n: 5 });
         }
       } else if (sp <= 130 && !onTop) {
+        // Spiked: whatever touches a slow or resting ball is pinned in place for a moment.
+        if (d.spikes && alive && !m.flags.boss && (m.data.pinT ?? 0) <= 0 && (m.data.pinCd ?? 0) <= w.time) pin(w, m, d.owner);
         // A slow ball is a wall (from the sides; its top is a platform).
         const s = sign(dx) || 1;
         m.x = clamp(b.x + s * (d.r + mr), m.hw, w.map.width - m.hw);
@@ -300,6 +380,33 @@ export const ballBehavior: Behavior = {
     if (d.life <= 0 || b.y > w.map.height + 100) popBall(w, b);
   },
 };
+
+/** Davy Jones' Spikes: hold a monster in place for a moment. */
+function pin(w: World, m: Entity, by: number) {
+  m.data.pinT = CANNONEER.pinTime;
+  m.data.pinX = m.x;
+  m.data.pinY = m.y;
+  m.data.pinCd = w.time + CANNONEER.pinTime + 1;
+  strike(w, m, pct(m, 0.04), 0xc9d1e8, 16, by);
+  w.emit({ t: 'float', x: m.x, y: m.y - 70 * m.size, text: 'pinned!', color: 0xc9d1e8, size: 15 });
+}
+
+/** Keeps pinned monsters where they were pinned until it wears off (or something grabs them). */
+export function pinSystem(w: World, dt: number) {
+  for (const m of w.ents) {
+    if (!(m.data.pinT > 0)) continue;
+    m.data.pinT -= dt;
+    if (m.heldBy || m.gone || m.hp <= 0) {
+      m.data.pinT = 0;
+      continue;
+    }
+    m.x = m.data.pinX;
+    m.y = m.data.pinY;
+    m.vx = m.vy = 0;
+    m.flying = 0;
+    m.stun = Math.max(m.stun, 0.05);
+  }
+}
 
 /** Only someone with the "roll" skill can stay on a ball while it rolls. */
 export function canStandOn(stander: Entity, top: Entity): boolean {

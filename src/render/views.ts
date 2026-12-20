@@ -364,6 +364,7 @@ export class BallView implements View {
   private ball = new Graphics();
   private bar = new Graphics();
   private r = 0;
+  private spiked = false;
 
   constructor() {
     this.root.addChild(this.shadow, this.glow, this.ball, this.bar);
@@ -371,14 +372,24 @@ export class BallView implements View {
 
   sync(b: Entity, x: number, y: number, T: number) {
     const d = b.data;
-    if (d.r !== this.r) {
+    if (d.r !== this.r || !!d.spikes !== this.spiked) {
       this.r = d.r;
+      this.spiked = !!d.spikes;
       const r = d.r;
       // Red hot, shadow and plain balls.
       const fill = d.hot ? 0xb8402a : d.shadow ? 0x3b2758 : 0x2f3448;
       this.ball.clear().circle(0, 0, r).fill(fill).stroke({ width: r < 10 ? 2 : 3, color: DARK });
       this.ball.circle(-r * 0.35, -r * 0.35, r * 0.35).fill({ color: 0xffffff, alpha: 0.22 });
       this.ball.moveTo(r * 0.6, 0).arc(0, 0, r * 0.6, 0, 2).stroke({ width: 2, color: 0xffffff, alpha: 0.18 });
+      if (d.spikes) {
+        // Davy Jones' Spikes: iron spikes all round (they turn with the ball).
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const c = Math.cos(a);
+          const s = Math.sin(a);
+          this.ball.poly([c * r - s * 4, s * r + c * 4, c * (r + 9), s * (r + 9), c * r + s * 4, s * r - c * 4]).fill(0x8a93b3).stroke({ width: 2, color: DARK });
+        }
+      }
       this.shadow.clear().ellipse(0, r - 2, r * 0.9, 4).fill({ color: DARK, alpha: 0.18 });
     }
     const cy = y - d.r;
@@ -389,6 +400,7 @@ export class BallView implements View {
     const gl = this.glow.clear();
     if (d.ridden) gl.circle(x, cy, d.r + 8).fill({ color: 0xff9a3d, alpha: 0.25 + 0.15 * Math.sin(T * 20) });
     if (d.hot) gl.circle(x, cy, d.r + 6).fill({ color: 0xff6b3d, alpha: 0.3 + 0.15 * Math.sin(T * 30) });
+    if (d.called > 0) gl.circle(x, cy, d.r + 10).stroke({ width: 3, color: 0x8fe9ff, alpha: 0.6 + 0.3 * Math.sin(T * 20) });
     const bar = this.bar.clear();
     if (d.life < d.max && d.max > 3) {
       const w = d.r * 1.4;

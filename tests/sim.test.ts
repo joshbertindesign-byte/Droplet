@@ -1793,3 +1793,126 @@ describe('the pirate Gunner path', () => {
     expect(balls(w).length).toBeGreaterThan(6);
   });
 });
+
+import { CANNONEER } from '../src/game/pirate';
+
+describe('the pirate Cannoneer path', () => {
+  const FLAT: Area = {
+    id: 'flat',
+    name: 'Flat',
+    grid: '\n' + [...Array(7).fill('.'.repeat(60)), '#'.repeat(60), '#'.repeat(60)].join('\n'),
+    start: { x: 200, y: 280 },
+  };
+  const setup = (skills: string[]) => {
+    const { world: w, playerId } = createGame(22, FLAT);
+    w.state.regions = [];
+    const p = w.get(playerId)!;
+    p.data.cls = 'pirate';
+    p.data.inv = 1e9;
+    p.data.skills = {};
+    for (const s of skills) p.data.skills[s] = 1;
+    run(w, 5);
+    return { w, p };
+  };
+  const ALL = ['roll', 'sealegs', 'wrought', 'call', 'belly', 'spikes'];
+  const upTo = (id: string) => ALL.slice(0, ALL.indexOf(id) + 1);
+  const shoot = (w: World, p: any, ticks: number, extra: Partial<Input> = {}) => {
+    for (let i = 0; i < ticks; i++) run(w, 1, p.id, { ...emptyInput(), action: true, ...extra });
+    run(w, 1, p.id, { ...emptyInput(), ...extra });
+  };
+  /** Fire a ball and set it resting on the ground at x. */
+  const ballAt = (w: World, p: any, x: number) => {
+    shoot(w, p, 60, { down: true });
+    const b = w.ents.filter((e) => e.kind === 'ball' && !e.gone && !e.data.shadow).pop()!;
+    Object.assign(b, { x, px: x, y: 280, py: 280, vx: 0, vy: 0 });
+    b.data.life = b.data.max = 99;
+    run(w, 3);
+    return b;
+  };
+  const ride = (w: World, p: any, b: any) => {
+    Object.assign(p, { x: b.x, px: b.x, y: b.y - 2 * b.data.r - 2, py: b.y - 2 * b.data.r - 2, vx: 0, vy: 0 });
+    run(w, 20);
+    expect(p.ground?.ent).toBe(b.id);
+  };
+
+  it('is a chain that starts from Roll Down', () => {
+    const { w, p } = setup([]);
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:sealegs'] });
+    expect(p.data.skills.sealegs).toBeUndefined();
+    for (const id of ALL) run(w, 1, p.id, { ...emptyInput(), cmds: [`learn:${id}`] });
+    expect(Object.keys(p.data.skills)).toEqual(ALL);
+  });
+
+  it('Sea Legs: lean on the ball you ride to push it, and kick it off as you jump', () => {
+    const { w, p } = setup(upTo('sealegs'));
+    const b = ballAt(w, p, 400);
+    ride(w, p, b);
+    for (let i = 0; i < 40; i++) run(w, 1, p.id, { ...emptyInput(), ax: 1 });
+    expect(b.vx).toBeGreaterThan(200);
+    expect(p.ground?.ent).toBe(b.id); // still on top
+    const before = b.vx;
+    run(w, 1, p.id, { ...emptyInput(), ax: 1, pressed: { ...emptyInput().pressed, jump: true } });
+    run(w, 1, p.id, { ...emptyInput(), ax: 1 });
+    expect(b.vx).toBeGreaterThan(before + CANNONEER.seaLegsKick * 0.8);
+    // Without the skill, leaning just walks you off.
+    const plain = setup(['roll']);
+    const b2 = ballAt(plain.w, plain.p, 400);
+    ride(plain.w, plain.p, b2);
+    for (let i = 0; i < 40; i++) run(plain.w, 1, plain.p.id, { ...emptyInput(), ax: 1 });
+    expect(Math.abs(b2.vx)).toBeLessThan(50);
+  });
+
+  it('Wrought Iron: balls last longer', () => {
+    const plain = setup(['roll']);
+    shoot(plain.w, plain.p, 60);
+    const life0 = plain.w.ents.find((e) => e.kind === 'ball')!.data.max;
+    const { w, p } = setup(upTo('wrought'));
+    shoot(w, p, 60);
+    expect(w.ents.find((e) => e.kind === 'ball')!.data.max).toBeCloseTo(life0 * CANNONEER.wroughtLife, 3);
+  });
+
+  it('Call of Iron: aiming up while charging calls rolling balls back', () => {
+    const { w, p } = setup(upTo('call'));
+    const b = ballAt(w, p, 600);
+    b.vx = 300;
+    run(w, 1);
+    for (let i = 0; i < 50; i++) run(w, 1, p.id, { ...emptyInput(), action: true, up: true });
+    expect(b.vx).toBeLessThan(0);
+    // Aiming up without the skill does nothing to it.
+    const plain = setup(upTo('wrought'));
+    const b2 = ballAt(plain.w, plain.p, 600);
+    b2.vx = 300;
+    for (let i = 0; i < 50; i++) run(plain.w, 1, plain.p.id, { ...emptyInput(), action: true, up: true });
+    expect(b2.vx).toBeGreaterThan(0);
+  });
+
+  it('Iron Belly: run into a ball and it bounces off the way you hit it', () => {
+    const { w, p } = setup(upTo('belly'));
+    const b = ballAt(w, p, p.x + 120);
+    for (let i = 0; i < 40 && Math.abs(b.vx) < 100; i++) run(w, 1, p.id, { ...emptyInput(), ax: 1 });
+    expect(b.vx).toBeGreaterThan(CANNONEER.bellyKick * 0.8);
+  });
+
+  it("Davy Jones' Spikes: a monster that walks into a resting ball is pinned; fast balls still bowl", () => {
+    const { w, p } = setup(ALL);
+    const b = ballAt(w, p, 700);
+    expect(b.data.spikes).toBe(true);
+    const z = makeZombie(w, 755, 280, false);
+    z.spawn = 0;
+    z.face = -1;
+    z.data.dir = -1;
+    z.data.spd = 60;
+    for (let i = 0; i < 240 && !(z.data.pinT > 0); i++) run(w, 1);
+    expect(z.data.pinT).toBeGreaterThan(0);
+    const x = z.x;
+    run(w, 40);
+    expect(z.x).toBe(x);
+    // A fast spiked ball still throws monsters.
+    const z2 = makeZombie(w, 300, 280, false);
+    z2.spawn = 0;
+    const fast = ballAt(w, p, 200);
+    fast.vx = 600;
+    for (let i = 0; i < 40 && Math.abs(z2.vx) < 100; i++) run(w, 1);
+    expect(Math.abs(z2.vx)).toBeGreaterThan(100);
+  });
+});

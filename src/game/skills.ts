@@ -76,7 +76,20 @@ export const SKILL_TREES: Record<string, SkillPath[]> = {
         { id: 'crack', name: 'Crack-Shot', desc: 'The cannon reloads much faster.', ranks: 1, row: 5, col: 0.5, requires: ['shadow'], real: true },
       ],
     },
-    placeholderPath('pirate', 'B', [{ id: 'roll', name: 'Roll me down', desc: 'Stay on a rolling cannonball and ride it. Balls you ride hit harder.', ranks: 1, row: 0, col: 1, real: true }]),
+    {
+      // Josh's design, 2026-12-20. A straight chain about riding and handling the balls.
+      id: 'pirate.cannoneer',
+      name: 'Cannoneer',
+      rowGate: 0,
+      skills: [
+        { id: 'roll', name: 'Roll Down', desc: 'Stay on a rolling cannonball and ride it. A ball you ride hits harder.', ranks: 1, row: 0, col: 0.5, real: true },
+        { id: 'sealegs', name: 'Sea Legs', desc: 'Hold ←/→ while riding to push the ball that way. Jumping off gives it a last kick in that direction.', ranks: 1, row: 1, col: 0.5, requires: ['roll'], real: true },
+        { id: 'wrought', name: 'Wrought Iron', desc: 'Your cannonballs last longer on the field.', ranks: 1, row: 2, col: 0.5, requires: ['sealegs'], real: true },
+        { id: 'call', name: 'Call of Iron', desc: 'Hold fire and aim up: your rolling cannonballs roll back toward you, bowling over what they meet. Works while reloading too.', ranks: 1, row: 3, col: 0.5, requires: ['wrought'], real: true },
+        { id: 'belly', name: 'Iron Belly', desc: 'Run into a cannonball and it bounces off in the direction you hit it.', ranks: 1, row: 4, col: 0.5, requires: ['call'], real: true },
+        { id: 'spikes', name: "Davy Jones' Spikes", desc: 'Your cannonballs grow iron spikes: anything that touches a slow or resting ball is pinned in place for a moment. Fast balls still bowl.', ranks: 1, row: 5, col: 0.5, requires: ['belly'], real: true },
+      ],
+    },
     placeholderPath('pirate', 'C'),
   ],
   bee: ['A', 'B', 'C'].map((l) => placeholderPath('bee', l)),
