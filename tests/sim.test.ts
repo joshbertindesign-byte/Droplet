@@ -1698,14 +1698,34 @@ describe('the pirate Gunner path', () => {
     expect(balls(w).filter((b) => b.data.owner === p.id).length).toBe(4);
   });
 
-  it('Grape Shot: a quick tap fires a fan of small shot; a longer charge still fires a ball', () => {
+  it('Grape Shot: a quick tap fires the real small ball plus a fan of much weaker pellets', () => {
     const { w, p } = setup(['grape']);
     shoot(w, p, 5);
-    const g = balls(w);
-    expect(g.length).toBe(GUNNER.grapeCount);
-    expect(g.every((b) => b.data.grape && b.data.r < 10 && !b.flags.standable)).toBe(true);
-    const spread = new Set(g.map((b) => Math.round(b.vy)));
-    expect(spread.size).toBe(GUNNER.grapeCount);
+    const all = balls(w);
+    const real = all.filter((b) => !b.data.grape);
+    const pellets = all.filter((b) => b.data.grape);
+    expect(real.length).toBe(1);
+    expect(pellets.length).toBe(GUNNER.grapeCount);
+    expect(pellets.every((b) => b.data.r < 10 && !b.flags.standable)).toBe(true);
+    expect(new Set(pellets.map((b) => Math.round(b.vy))).size).toBe(GUNNER.grapeCount);
+    expect(GUNNER.grapeDamage).toBeLessThan(0.2);
+    // All the pellets together hit weaker than the one real ball.
+    const damage = (pelletsOnly: boolean) => {
+      const t = setup(['grape']);
+      const z = makeZombie(t.w, t.p.x + 200, t.p.y, false);
+      z.spawn = 0;
+      z.data.spd = 0;
+      z.data.lungeCd = 99;
+      z.maxHp = z.hp = 1000;
+      shoot(t.w, t.p, 5, { down: true });
+      for (const b of balls(t.w)) if (!!b.data.grape !== pelletsOnly) b.gone = true;
+      run(t.w, 60);
+      return 1000 - z.hp;
+    };
+    const pelletDamage = damage(true);
+    const ballDamage = damage(false);
+    expect(ballDamage).toBeGreaterThan(0);
+    expect(pelletDamage).toBeLessThan(ballDamage);
     run(w, 200);
     shoot(w, p, 60);
     const b = balls(w).filter((q) => !q.data.grape);
@@ -1754,23 +1774,19 @@ describe('the pirate Gunner path', () => {
     expect(maxBalls(p)).toBe(3); // shadows don't count toward the limit
   });
 
-  it('grape shot is never red hot and gets no shadows', () => {
+  it('grape pellets are never red hot and get no shadows; the real ball in the middle can be both', () => {
     const old = GUNNER.hotChance;
     GUNNER.hotChance = 1;
     try {
       const { w, p } = setup(['hotshot', 'deck', 'grape', 'through', 'shadow']);
       shoot(w, p, 5);
       run(w, 30);
-      const b = balls(w);
-      expect(b.length).toBe(GUNNER.grapeCount);
-      expect(b.some((q) => q.data.hot || q.data.shadow)).toBe(false);
-      // A normal ball still gets both.
-      run(w, 200);
-      shoot(w, p, 40);
-      run(w, 30);
-      const n = balls(w).filter((q) => !q.data.grape);
-      expect(n.some((q) => q.data.hot)).toBe(true);
-      expect(n.some((q) => q.data.shadow)).toBe(true);
+      const pellets = balls(w).filter((q) => q.data.grape);
+      const real = balls(w).filter((q) => !q.data.grape);
+      expect(pellets.length).toBe(GUNNER.grapeCount);
+      expect(pellets.some((q) => q.data.hot || q.data.shadow)).toBe(false);
+      expect(real.some((q) => q.data.hot)).toBe(true);
+      expect(real.some((q) => q.data.shadow)).toBe(true);
     } finally {
       GUNNER.hotChance = old;
     }
