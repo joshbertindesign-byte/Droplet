@@ -16,7 +16,10 @@ export class Rig {
   private mixer: AnimationMixer;
   private actions: Record<string, AnimationAction> = {};
   private info: Record<string, ClipInfo>;
+  /** Lit materials (they can flash and tint); unlit ones (billboard wisps, capes) can't. */
   private materials: MeshStandardMaterial[] = [];
+  /** Every material, with its own transparency, for fading. */
+  private all: { m: Material; transparent: boolean; opacity: number }[] = [];
   current = '';
   /** Seconds since the current clip started. */
   elapsed = 0;
@@ -34,6 +37,7 @@ export class Rig {
       const own = (mat: Material) => {
         const c = mat.clone() as MeshStandardMaterial;
         if (c.emissive) this.materials.push(c);
+        this.all.push({ m: c, transparent: c.transparent, opacity: c.opacity });
         return c;
       };
       m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
@@ -118,13 +122,13 @@ export class Rig {
 
   /** Fade the whole model (corpses fading out, shadows). */
   opacity(a: number) {
-    for (const m of this.materials) {
-      const want = a < 0.999;
+    for (const { m, transparent, opacity } of this.all) {
+      const want = transparent || a < 0.999;
       if (m.transparent !== want) {
         m.transparent = want;
         m.needsUpdate = true;
       }
-      m.opacity = a;
+      m.opacity = opacity * a;
     }
   }
 

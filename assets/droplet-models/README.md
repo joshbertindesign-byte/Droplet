@@ -1,8 +1,21 @@
 # Droplet model integration
 
-This directory holds the 17 revised GLBs. Use these files for the IDs listed below, including the round yellow worker bee. The [original motion pack](../droplet-motion/README.md) still supplies the players, UI, keyring and other props. Its viewer and Blender files show the earlier versions of these enemies. This handoff does not activate the new models in gameplay.
+This directory holds the 18 revised GLBs. Use these files for the IDs listed below, including the round yellow worker bee. The [original motion pack](../droplet-motion/README.md) still supplies the players, UI, keyring and other props. Its viewer and Blender files show the earlier versions of these enemies. This handoff does not activate the new models in gameplay.
 
-![Creature lineup, framed individually](Reference/overview.png)
+## Revised ground actors
+
+![Skull droplets](Reference/DriftSkull.png)
+![Rainjaw](Reference/Brute.png)
+![Kite Knight](Reference/Reed.png)
+![Stone and Quarry golems](Reference/Cairn.png)
+
+The six revised actors use rigid animated nodes. Keep the full hierarchy. The earlier lineup in Reference/overview.png predates these changes. The existing corpse asset is unchanged.
+
+* For zombie and big use the bouncing skulls at entity size. For shieldbearer use 1.1. Set wrapper yaw to 0.49 times facing and mirror wrapper X by facing. Set rotation.y to −0.49 on children marked userData.billboard for the fixed camera. This keeps the skull wisp and the knight cape and plume facing the viewer. Skip procedural squash.
+* For brute use 1.5 scale and yaw 0.67 times facing with the same X mirror. Play Lift for the one-second warning, then Hurl on release. Keep the carried monster separate at the simulation offset of 74 times size above the floor.
+* For golem and quarry use entity size. Play WindUp for 1.1 seconds then Slam for 0.45 seconds. The disconnected rock fists move independently. Keep hit timing in the simulation.
+* Spawn shield separately from shieldbearer. Its origin is the middle of the 66-unit height. Use world X from the shield entity. For planted, center 33 above ground, yaw 0.87 times data.face. For carried, center 40 above ground with yaw 1.08 times facing and roll −0.165 times facing in ZYX order. For flat use center height 6, yaw 1.56 and roll −π/2. For held and thrown use the existing entity and spin around its center. Keep collision unchanged. Fit Plant to the 0.35 second warning and cancel Guard when stolen.
+* The shield face and billboard materials are unlit. Guard the old flash traversal with an emissive property check before setting mesh material emissive colors.
 
 ## Loading with Three.js and Vite
 

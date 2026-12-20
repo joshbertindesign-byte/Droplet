@@ -249,21 +249,51 @@ VIEWS3D.giver = (_e, ctx) => new DropletView('elder', undefined, ctx);
 
 const zombieModel = (e: Entity) => (e.hp <= 0 || e.corpse > 0 ? 'corpse' : e.data.ai === 'shield' ? 'shieldbearer' : e.data.ai === 'brute' ? 'brute' : e.flags.heavy ? 'big' : 'zombie');
 
+/**
+ * How the rigid ground monsters stand (per the models guide): turned `yaw`
+ * toward their side (mirrored when facing left), at a fixed scale or the
+ * entity's size, with no procedural squash. Parts marked billboard (the skulls'
+ * wisp, the knight's plume and cape) are turned back to face the camera.
+ * Models not listed (the corpse) follow the 2D view's size, squash and lean.
+ */
+const GROUND_LOOK: Record<string, { yaw: number; scale?: number }> = {
+  zombie: { yaw: 0.49 },
+  big: { yaw: 0.49 },
+  shieldbearer: { yaw: 0.49 },
+  brute: { yaw: 0.67, scale: 1.5 },
+};
+/** How long a monster takes to rise out of a burrow (zombie spawn time). */
+const RISE = 0.7;
+
 class ZombieView3D extends RigView {
   private prevHeld = 0;
   private prevFlash = false;
+  private look?: { yaw: number; scale?: number };
+  private billboards: Object3D[] = [];
   constructor(public model: string, private ctx: View3DContext) {
-    super(model);
+    super(model, { turn: GROUND_LOOK[model]?.yaw ?? 0 });
+    this.look = GROUND_LOOK[model];
+    this.rig.root.traverse((o) => {
+      if (o.userData?.billboard) this.billboards.push(o);
+    });
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
     const a = v.base ?? v;
     hide(a.inner, v.arms);
     const d = e.data;
-    // The 2D view already works out size, squash, spawning and lean; follow it.
-    const scale = Math.abs(a.outer.scale.x) / 0.32;
+    const f = e.face || 1;
     this.obj.position.set(x, -y, e.heldBy ? 450 : 40);
-    this.obj.rotation.z = -a.inner.rotation * (e.face || 1);
-    this.obj.scale.set((e.face || 1) * scale, a.outer.scale.y / 0.32, scale);
+    if (this.look) {
+      // Rising out of a burrow, it grows from the ground.
+      const k = (this.look.scale ?? e.size) * (e.spawn > 0 ? Math.max(0.05, 1 - e.spawn / RISE) : 1);
+      this.obj.rotation.z = 0;
+      this.obj.scale.set(f * k, k, k);
+    } else {
+      // The 2D view already works out size, squash, spawning and lean; follow it.
+      const scale = Math.abs(a.outer.scale.x) / 0.32;
+      this.obj.rotation.z = -a.inner.rotation * f;
+      this.obj.scale.set(f * scale, a.outer.scale.y / 0.32, scale);
+    }
     const r = this.rig;
     const hit = flashing(e) && !this.prevFlash;
     this.prevFlash = flashing(e);
@@ -285,13 +315,16 @@ class ZombieView3D extends RigView {
     this.prevHeld = d.held ?? 0;
     r.glow(flashing(e) ? 0xffffff : d.state === 'wind' && Math.sin(T * 30) > 0 ? 0xb01719 : 0);
     super.sync(e, v, x, y, T, dt);
+    // After the clip has posed it: billboard parts face the camera.
+    for (const b of this.billboards) b.rotation.y = -(this.look?.yaw ?? 0);
   }
   private shieldPose(e: Entity) {
     const s = this.ctx.w.get(e.data.shield);
     const r = this.rig;
     if (!s || s.data.owner !== e.id) return false;
     if (s.data.mode === 'planted') r.play('Guard');
-    else if (s.data.mode === 'carried' && e.data.warn) r.play('Plant');
+    // Plant fills the warning before the shield goes down (0.35 s, or 0.9 s when turning round).
+    else if (s.data.mode === 'carried' && e.data.warn) r.play('Plant', { speed: r.duration('Plant') / (s.data.turn ? 0.9 : 0.35) });
     else if (s.data.mode === 'flat' && Math.abs(s.x - e.x) < 30) r.play('Retrieve');
     else return false;
     return true;
@@ -337,8 +370,8 @@ class GolemView3D extends RigView {
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
     hide(v.outer);
     const d = e.data;
-    this.obj.position.set(v.outer.x, -v.outer.y, 30);
-    this.obj.scale.set((e.face || 1) * e.size, v.outer.scale.y / 0.85, e.size);
+    this.obj.position.set(x, -y, 30);
+    this.obj.scale.set((e.face || 1) * e.size, e.size, e.size);
     const r = this.rig;
     const walking = d.state === 'idle' && d.rest <= 0 && Math.abs(d.tx - e.x) > 2;
     if ((d.hop ?? 0) > 0) r.play('Hop');
@@ -490,12 +523,14 @@ function tintAll(o: Object3D, opts: { emissive?: number; opacity?: number; color
     if (opts.emissive !== undefined && m.emissive && m.emissive.getHex() !== opts.emissive) m.emissive.setHex(opts.emissive);
     if (opts.color !== undefined && m.color) m.color.setHex(opts.color);
     if (opts.opacity !== undefined) {
-      const want = opts.opacity < 0.999;
+      // Fade relative to the material's own look (water, glass and wisps stay see-through).
+      const base = (m.userData.base ??= { transparent: m.transparent, opacity: m.opacity });
+      const want = base.transparent || opts.opacity < 0.999;
       if (m.transparent !== want) {
         m.transparent = want;
         m.needsUpdate = true;
       }
-      m.opacity = opts.opacity;
+      m.opacity = base.opacity * opts.opacity;
     }
   });
 }
@@ -516,6 +551,9 @@ interface Look {
   alpha?: number;
   glow?: number;
   visible?: boolean;
+  /** Turn to show a side (radians), and tip toward the camera to show a bit of the top. */
+  yaw?: number;
+  pitch?: number;
 }
 class ModelView implements View3D {
   obj = new Group();
@@ -534,7 +572,8 @@ class ModelView implements View3D {
     }
     const s = L.scale ?? 1;
     this.obj.position.set(L.x, -L.y, L.z ?? 40);
-    this.obj.rotation.z = L.angle ?? 0;
+    // Roll first, then the turn, then the tip toward the camera.
+    this.obj.rotation.set(L.pitch ?? 0, L.yaw ?? 0, L.angle ?? 0, 'XYZ');
     this.obj.scale.set(s * (L.sx ?? 1), s * (L.sy ?? 1), s);
     tintAll(this.model!, { emissive: L.glow ?? 0, opacity: L.alpha ?? 1 });
   }
@@ -625,9 +664,22 @@ VIEWS3D.crate = still((_e, v, x, y) => {
   hide(v.box);
   return { name: 'crate', x, y };
 });
-VIEWS3D.barrel = still((_e, v, x, y) => {
+/**
+ * Chests and barrels are detailed models: head-on and small, they read as flat
+ * sprites. So they're drawn a bit larger, turned to show a side (alternating
+ * which side, by entity) and tipped a little to show the top. Drawing only:
+ * collision is the simulation's, unchanged.
+ */
+export const PROP_LOOK = {
+  chest: { scale: 1.35, yaw: 0.55, pitch: 0.2 },
+  barrel: { scale: 1.15, yaw: 0.45, pitch: 0.24 },
+};
+const side = (e: Entity) => (e.id % 2 ? 1 : -1);
+
+VIEWS3D.barrel = still((e, v, x, y) => {
   hide(v.g);
-  return { name: 'barrel', x, y };
+  const L = PROP_LOOK.barrel;
+  return { name: 'barrel', x, y, scale: L.scale, yaw: L.yaw * side(e), pitch: L.pitch };
 });
 VIEWS3D.sack = still((_e, v, x, y) => {
   hide(v.g);
@@ -655,6 +707,9 @@ class ChestView implements View3D {
       this.rig = new Rig(MODELS['chest' + tier] ? 'chest' + tier : 'chest0');
       this.rig.hold('Open', 0);
       this.obj.add(this.rig.root);
+      const L = PROP_LOOK.chest;
+      this.obj.scale.setScalar(L.scale);
+      this.obj.rotation.set(L.pitch, L.yaw * side(e), 0, 'XYZ');
       this.tier = tier;
     }
     this.obj.visible = v.g.visible;
@@ -711,14 +766,46 @@ VIEWS3D.rock = still((_e, v, x, y) => {
   hide(v.rock);
   return { name: 'boulder', x, y: y - 19 };
 });
-VIEWS3D.shield = still((e, v, x, y) => {
-  hide(v.g);
-  const mode = e.data.mode;
-  // The 2D view already works out where the shield sits and how it's turned in each mode.
-  const angle = -(v.g.rotation ?? 0);
-  if (mode === 'flat') return { name: 'shield', x: x, y: y - 12, angle: Math.PI / 2, z: 30 };
-  return { name: 'shield', x: v.g.x + Math.sin(-angle) * (33 + v.g.pivot.y), y: v.g.y - Math.cos(angle) * (33 + v.g.pivot.y), angle, z: e.heldBy ? 450 : 50, sx: e.face || 1 };
-});
+/**
+ * The Kite Knight's shield, its own model (origin at the middle of its 66 height),
+ * posed per the models guide: planted it stands 33 up turned 0.87 toward its
+ * front; carried it's 40 up, turned 1.08 and tipped -0.165 with the bearer's
+ * facing; flat it lies 6 up. Held or thrown, it spins around its centre the
+ * way the 2D view turns it. Collision is the simulation's, unchanged.
+ */
+class ShieldView implements View3D {
+  obj = new Group();
+  private model = prop('shield');
+  constructor(private ctx: View3DContext) {
+    this.obj.add(this.model);
+    this.obj.rotation.order = 'ZYX';
+  }
+  sync(e: Entity, v: any, x: number, y: number) {
+    hide(v.g);
+    const d = e.data;
+    const r = this.obj.rotation;
+    let up = 33;
+    let yaw = 0;
+    let roll = 0;
+    if (d.mode === 'planted') yaw = 0.87 * (d.face || 1);
+    else if (d.mode === 'carried') {
+      const f = this.ctx.w.get(d.owner)?.face || d.face || 1;
+      up = 40;
+      yaw = 1.08 * f;
+      roll = -0.165 * f;
+    } else if (d.mode === 'flat') {
+      up = 6;
+      yaw = 1.56;
+      roll = -Math.PI / 2;
+    } else roll = -(v.g.rotation ?? 0); // held or thrown: spin around its centre
+    this.obj.position.set(x, -(y - up), e.heldBy ? 450 : 50);
+    r.set(0, yaw, roll, 'ZYX');
+  }
+  dispose() {
+    this.obj.removeFromParent();
+  }
+}
+VIEWS3D.shield = (_e, ctx) => new ShieldView(ctx);
 VIEWS3D.ball = still((e, v, x, y) => {
   hide(v.ball);
   const d = e.data;
