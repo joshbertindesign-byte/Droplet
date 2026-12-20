@@ -7,6 +7,7 @@ import { Fx } from './fx';
 import { Hud } from './hud';
 import { Scene3D } from '../render3d/scene3d';
 import { AdaptiveQuality } from './quality';
+import { CameraDirector } from './moments';
 import { PerfReadout } from './perf';
 import { Deck, keyringFor } from './uiart';
 import { Spikes } from './scene';
@@ -31,6 +32,8 @@ export class Renderer {
   /** Render resolution that adapts to how fast the device draws. */
   readonly quality: AdaptiveQuality;
   private perf = new PerfReadout();
+  /** Camera moments: push in for big moves, ease back after (see moments.ts). */
+  readonly director = new CameraDirector();
   readonly skills = new SkillPanel();
   readonly menu = new ListMenu();
   /** The world in 3D: sky, terrain and every model, on its own canvas under this one. */
@@ -76,6 +79,7 @@ export class Renderer {
   }
 
   event(ev: SimEvent) {
+    this.director.event(this.world, ev, this.world.get(this.playerId));
     if (ev.t === 'defeat' || ev.t === 'opened') {
       this.scene3d.departed.set(ev.id, ev.t);
       return;
@@ -100,12 +104,15 @@ export class Renderer {
     const sw = this.app.screen.width;
     const sh = this.app.screen.height;
     const k = Math.min(sw / MIN_VIEW_W, sh / MIN_VIEW_H);
-    const viewW = sw / k;
-    const viewH = sh / k;
     this.T += dt;
+    const p = w.get(this.playerId);
+    // Camera moments zoom the world view (3D and the overlay together); the HUD stays put.
+    this.director.update(w, p, dt);
+    const kz = k * this.director.zoom;
+    const viewW = sw / kz;
+    const viewH = sh / kz;
 
     // Camera: follow the player, stay inside the room they're in.
-    const p = w.get(this.playerId);
     const room = p ? roomAt(w, p.x, p.y) : undefined;
     const R = room ?? { x0: 0, y0: 0, x1: w.map.width, y1: w.map.height, style: 'outdoor' };
     if (p) {
@@ -115,15 +122,20 @@ export class Renderer {
       const rh = R.y1 - R.y0;
       const clampX = (x: number) => (rw <= viewW ? R.x0 + (rw - viewW) / 2 : Math.max(R.x0, Math.min(R.x1 - viewW, x)));
       const clampY = (y: number) => (rh <= viewH ? R.y1 - viewH : Math.max(R.y0, Math.min(R.y1 - viewH, y)));
-      const tx = clampX(px - viewW * 0.5);
-      const ty = clampY(py - viewH * 0.58);
+      // During a moment the camera's aim blends toward what it's about.
+      const m = this.director;
+      const ax = px + (m.focusX - px) * m.pull;
+      const ay = py + (m.focusY - py) * m.pull;
+      const tx = clampX(ax - viewW * 0.5);
+      const ty = clampY(ay - viewH * (0.58 - 0.08 * m.pull));
       if (!this.camReady) {
         this.camX = tx;
         this.camY = ty;
         this.camReady = true;
       }
-      this.camX += (tx - this.camX) * Math.min(1, dt * 6);
-      this.camY += (ty - this.camY) * Math.min(1, dt * 5);
+      const follow = 6 + 10 * this.director.pull;
+      this.camX += (tx - this.camX) * Math.min(1, dt * follow);
+      this.camY += (ty - this.camY) * Math.min(1, dt * (follow - 1));
       if (Math.abs(tx - this.camX) > viewW) this.camX = tx;
       if (Math.abs(ty - this.camY) > viewH) this.camY = ty;
     }
@@ -131,10 +143,10 @@ export class Renderer {
     const shake = this.fx.shake > 0 ? this.fx.shake * 14 : 0;
     const sx = shake ? (Math.random() - 0.5) * shake : 0;
     const sy = shake ? (Math.random() - 0.5) * shake : 0;
-    this.cam.scale.set(k);
-    this.cam.position.set(Math.round((-this.camX + sx) * k), Math.round((-this.camY + sy) * k));
+    this.cam.scale.set(kz);
+    this.cam.position.set(Math.round((-this.camX + sx) * kz), Math.round((-this.camY + sy) * kz));
     // The 3D camera sees exactly what the Pixi layer sees (shake and pixel rounding included).
-    this.scene3d.begin(w.map, -this.cam.position.x / k, -this.cam.position.y / k, viewW, viewH, R, this.T, sw, sh);
+    this.scene3d.begin(w.map, -this.cam.position.x / kz, -this.cam.position.y / kz, viewW, viewH, R, this.T, sw, sh, this.director.zoom);
     this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
 
     // Entities: create views for new ones, drop views for removed ones.

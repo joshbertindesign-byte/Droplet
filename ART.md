@@ -19,6 +19,17 @@ Two canvases, one over the other:
 | basin/ground.js, village.js, creatures.js | Watershed models still used: terrain and ledges, all scenery, and small props without a rig (crates, chests, keys, relics, pickups, grape and spiked balls). |
 | render/uiart.ts | The handoff's UI art (`assets/droplet-motion/UI`, `Keyring`): nine-slice panels (18-unit border, 2× art), skill-node states, bars and icons (4× art). Live text is drawn separately. `render/enamel.ts` remains as a fallback for labels with no icon. |
 
+## Depth view (prototype, branch `depth`)
+
+After Donkey Kong Country: Tropical Freeze (`render3d/depth.ts`, `render/moments.ts`). `?cam=flat` brings back the flat orthographic view; `?moments=0` turns camera moments off.
+
+- **A long-lens perspective camera** (18°) whose view of the play plane (z = 0) is exactly the flat view's rectangle, so gameplay, names, bars, warnings and aiming arcs line up as before. Its eye sits above the top of the view (`DEPTH.lift`, 18% of the view's height) with the lens shifted down, so we look across the ground slightly from above.
+- **Depth placement** (`depthOf`): characters, monsters, props and the ground's front sit on the play plane (a few px of depth keeps their order); doors, the bank, the altar and burrows just behind the path; lamps and signs further back; houses and trees on the deck behind.
+- **Per-room dressing** (built once per room, merged): the deck (each ground run's top surface carried back: grass, stone or cave rock, fading into the haze; short on stone and in caves so the painted backdrops still show), a row of trees or crystals standing on it, a far hazy row beyond it, tufts and flowers on the deck, and grass tufts along the ground's front edge that characters walk just behind.
+- **Haze** (fog) for everything behind the play plane, blue outdoors and purple in caves.
+- **Camera moments** (`MOMENTS`): push in on the luchador's signature, a boss or golem crashing down, a boss defeated and a gold chest opening; ease back while charging a big cannon shot. Display only: the simulation never waits for the camera. Add a rule to `MOMENTS` for a new moment.
+- **Not yet**: the terrain is drawn live in the depth view (baking assumes a flat picture), so the village is back to ~380 draw calls there; a near foreground layer waits for proper art (a plain dark trunk read as a glitch).
+
 ## Performance
 
 Measured on an emulated phone (844×390 screen, 3× density) in Dewdrop Village: 458 draw calls per frame on a 1688×780 canvas before, 86 draw calls on an 844×390 canvas now (a quarter of the pixels). Stone Hollow went from 223 to 50 and the cave from 81 to 28.

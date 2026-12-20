@@ -7,6 +7,7 @@ import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, isModelFile, MODELS } from './models';
+import { depthOn } from './depth';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -148,7 +149,12 @@ export class DropletView extends RigView {
     this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
     const z = this.obj.position.z;
     this.shade.visible = e.onGround;
-    this.shade.position.set(0, 1, -48 - z);
+    if (depthOn.value) {
+      // With depth, the shadow lies on the ground's top surface.
+      this.shade.rotation.x = -Math.PI / 2;
+      this.shade.scale.set(27, 9, 1);
+      this.shade.position.set(0, 1, 0);
+    } else this.shade.position.set(0, 1, -48 - z);
     if (this.cannon) {
       // The 2D view works out where the cannon sits (aim, recoil); match it. The
       // wrapper is mirrored when facing left, so undo that for the cannon's own turn.
@@ -156,7 +162,7 @@ export class DropletView extends RigView {
       const f = e.face || 1;
       this.cannon.visible = isPlayer && !(d.dead > 0) && !!c;
       if (c) {
-        this.cannon.position.set((c.x - x) * f, -(c.y - y), 220 - z);
+        this.cannon.position.set((c.x - x) * f, -(c.y - y), depthOn.value ? -6 : 220 - z);
         this.cannon.rotation.z = -c.rotation * f;
         this.cannon.scale.set(1 + (d.charging ? 0.15 : 0), 1, 1);
       }
@@ -645,6 +651,13 @@ function rainwoodTemplate(): Group {
   return out;
 }
 
+/** A copy of the Rainwood (shares geometry, materials and wind with every other copy). */
+export const rainwoodCopy = () => rainwoodTemplate().clone();
+/** Advance the Rainwood's wind (once a frame). */
+export const setWind = (T: number) => {
+  wind.value = T;
+};
+
 class TreeView implements View3D {
   obj = new Group();
   constructor() {
@@ -655,9 +668,6 @@ class TreeView implements View3D {
     hide(v.g);
     this.obj.position.set(x, -y, -480 - (e.x % 7));
     this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
-  }
-  beforeRender(_camera: Camera, T: number) {
-    wind.value = T;
   }
   dispose() {
     this.obj.removeFromParent();
