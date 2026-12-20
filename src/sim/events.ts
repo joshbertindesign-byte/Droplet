@@ -10,5 +10,7 @@ export type SimEvent =
   | { t: 'shake'; s: number }
   | { t: 'hitstop'; s: number }
   | { t: 'swoosh'; id: number }
+  /** Ask the player's client to open a menu (e.g. the bank). */
+  | { t: 'menu'; menu: string; player: number }
   /** A burrow was sealed (game systems such as altar tokens listen for this). */
   | { t: 'sealed'; x: number; y: number; rare: boolean; region: string };

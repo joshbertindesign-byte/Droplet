@@ -4,6 +4,7 @@ import type { World } from '../sim/world';
 import { MAX_BALLS } from '../game/pirate';
 import { beesOf } from '../game/beekeeper';
 import { burrowsIn, regions } from '../game/regions';
+import { zoneAt } from '../game/towns';
 import { KEY_RING, TIER_COLORS, usePrompt } from '../game/loot';
 import { OUTLINE } from './art';
 
@@ -71,7 +72,13 @@ export class Hud {
 
     // Which region you're in and how many burrows are still open.
     const st = regions(w).find((r) => p.x >= r.def.x0 && p.x < r.def.x1 && p.y >= r.def.y0 && p.y <= r.def.y1);
-    if (st) {
+    const town = zoneAt(w, p.x, p.y - 10);
+    if (town?.town) {
+      this.region.visible = true;
+      this.region.text = `${town.name} · safe`;
+      this.region.style.fill = 0x5fd08a;
+      this.region.position.set(screenW / uiScale / 2, 12);
+    } else if (st) {
       const open = burrowsIn(w, st.def.id).filter((b) => b.data.state !== 'sealed').length;
       this.region.visible = true;
       this.region.text = st.phase === 'calm' ? `${st.def.name} is calm · ${Math.ceil(st.calmT)} s` : `${st.def.name} · ${open} burrow${open === 1 ? '' : 's'} left`;

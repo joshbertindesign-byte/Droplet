@@ -79,6 +79,11 @@ export class InputSource {
   private openMenu() {
     this.held.clear();
   }
+  /** Send keys to a menu until it clears itself (sets menu back to null). */
+  startMenu(fn: (k: string) => void) {
+    this.held.clear();
+    this.menu = fn;
+  }
 
   constructor(target: Window) {
     target.addEventListener('keydown', (ev) => {

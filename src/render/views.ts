@@ -216,25 +216,65 @@ export class CrateView implements View {
   }
 }
 
+/** What a view factory gets: the entity, the art, and the world (for views that look things up). */
+export interface ViewContext {
+  art: Art;
+  w: World;
+}
+export type ViewFactory = (e: Entity, ctx: ViewContext) => View;
+
+/**
+ * How each kind of entity is drawn, by kind. A new kind of thing registers its view
+ * here (see render/worldviews.ts for scenery, banks and adventurers).
+ */
+export const VIEWS: Record<string, ViewFactory> = {
+  zombie: (_e, c) => new ZombieView(c.art),
+  crate: () => new CrateView(),
+  ball: () => new BallView(),
+  bee: () => new BeeView(),
+  hive: (_e, c) => new HiveView(c.w),
+  burrow: (_e, c) => new BurrowView(c.w),
+  sack: () => new SackView(),
+  pickup: (e) => new PickupView(e.data.k),
+  chest: () => new ChestView(),
+  barrel: () => new BarrelView(),
+  key: (e) => new KeyView(e.data.tier),
+  item: (e) => new ItemView(e.data.item?.type),
+  altar: () => new AltarView(),
+  token: () => new TokenView(),
+  boss: () => new BossView(),
+  bat: () => new BatView(),
+  rock: (_e, c) => new RockView(c.w),
+};
+/** Players are drawn by class. */
+export const PLAYER_VIEWS: Record<string, ViewFactory> = {
+  lucha: (_e, c) => new LuchadorView(c.art),
+  pirate: (_e, c) => new PirateView(c.art, c.w.map),
+  bee: (_e, c) => new KeeperView(c.art, c.w),
+};
+/** Kinds drawn behind everything else (big flat things you walk in front of). */
+export const BACK_KINDS = new Set(['hive', 'burrow', 'altar', 'decor', 'bank']);
+
+/** Something to show for a kind nobody registered a view for: a box with its name. */
+class MissingView implements View {
+  root = new Container();
+  private g = new Graphics();
+  private t: Text;
+  constructor(kind: string) {
+    this.t = new Text({ text: kind, style: { fontFamily: 'system-ui, sans-serif', fontSize: 11, fill: 0xffffff } });
+    this.t.anchor.set(0.5, 1);
+    this.root.addChild(this.g, this.t);
+  }
+  sync(e: Entity, x: number, y: number) {
+    this.g.clear().rect(x - e.hw, y - e.h, e.hw * 2, e.h).stroke({ width: 2, color: 0xff00ff });
+    this.t.position.set(x, y - e.h - 4);
+  }
+}
+
 export function makeView(e: Entity, art: Art, w: World): View {
-  if (e.kind === 'player') return e.data.cls === 'pirate' ? new PirateView(art, w.map) : e.data.cls === 'bee' ? new KeeperView(art, w) : new LuchadorView(art);
-  if (e.kind === 'zombie') return new ZombieView(art);
-  if (e.kind === 'ball') return new BallView();
-  if (e.kind === 'bee') return new BeeView();
-  if (e.kind === 'hive') return new HiveView(w);
-  if (e.kind === 'burrow') return new BurrowView(w);
-  if (e.kind === 'sack') return new SackView();
-  if (e.kind === 'pickup') return new PickupView(e.data.k);
-  if (e.kind === 'chest') return new ChestView();
-  if (e.kind === 'barrel') return new BarrelView();
-  if (e.kind === 'key') return new KeyView(e.data.tier);
-  if (e.kind === 'item') return new ItemView(e.data.item?.type);
-  if (e.kind === 'altar') return new AltarView();
-  if (e.kind === 'token') return new TokenView();
-  if (e.kind === 'boss') return new BossView();
-  if (e.kind === 'bat') return new BatView();
-  if (e.kind === 'rock') return new RockView(w);
-  return new CrateView();
+  const ctx = { art, w };
+  if (e.kind === 'player') return (PLAYER_VIEWS[e.data.cls] ?? PLAYER_VIEWS.lucha)(e, ctx);
+  return (VIEWS[e.kind] ?? (() => new MissingView(e.kind)))(e, ctx);
 }
 
 // ---------------------------------------------------------------- pirate

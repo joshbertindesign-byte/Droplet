@@ -3,7 +3,6 @@ import { sign } from '../sim/math';
 import type { Surface } from '../sim/tiles';
 import { World, type Behavior } from '../sim/world';
 import { COLORS, fling } from './combat';
-import { makeZombie } from './zombie';
 import { makeChest } from './loot';
 
 /**
@@ -35,6 +34,10 @@ export interface RegionDef {
   types: string[];
   /** Burrows per cycle for one player (more players add up to 3 more). */
   base: number;
+  /** How tough its monsters are (1 = easiest): more health, for now. Not tied to player level. */
+  toughness?: number;
+  /** Where flying monsters hang (under floating islands, or along the top of the region). */
+  roosts?: { x: number; y: number }[];
 }
 
 interface RegionState {
@@ -47,15 +50,10 @@ interface RegionState {
 }
 
 export const CALM_TIME = 45;
-/** Other systems that want to know when a burrow seals (altar tokens). Filled in by game/index.ts. */
-export const ON_SEAL: ((w: World, burrow: Entity) => void)[] = [];
+import { MONSTERS, ON_SEAL } from './registry';
+export { MONSTERS, ON_SEAL };
 export const RARE_CHANCE = 0.18;
 
-/** Monster makers by type name. Add new monster types here. */
-export const MONSTERS: Record<string, (w: World, x: number, y: number) => Entity> = {
-  zombie: (w, x, y) => makeZombie(w, x, y, false),
-  big: (w, x, y) => makeZombie(w, x, y, true),
-};
 
 export const regions = (w: World): RegionState[] => (w.state.regions ??= []);
 export const regionOf = (w: World, id: string) => regions(w).find((r) => r.def.id === id);
@@ -291,7 +289,11 @@ export const burrowBehavior: Behavior = {
       d.spawnT = d.rare ? 8 : 4;
       if (d.brood.length < cap) {
         const make = MONSTERS[d.type] ?? MONSTERS.zombie;
-        const m = make(w, b.x, b.y);
+        const t = st.def.toughness ?? 1;
+        const m = make(w, b.x, b.y, { id: st.def.id, toughness: t, roosts: st.def.roosts ?? [] });
+        // Tougher regions, tougher monsters (independent of anyone's level).
+        m.maxHp = m.hp = Math.round(m.maxHp * (1 + 0.15 * (t - 1)));
+        m.data.toughness = t;
         m.spawn = 0.7;
         m.onGround = true;
         m.ground = w.map.surfaces[d.platId - 1] ?? null;

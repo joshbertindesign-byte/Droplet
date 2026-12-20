@@ -5,6 +5,7 @@ import type { Behavior, World } from '../sim/world';
 import { COLORS, fling, pct, strike } from './combat';
 import { makeChest, nearChest } from './loot';
 import { hurtPlayer } from './player';
+import { townAt } from './towns';
 
 /**
  * Boss altars.
@@ -42,8 +43,10 @@ export function maybeDropToken(w: World, burrow: Entity) {
 
 // ---------------------------------------------------------------- altar
 
-export function makeAltar(w: World, x: number, y: number): Entity {
-  return w.add('altar', x, y, { hw: 54, h: 52, data: { tokens: 0, need: TOKENS_NEEDED, state: 'idle', t: 0, npcT: w.rng.range(80, 150), boss: 0 } });
+/** An altar. `arena` is where its boss may fly (defaults to ARENA_HALF either side). */
+export function makeAltar(w: World, x: number, y: number, arena?: { x0: number; x1: number }): Entity {
+  const a = arena ?? { x0: x - ARENA_HALF, x1: x + ARENA_HALF };
+  return w.add('altar', x, y, { hw: 54, h: 52, data: { tokens: 0, need: TOKENS_NEEDED, state: 'idle', t: 0, npcT: w.rng.range(80, 150), boss: 0, arena: a } });
 }
 
 export const nearAltar = (w: World, p: Entity) => w.ents.find((a) => a.kind === 'altar' && Math.abs(p.x - a.x) < 80 && Math.abs(p.y - a.y) < 60);
@@ -120,7 +123,7 @@ function reset(w: World, a: Entity) {
 // ---------------------------------------------------------------- the Bat Matriarch
 
 function spawnBoss(w: World, a: Entity): Entity {
-  const arena = { x0: a.x - ARENA_HALF, x1: a.x + ARENA_HALF, fy: a.y };
+  const arena = { x0: a.data.arena.x0, x1: a.data.arena.x1, fy: a.y };
   const b = w.add('boss', a.x, a.y - 270, {
     hw: 40,
     h: 100,
@@ -342,7 +345,7 @@ export const batBehavior: Behavior = {
       m.x = d.roostX;
       m.y = d.roostY;
       d.cd -= dt;
-      if (d.cd <= 0 && p && Math.abs(p.x - m.x) < 240 * d.rng && p.y - 60 > m.y && p.y - m.y < 470) {
+      if (d.cd <= 0 && p && !townAt(w, p.x, p.y - 10) && Math.abs(p.x - m.x) < 240 * d.rng && p.y - 60 > m.y && p.y - m.y < 470) {
         d.state = 'swoop';
         d.st = 0;
         const ax = p.x - m.x;
