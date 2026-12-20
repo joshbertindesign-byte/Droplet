@@ -1,34 +1,55 @@
-import { Application, Sprite, Texture } from 'pixi.js';
-import baseSvg from './assets/droplet_base.svg?raw';
-import faceSvg from './assets/droplet_face.svg?raw';
+import { Application } from 'pixi.js';
+import { InputSource } from './client/input';
+import { createGame } from './game';
+import { loadArt } from './render/art';
+import { Renderer } from './render/renderer';
+import { World } from './sim/world';
 
-// Placeholder page: shows the droplet art until the game lands.
-async function svgTexture(svg: string, size: number): Promise<Texture> {
-  const img = new Image();
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  await img.decode();
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  c.getContext('2d')!.drawImage(img, 0, 0, size, size);
-  return Texture.from(c);
+async function boot() {
+  const app = new Application();
+  await app.init({
+    resizeTo: window,
+    background: '#9fd8f5',
+    antialias: true,
+    autoDensity: true,
+    resolution: Math.min(2, window.devicePixelRatio || 1),
+  });
+  document.body.appendChild(app.canvas);
+
+  const art = await loadArt();
+  const { world, playerId } = createGame(Date.now() >>> 0);
+  const renderer = new Renderer(app, world, art, playerId);
+  const input = new InputSource(window);
+  input.onDebug = () => renderer.debug.toggle();
+
+  // Fixed 60 Hz simulation, drawn at whatever rate the screen runs.
+  const STEP = World.DT;
+  let acc = 0;
+  let hitstop = 0;
+  let simMs = 0;
+  app.ticker.add((tk) => {
+    const dt = Math.min(tk.deltaMS / 1000, 0.25);
+    input.pollGamepad();
+    if (hitstop > 0) hitstop -= dt;
+    else acc += dt;
+    const t0 = performance.now();
+    let steps = 0;
+    while (acc >= STEP && hitstop <= 0) {
+      world.step(new Map([[playerId, input.take()]]));
+      for (const ev of world.events) {
+        if (ev.t === 'hitstop') hitstop = Math.max(hitstop, ev.s);
+        else renderer.event(ev);
+      }
+      world.events.length = 0;
+      acc -= STEP;
+      steps++;
+    }
+    if (steps) simMs = (performance.now() - t0) / steps;
+    renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
+  });
+
+  // Handy in the browser console while developing.
+  (window as any).droplet = { world, playerId, renderer };
 }
 
-const app = new Application();
-await app.init({ resizeTo: window, background: '#9fd8f5', antialias: true });
-document.body.appendChild(app.canvas);
-
-const body = new Sprite(await svgTexture(baseSvg, 512));
-const face = new Sprite(await svgTexture(faceSvg, 512));
-for (const s of [body, face]) {
-  s.anchor.set(0.5);
-  app.stage.addChild(s);
-}
-let t = 0;
-app.ticker.add((tk) => {
-  t += tk.deltaMS / 1000;
-  const k = Math.min(app.screen.width, app.screen.height) / 900;
-  for (const s of [body, face]) {
-    s.position.set(app.screen.width / 2, app.screen.height / 2);
-    s.scale.set(k / (1 + 0.03 * Math.sin(t * 3)), k * (1 + 0.03 * Math.sin(t * 3)));
-  }
-});
+boot();

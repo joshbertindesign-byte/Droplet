@@ -1,0 +1,20 @@
+// One player's input for one tick. Held keys plus "pressed since last tick" edges,
+// so a quick tap between two ticks is never lost. This is also what an online
+// client will send to the server each tick.
+
+export interface Input {
+  /** -1 (left) .. 1 (right). */
+  ax: number;
+  up: boolean;
+  down: boolean;
+  jump: boolean; // held
+  pressed: { jump: boolean; action: boolean; sig: boolean; dash: boolean; use: boolean };
+}
+
+export const emptyInput = (): Input => ({
+  ax: 0,
+  up: false,
+  down: false,
+  jump: false,
+  pressed: { jump: false, action: false, sig: false, dash: false, use: false },
+});

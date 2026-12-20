@@ -1,0 +1,101 @@
+import { Application, Container } from 'pixi.js';
+import type { SimEvent } from '../sim/events';
+import type { World } from '../sim/world';
+import type { Art } from './art';
+import { DebugOverlay } from './debug';
+import { Fx } from './fx';
+import { Hud } from './hud';
+import { drawTerrain, Sky } from './scene';
+import { makeView, type View } from './views';
+
+/** The game always shows at least this much of the world; extra screen shows extra world. */
+const MIN_VIEW_W = 960;
+const MIN_VIEW_H = 540;
+
+export class Renderer {
+  readonly app: Application;
+  readonly debug = new DebugOverlay();
+  private sky = new Sky();
+  private cam = new Container();
+  private entLayer = new Container();
+  private fx = new Fx();
+  private hud = new Hud();
+  private views = new Map<number, View>();
+  private camX = 0;
+  private camY = 0;
+  private camReady = false;
+  private T = 0;
+
+  constructor(app: Application, private world: World, private art: Art, private playerId: number) {
+    this.app = app;
+    this.cam.addChild(drawTerrain(world.map), this.fx.under, this.entLayer, this.fx.over, this.debug.world);
+    app.stage.addChild(this.sky.root, this.cam, this.hud.root, this.debug.screen);
+  }
+
+  event(ev: SimEvent) {
+    this.fx.add(ev);
+  }
+
+  /** alpha: how far we are between the last tick and the next (0..1), for smooth motion. */
+  draw(alpha: number, dt: number, simMs: number) {
+    const w = this.world;
+    const sw = this.app.screen.width;
+    const sh = this.app.screen.height;
+    const k = Math.min(sw / MIN_VIEW_W, sh / MIN_VIEW_H);
+    const viewW = sw / k;
+    const viewH = sh / k;
+    this.T += dt;
+
+    // Camera: follow the player, stay inside the map.
+    const p = w.get(this.playerId);
+    if (p) {
+      const px = p.px + (p.x - p.px) * alpha;
+      const py = p.py + (p.y - p.py) * alpha;
+      const clampX = (x: number) => (w.map.width <= viewW ? (w.map.width - viewW) / 2 : Math.max(0, Math.min(w.map.width - viewW, x)));
+      const clampY = (y: number) => (w.map.height <= viewH ? w.map.height - viewH : Math.max(0, Math.min(w.map.height - viewH, y)));
+      const tx = clampX(px - viewW * 0.5);
+      const ty = clampY(py - viewH * 0.58);
+      if (!this.camReady) {
+        this.camX = tx;
+        this.camY = ty;
+        this.camReady = true;
+      }
+      this.camX += (tx - this.camX) * Math.min(1, dt * 6);
+      this.camY += (ty - this.camY) * Math.min(1, dt * 5);
+      if (Math.abs(tx - this.camX) > viewW) this.camX = tx;
+      if (Math.abs(ty - this.camY) > viewH) this.camY = ty;
+    }
+    this.fx.update(dt);
+    const shake = this.fx.shake > 0 ? this.fx.shake * 14 : 0;
+    const sx = shake ? (Math.random() - 0.5) * shake : 0;
+    const sy = shake ? (Math.random() - 0.5) * shake : 0;
+    this.cam.scale.set(k);
+    this.cam.position.set(Math.round((-this.camX + sx) * k), Math.round((-this.camY + sy) * k));
+    this.sky.draw(this.camX, this.camY, viewW, viewH, k, w.map.height, this.T);
+
+    // Entities: create views for new ones, drop views for removed ones.
+    const seen = new Set<number>();
+    for (const e of w.ents) {
+      seen.add(e.id);
+      let v = this.views.get(e.id);
+      if (!v) {
+        v = makeView(e, this.art);
+        this.views.set(e.id, v);
+        this.entLayer.addChild(v.root);
+      }
+      v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
+    }
+    for (const [id, v] of this.views)
+      if (!seen.has(id)) {
+        this.entLayer.removeChild(v.root);
+        v.root.destroy({ children: true });
+        this.views.delete(id);
+      }
+    // Player on top.
+    const pv = this.views.get(this.playerId);
+    if (pv) this.entLayer.addChild(pv.root);
+
+    this.hud.draw(p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T);
+    this.debug.draw(w, this.playerId, dt, simMs, sw);
+  }
+}
