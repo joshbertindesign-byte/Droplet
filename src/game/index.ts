@@ -3,11 +3,13 @@ import { World } from '../sim/world';
 import { collisions } from './combat';
 import { TEST_FIELD } from './level';
 import { luchador } from './luchador';
+import { ballBehavior, canStandOn, pirate } from './pirate';
 import { CLASSES, makePlayer, playerBehavior } from './player';
 import { makeCrate } from './props';
 import { makeZombie, zombieBehavior, zombieSpawner } from './zombie';
 
 CLASSES.lucha = luchador;
+CLASSES.pirate = pirate;
 
 export interface Game {
   world: World;
@@ -19,6 +21,8 @@ export function createGame(seed = 1, grid = TEST_FIELD): Game {
   const world = new World(new TileMap(grid), seed);
   world.setBehavior('player', playerBehavior);
   world.setBehavior('zombie', zombieBehavior);
+  world.setBehavior('ball', ballBehavior);
+  world.standRule = canStandOn;
   world.addSystem(collisions);
   world.addSystem(zombieSpawner(7));
 

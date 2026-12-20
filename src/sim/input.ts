@@ -8,7 +8,8 @@ export interface Input {
   up: boolean;
   down: boolean;
   jump: boolean; // held
-  pressed: { jump: boolean; action: boolean; sig: boolean; dash: boolean; use: boolean };
+  action: boolean; // held (the pirate charges while it's down)
+  pressed: { jump: boolean; action: boolean; sig: boolean; dash: boolean; use: boolean; swap: boolean };
 }
 
 export const emptyInput = (): Input => ({
@@ -16,5 +17,6 @@ export const emptyInput = (): Input => ({
   up: false,
   down: false,
   jump: false,
-  pressed: { jump: false, action: false, sig: false, dash: false, use: false },
+  action: false,
+  pressed: { jump: false, action: false, sig: false, dash: false, use: false, swap: false },
 });

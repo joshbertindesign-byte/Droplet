@@ -61,8 +61,10 @@ export class DebugOverlay {
       p ? `player ${p.x.toFixed(0)}, ${p.y.toFixed(0)}  v ${p.vx.toFixed(0)}, ${p.vy.toFixed(0)}  ${p.onGround ? 'ground' : 'air'}` : '',
       d ? `hp ${p!.hp.toFixed(0)}  heat ${d.heat.toFixed(0)}  grab ${d.grab || '-'}  dive ${d.dive ?? '-'}  inv ${d.inv.toFixed(2)}` : '',
       '',
-      '←→ move  ↑/Space jump  A grab/throw  S signature  D dash',
-      '↑+A toss up   ↓+A slam   ↓+jump drop   ` hide this',
+      ...(d?.cls === 'pirate'
+        ? ['←→ move  ↑/Space jump  hold A charge, release fire  D dash', '↑ held: lob   ↓ held: skim   ↓+jump drop   C class   ` hide']
+        : ['←→ move  ↑/Space jump  A grab/throw  S signature  D dash', '↑+A toss up   ↓+A slam   ↓+jump drop   C class   ` hide']),
+      d ? `class ${d.cls}   skills ${(d.skills as string[]).join(', ') || '-'}` : '',
     ];
     this.text.text = lines.join('\n');
     const bg = this.screen.children[0] as Graphics;

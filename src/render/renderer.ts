@@ -78,8 +78,13 @@ export class Renderer {
     for (const e of w.ents) {
       seen.add(e.id);
       let v = this.views.get(e.id);
+      if (v && v.cls && v.cls !== e.data.cls) {
+        this.entLayer.removeChild(v.root);
+        v.root.destroy({ children: true });
+        v = undefined;
+      }
       if (!v) {
-        v = makeView(e, this.art);
+        v = makeView(e, this.art, w.map);
         this.views.set(e.id, v);
         this.entLayer.addChild(v.root);
       }
@@ -95,7 +100,7 @@ export class Renderer {
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T);
+    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T);
     this.debug.draw(w, this.playerId, dt, simMs, sw);
   }
 }
