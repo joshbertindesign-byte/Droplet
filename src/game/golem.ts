@@ -10,8 +10,8 @@ import { townAt, zones } from './towns';
 /**
  * Golems: big stone droplets, one to a region's widest floor.
  *
- * A golem plods between spots on its floor, and always shows where it's going and
- * when ("golem moves in 4 s"). Touching it hurts. Get close and it winds up (a red
+ * A golem plods between spots on its floor (it no longer shows where it's going;
+ * its walk and its slam wind-up are the warning). Touching it hurts. Get close and it winds up (a red
  * circle grows to show the reach) and slams the ground: everything inside is
  * thrown, monsters included.
  *

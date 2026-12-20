@@ -82,8 +82,6 @@ const GOLEM_COLS = { body: 0x8d93a6, dark: 0x666c82, light: 0xa9afc0, flash: 0xf
 
 class GolemView implements View {
   root = new Container();
-  private plan = new Graphics();
-  private planText = label('', 12, 0xffb86b);
   private tele = new Graphics();
   private outer = new Container();
   private back = new Graphics();
@@ -94,26 +92,12 @@ class GolemView implements View {
   constructor(private art: Art) {
     this.body = dropletSprite(art.tints.stone ?? art.hero);
     this.outer.addChild(this.back, this.body, this.front);
-    this.root.addChild(this.plan, this.planText, this.tele, this.outer, this.stars);
+    this.root.addChild(this.tele, this.outer, this.stars);
   }
 
   sync(g: Entity, x: number, y: number, T: number) {
     const d = g.data;
     const k = g.size;
-
-    // Where it's going next, and when.
-    const pl = this.plan.clear();
-    this.planText.visible = d.state === 'idle';
-    if (d.state === 'idle') {
-      const a = Math.min(x, d.tx);
-      const b = Math.max(x, d.tx);
-      for (let sx = a; sx < b; sx += 14) pl.moveTo(sx, y - 6).lineTo(Math.min(b, sx + 5), y - 6);
-      pl.stroke({ width: 3, color: 0xff9a3d, alpha: 0.75 });
-      pl.roundRect(d.tx - 58 * k, y - 160 * k, 116 * k, 160 * k, 18).fill({ color: 0xff9a3d, alpha: 0.12 }).stroke({ width: 2.5, color: 0xff9a3d, alpha: 0.8 });
-      const secs = (d.rest > 0 ? d.rest : 0) + Math.abs(d.tx - x) / 15;
-      this.planText.text = d.rest > 0 ? `golem moves in ${Math.ceil(d.rest)} s` : `golem arrives in ${Math.ceil(secs)} s`;
-      this.planText.position.set(d.tx, y - 170 * k);
-    }
 
     // The slam's reach, growing while it winds up.
     const te = this.tele.clear();

@@ -28,6 +28,9 @@ Simulation timing is the authority: clips follow what the sim is doing and never
 - **Golems:** Hop, Down, WindUp, Slam, Walk, Idle.
 - **Bats:** Held, Thrown, Hang, Unfold then Swoop, Rise, Hover. **Matriarch:** Down, Summon, WindUp, Swoop, CarryRock (with the boulder), DropRock, Hover. **Bees:** Held, Thrown, Swoop, Patrol, Still, Hover.
 - **Bees attack, they don't tumble:** thrown, tossed or swooping, a bee turns three-quarters side-on, points along its flight path, holds its Swoop pose and plays Sting on each hit; it turns back to face you when it settles.
+- **Ground monsters (revised):** zombies and big zombies are bouncing skulls, the shieldbearer a Kite Knight (1.1), all turned 0.49 toward their side and mirrored by facing; the brute (Rainjaw) is 1.5 and turned 0.67. Billboard parts (wisp, plume, cape) turn back to face the camera. Golems are articulated rock with loose fists, at entity size.
+- **The knight's shield** is its own model: planted (33 up, turned 0.87), carried (40 up, turned 1.08, tipped -0.165), flat (6 up, lying down), and spinning around its centre when held or thrown. Plant stretches to fit the 0.35 s warning (0.9 s when turning round).
+- **Chests and barrels** are drawn larger (chests 1.35×, barrels 1.15×) so they don't read as flat sprites. Chests turn on one axis to show a side (alternating by entity); barrels are tipped to show their tops and slowly sway back and forth through 90° (`PROP_LOOK` in views3d.ts). Collision is unchanged.
 - **Chests:** wood, silver and gold models; a cracked chest swaps down a tier, and an opened chest plays its lid opening (Open, 0.38 s) after the entity is gone.
 - **Trees:** the Rainwood model; `assets/droplet-models/World/wind.js` turns its 29 leaf cards to the camera and sways them each frame.
 - **Props:** the cannon follows the 2D cannon's aim and recoil; balls scale with radius and spin, red for hot, faded for shadow.
