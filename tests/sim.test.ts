@@ -1019,3 +1019,36 @@ describe('spikes', () => {
     expect(p.hp).toBeLessThan(100);
   });
 });
+
+describe('throwing into crowds', () => {
+  function throwInto(gap: number) {
+    const w = flatWorld();
+    const p = makePlayer(w, 200, 280);
+    p.data.inv = 99;
+    const a = makeZombie(w, 240, 280, false);
+    const b = makeZombie(w, 200 + gap, 280, false);
+    const c = makeZombie(w, 200 + gap + 45, 280, false);
+    for (const z of [a, b, c]) {
+      z.spawn = 0;
+      z.data.lungeCd = 99;
+      z.data.spd = 0;
+    }
+    run(w, 2);
+    run(w, 1, p.id, press('action'));
+    run(w, 20);
+    run(w, 1, p.id, press('action'));
+    run(w, 60);
+    return { b, c };
+  }
+  it('a thrown monster hits an enemy standing right in front of you', () => {
+    const { b } = throwInto(60);
+    expect(b.hp).toBeLessThan(b.maxHp);
+  });
+  it('and the enemy it hits flies on into the next one (chains)', () => {
+    for (const gap of [60, 110, 200]) {
+      const { b, c } = throwInto(gap);
+      expect(b.hp).toBeLessThan(b.maxHp);
+      expect(c.hp).toBeLessThan(c.maxHp);
+    }
+  });
+});

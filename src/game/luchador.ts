@@ -109,7 +109,11 @@ export const luchador: PlayerClass = {
       m.heldBy = 0;
       const sp = 560 * (0.8 + 0.4 * pw(p)) * (m.flags.heavy ? 0.75 : 1);
       if (inp.up) fling(m, p.face * 120, -900, 1.2, 1.5);
-      else fling(m, p.face * sp, -190, 1, 1.2);
+      else {
+        // Hurled forward from chest height, so it hits enemies standing right in front.
+        fling(m, p.face * sp, -190, 1, 1.2);
+        m.y = p.y - 24;
+      }
       m.x = clamp(p.x + p.face * 30, 24, w.map.width - 24);
       m.thrower = p.id;
       m.throwerT = 2.5;

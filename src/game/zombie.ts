@@ -12,6 +12,8 @@ export function makeZombie(w: World, x: number, y: number, big = w.rng.chance(0.
   return w.add('zombie', x, y, {
     hw: 14 * size,
     h: 40 * size,
+    hitHw: 22 * size,
+    hitH: 58 * size,
     size,
     hp,
     maxHp: hp,

@@ -45,6 +45,12 @@ export interface Entity {
   h: number;
   /** Half-width used to find ground under it (defaults to hw). A ball uses a small one so it rolls off edges. */
   foot?: number;
+  /**
+   * Size used when things bump into each other (defaults to hw / h). Droplets move
+   * with a slim body but are drawn bigger; this matches contact to what you see.
+   */
+  hitHw?: number;
+  hitH?: number;
   /** Half-width of the top others can stand on, if standable (defaults to hw). */
   topHalf?: number;
   mass: number;

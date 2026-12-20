@@ -320,6 +320,7 @@ export function makeBat(w: World, x: number, y: number, swift = false, from = 0)
   return w.add('bat', x, y, {
     hw: 12,
     h: 24,
+    hitHw: 22,
     size: 0.8,
     hp,
     maxHp: hp,
