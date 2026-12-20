@@ -666,20 +666,23 @@ VIEWS3D.crate = still((_e, v, x, y) => {
 });
 /**
  * Chests and barrels are detailed models: head-on and small, they read as flat
- * sprites. So they're drawn a bit larger, turned to show a side (alternating
- * which side, by entity) and tipped a little to show the top. Drawing only:
- * collision is the simulation's, unchanged.
+ * sprites. So they're drawn a bit larger. Chests turn on one axis to show a
+ * side (alternating which side, by entity). Barrels are tipped a little to show
+ * their tops and slowly sway back and forth through a 90° turn (`sweep`, over
+ * `period` seconds), each at its own point in the sway. Drawing only: collision
+ * is the simulation's, unchanged.
  */
 export const PROP_LOOK = {
-  chest: { scale: 1.35, yaw: 0.55, pitch: 0.2 },
-  barrel: { scale: 1.15, yaw: 0.45, pitch: 0.24 },
+  chest: { scale: 1.35, yaw: 0.55 },
+  barrel: { scale: 1.15, pitch: 0.24, sweep: Math.PI / 2, period: 7 },
 };
 const side = (e: Entity) => (e.id % 2 ? 1 : -1);
 
-VIEWS3D.barrel = still((e, v, x, y) => {
+VIEWS3D.barrel = still((e, v, x, y, T) => {
   hide(v.g);
   const L = PROP_LOOK.barrel;
-  return { name: 'barrel', x, y, scale: L.scale, yaw: L.yaw * side(e), pitch: L.pitch };
+  const yaw = (L.sweep / 2) * Math.sin(((T + e.id * 1.7) * 2 * Math.PI) / L.period);
+  return { name: 'barrel', x, y, scale: L.scale, yaw, pitch: L.pitch };
 });
 VIEWS3D.sack = still((_e, v, x, y) => {
   hide(v.g);
@@ -709,7 +712,7 @@ class ChestView implements View3D {
       this.obj.add(this.rig.root);
       const L = PROP_LOOK.chest;
       this.obj.scale.setScalar(L.scale);
-      this.obj.rotation.set(L.pitch, L.yaw * side(e), 0, 'XYZ');
+      this.obj.rotation.set(0, L.yaw * side(e), 0);
       this.tier = tier;
     }
     this.obj.visible = v.g.visible;
