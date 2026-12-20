@@ -11,7 +11,7 @@ Two canvases, one over the other:
 
 | File | What it does |
 | --- | --- |
-| render3d/models.ts | Finds every GLB in `assets/droplet-motion/{Rigs,Enemies,Props}` and loads them; clip lengths and looping come from `motions.json`. |
+| render3d/models.ts | Finds every GLB in `assets/droplet-motion` (player rigs, original creatures and props) and `assets/droplet-models` (the revised creatures, barrel, chests and Rainwood tree), and loads them. A revised model replaces the original of the same name. Clip lengths and looping come from each folder's `motions.json`. |
 | render3d/rig.ts | One rigged model: a skeleton clone, its own materials, one animation mixer. `play` crossfades, one-shots hold their last frame, `hold` poses a clip at a time (the pirate's charge), `glow` flashes, `hue` tints adventurers. |
 | render3d/views3d.ts | `VIEWS3D`: a 3D view per entity kind, an open table like the other registries. Each view picks its clip from simulation state (see below). Defeated monsters play Defeat after the entity is gone. |
 | render3d/scene3d.ts | The WebGL canvas, camera, Watershed lighting, pooled terrain, and the view lifecycle. |
@@ -27,6 +27,9 @@ Simulation timing is the authority: clips follow what the sim is doing and never
 - **Zombies:** Held, Thrown, WindUp, Lunge, Recover, Hit, Walk, Idle; brute Lift and Hurl; shieldbearer Guard, Plant, Retrieve. A limp body swaps to the corpse model.
 - **Golems:** Hop, Down, WindUp, Slam, Walk, Idle.
 - **Bats:** Held, Thrown, Hang, Unfold then Swoop, Rise, Hover. **Matriarch:** Down, Summon, WindUp, Swoop, CarryRock (with the boulder), DropRock, Hover. **Bees:** Held, Thrown, Swoop, Patrol, Still, Hover.
+- **Bees attack, they don't tumble:** thrown, tossed or swooping, a bee turns three-quarters side-on, points along its flight path, holds its Swoop pose and plays Sting on each hit; it turns back to face you when it settles.
+- **Chests:** wood, silver and gold models; a cracked chest swaps down a tier, and an opened chest plays its lid opening (Open, 0.38 s) after the entity is gone.
+- **Trees:** the Rainwood model; `assets/droplet-models/World/wind.js` turns its 29 leaf cards to the camera and sways them each frame.
 - **Props:** the cannon follows the 2D cannon's aim and recoil; balls scale with radius and spin, red for hot, faded for shadow.
 
 The keyring hangs at each player's `KeyringSocket`, projected to the screen, at 24% of body height, showing their keys in order (W wood, S silver, G gold).

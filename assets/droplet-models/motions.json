@@ -1,0 +1,486 @@
+{
+  "zombie": {
+    "file": "Enemies/zombie.glb",
+    "clips": {
+      "Idle": [
+        1.55,
+        "loop"
+      ],
+      "Walk": [
+        0.67,
+        "loop"
+      ],
+      "WindUp": [
+        0.45,
+        "once"
+      ],
+      "Lunge": [
+        0.32,
+        "once"
+      ],
+      "Recover": [
+        0.5,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "big": {
+    "file": "Enemies/big.glb",
+    "clips": {
+      "Idle": [
+        1.55,
+        "loop"
+      ],
+      "Walk": [
+        0.92,
+        "loop"
+      ],
+      "WindUp": [
+        0.45,
+        "once"
+      ],
+      "Lunge": [
+        0.32,
+        "once"
+      ],
+      "Recover": [
+        0.5,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "brute": {
+    "file": "Enemies/brute.glb",
+    "clips": {
+      "Idle": [
+        1.55,
+        "loop"
+      ],
+      "Walk": [
+        0.92,
+        "loop"
+      ],
+      "WindUp": [
+        0.45,
+        "once"
+      ],
+      "Lunge": [
+        0.32,
+        "once"
+      ],
+      "Recover": [
+        0.5,
+        "once"
+      ],
+      "Lift": [
+        1,
+        "once"
+      ],
+      "Hurl": [
+        0.31,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "shieldbearer": {
+    "file": "Enemies/shieldbearer.glb",
+    "clips": {
+      "Idle": [
+        1.55,
+        "loop"
+      ],
+      "Walk": [
+        0.67,
+        "loop"
+      ],
+      "WindUp": [
+        0.45,
+        "once"
+      ],
+      "Lunge": [
+        0.32,
+        "once"
+      ],
+      "Recover": [
+        0.5,
+        "once"
+      ],
+      "Guard": [
+        1.1,
+        "loop"
+      ],
+      "Plant": [
+        0.37,
+        "once"
+      ],
+      "Retrieve": [
+        0.45,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "corpse": {
+    "file": "Enemies/corpse.glb",
+    "clips": {
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "golem": {
+    "file": "Enemies/golem.glb",
+    "clips": {
+      "Idle": [
+        2.5,
+        "loop"
+      ],
+      "Walk": [
+        1.65,
+        "loop"
+      ],
+      "WindUp": [
+        1.1,
+        "once"
+      ],
+      "Slam": [
+        0.45,
+        "once"
+      ],
+      "Down": [
+        3.5,
+        "once"
+      ],
+      "Hop": [
+        0.5,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ]
+    }
+  },
+  "quarry": {
+    "file": "Enemies/quarry.glb",
+    "clips": {
+      "Idle": [
+        2.5,
+        "loop"
+      ],
+      "Walk": [
+        1.65,
+        "loop"
+      ],
+      "WindUp": [
+        1.1,
+        "once"
+      ],
+      "Slam": [
+        0.45,
+        "once"
+      ],
+      "Down": [
+        3.5,
+        "once"
+      ],
+      "Hop": [
+        0.5,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ]
+    }
+  },
+  "bat": {
+    "file": "Enemies/bat.glb",
+    "clips": {
+      "Hover": [
+        0.32,
+        "loop"
+      ],
+      "Swoop": [
+        0.18,
+        "loop"
+      ],
+      "Hang": [
+        2.1,
+        "loop"
+      ],
+      "Rise": [
+        0.26,
+        "loop"
+      ],
+      "Unfold": [
+        0.24,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "swift": {
+    "file": "Enemies/swift.glb",
+    "clips": {
+      "Hover": [
+        0.32,
+        "loop"
+      ],
+      "Swoop": [
+        0.18,
+        "loop"
+      ],
+      "Hang": [
+        2.1,
+        "loop"
+      ],
+      "Rise": [
+        0.26,
+        "loop"
+      ],
+      "Unfold": [
+        0.24,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "brood": {
+    "file": "Enemies/brood.glb",
+    "clips": {
+      "Hover": [
+        0.32,
+        "loop"
+      ],
+      "Swoop": [
+        0.18,
+        "loop"
+      ],
+      "Hang": [
+        2.1,
+        "loop"
+      ],
+      "Rise": [
+        0.26,
+        "loop"
+      ],
+      "Unfold": [
+        0.24,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  },
+  "boss": {
+    "file": "Enemies/boss.glb",
+    "clips": {
+      "Hover": [
+        0.62,
+        "loop"
+      ],
+      "Swoop": [
+        0.24,
+        "loop"
+      ],
+      "WindUp": [
+        0.9,
+        "once"
+      ],
+      "Summon": [
+        1.1,
+        "once"
+      ],
+      "CarryRock": [
+        1.5,
+        "once"
+      ],
+      "DropRock": [
+        0.27,
+        "once"
+      ],
+      "Down": [
+        5,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ]
+    }
+  },
+  "bee": {
+    "file": "Enemies/bee.glb",
+    "clips": {
+      "Hover": [
+        0.14,
+        "loop"
+      ],
+      "Swoop": [
+        0.18,
+        "loop"
+      ],
+      "Patrol": [
+        0.24,
+        "loop"
+      ],
+      "Return": [
+        0.16,
+        "loop"
+      ],
+      "Still": [
+        1,
+        "loop"
+      ],
+      "Sting": [
+        0.25,
+        "once"
+      ],
+      "Hit": [
+        0.26,
+        "once"
+      ],
+      "Defeat": [
+        0.58,
+        "once"
+      ],
+      "Held": [
+        0.46,
+        "loop"
+      ],
+      "Thrown": [
+        0.56,
+        "loop"
+      ]
+    }
+  }
+}

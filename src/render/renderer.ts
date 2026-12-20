@@ -59,8 +59,8 @@ export class Renderer {
   }
 
   event(ev: SimEvent) {
-    if (ev.t === 'defeat') {
-      this.scene3d.defeated.add(ev.id);
+    if (ev.t === 'defeat' || ev.t === 'opened') {
+      this.scene3d.departed.set(ev.id, ev.t);
       return;
     }
     if (ev.t === 'say') {

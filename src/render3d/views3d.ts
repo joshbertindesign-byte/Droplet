@@ -1,4 +1,4 @@
-import { CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
@@ -6,6 +6,7 @@ import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, MODELS } from './models';
+import { bindTree } from '../../assets/droplet-models/World/wind.js';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -21,8 +22,13 @@ import { findNode, MODELS } from './models';
 export interface View3D {
   obj: Object3D;
   sync(e: Entity, v2d: any, x: number, y: number, T: number, dt: number): void;
-  /** Called when the entity is gone. Return true to keep the view a while (a Defeat clip); `update` then runs until it returns false. */
-  leave?(): boolean;
+  /**
+   * Called when the entity left for a reason ('defeat', 'opened'). Return true to
+   * keep the view a while (a Defeat or Open clip); `update` then runs until it returns false.
+   */
+  leave?(why: string): boolean;
+  /** Just before drawing, with the camera (trees turn their leaves to face it). */
+  beforeRender?(camera: Camera, T: number): void;
   update?(dt: number): boolean;
   /** Where a named point of the model (a socket such as 'keyring') is now, in world pixels. */
   anchor?(name: string): { x: number; y: number } | undefined;
@@ -59,8 +65,8 @@ class RigView implements View3D {
   sync(_e: Entity, _v: any, _x: number, _y: number, _T: number, dt: number) {
     this.rig.update(dt);
   }
-  leave() {
-    if (!this.rig.has('Defeat')) return false;
+  leave(why: string) {
+    if (why !== 'defeat' || !this.rig.has('Defeat')) return false;
     this.rig.play('Defeat', { fade: 0.05 });
     this.leaving = this.rig.duration('Defeat') + 0.15;
     return true;
@@ -309,8 +315,8 @@ class ZombieSwitcher implements View3D {
     }
     this.view.sync(e, v, x, y, T, dt);
   }
-  leave() {
-    return this.view.leave();
+  leave(why: string) {
+    return this.view.leave(why);
   }
   update(dt: number) {
     return this.view.update(dt);
@@ -411,7 +417,12 @@ VIEWS3D.boss = () => new BossView3D();
 
 // ---------------------------------------------------------------- the beekeeper's bees
 
+/** How far an attacking bee turns from facing you to side-on (radians). */
+const BEE_PROFILE = 0.95;
+
 class BeeView3D extends RigView {
+  private hits = 0;
+  private angle = 0;
   constructor() {
     super('bee');
   }
@@ -420,14 +431,33 @@ class BeeView3D extends RigView {
     const d = e.data;
     this.obj.visible = d.mode !== 'home';
     this.obj.position.set(x, -v.body.y, e.heldBy ? 450 : 70);
-    this.obj.scale.set(d.dir || e.face || 1, 1, 1);
     const r = this.rig;
     const moving = Math.hypot(e.vx, e.vy) > 30;
+    // Thrown, tossed or swooping, a bee is an attacker: it turns side-on (face
+    // first, stinger behind), points along its flight, holds its dive pose and
+    // jabs (Sting) each time it hits something. It never tumbles like a thrown
+    // body. Settled again, it turns back to face you.
+    const attacking = !e.heldBy && (d.mode === 'thrown' || d.mode === 'swoop');
+    let face = d.dir || e.face || 1;
+    let target = 0;
+    if (attacking) {
+      face = Math.sign(e.vx) || d.tdir || face;
+      target = Math.max(-1.2, Math.min(1.2, Math.atan2(-e.vy * face, Math.abs(e.vx) + 1)));
+    }
+    const hits = d.hit?.length ?? 0;
     if (e.heldBy || d.mode === 'held') r.play('Held');
-    else if (d.mode === 'thrown' || d.mode === 'falling') r.play('Thrown');
-    else if (d.mode === 'swoop') r.play('Swoop');
-    else if (d.mode === 'plat') r.play(moving ? 'Patrol' : 'Still');
+    else if (attacking) {
+      if (hits > this.hits) r.play('Sting', { restart: true, fade: 0.03 });
+      else if (r.current !== 'Sting' || r.finished()) r.play('Swoop', { fade: 0.05 });
+    } else if (d.mode === 'plat') r.play(moving ? 'Patrol' : 'Still');
     else r.play(moving ? 'Patrol' : 'Hover');
+    this.hits = hits;
+    // Turn smoothly toward the flight path (and back to level after).
+    const ease = Math.min(1, dt * 18);
+    this.angle += (target - this.angle) * ease;
+    this.inner.rotation.y += ((attacking ? BEE_PROFILE : 0) - this.inner.rotation.y) * ease;
+    this.obj.scale.set(face, 1, 1);
+    this.obj.rotation.z = this.angle;
     r.glow(flashing(e) ? 0xffffff : 0);
     super.sync(e, v, x, y, T, dt);
   }
@@ -515,7 +545,34 @@ class ModelView implements View3D {
 const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined): View3DFactory => () => new ModelView(look);
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
-VIEWS3D.decor = still((e, v, x, y, T) => {
+/**
+ * The Rainwood: a modelled tree whose 29 leaf cards turn to face the camera and
+ * sway in the wind (assets/droplet-models/World/wind.js). Ground pivot, uniform
+ * positive scale, no mirroring or trunk sway (the leaves move instead).
+ */
+class TreeView implements View3D {
+  obj = new Group();
+  private wind: (camera: Camera, seconds?: number, wind?: number) => void;
+  constructor() {
+    const tree = prop('Rainwood');
+    this.obj.add(tree);
+    this.wind = bindTree(tree);
+  }
+  sync(e: Entity, v: any, x: number, y: number) {
+    hide(v.g);
+    this.obj.position.set(x, -y, -480 - (e.x % 7));
+    this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
+  }
+  beforeRender(camera: Camera, T: number) {
+    this.obj.updateMatrixWorld(true);
+    this.wind(camera, T);
+  }
+  dispose() {
+    this.obj.removeFromParent();
+  }
+}
+
+const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
   hide(v.g);
@@ -533,13 +590,10 @@ VIEWS3D.decor = still((e, v, x, y, T) => {
   if (name === 'tent' && d.col === '#81b29a') name = 'tent2';
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
-  if (name === 'tree') {
-    angle = 0.018 * Math.sin(T * 1.7 + x);
-    sx = Math.floor(e.x / 100) % 2 ? -1 : 1;
-  }
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
   return { name, x, y, z, scale, sx, sy, angle };
 });
+VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' && MODELS.Rainwood ? new TreeView() : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {
   hide(v.spot?.children?.[0]);
   return { name: 'bank', x, y, z: -145 };
@@ -583,10 +637,50 @@ VIEWS3D.token = still((_e, v, x, y) => {
   hide(v.gem);
   return { name: 'token', x, y: y - 18, alpha: v.root.alpha };
 });
-VIEWS3D.chest = still((e, v, x, y) => {
-  hide(v.g);
-  return { name: 'chest' + e.data.tier, x, y, z: e.heldBy ? 450 : 40, alpha: v.g.alpha, glow: e.data.flash > 0 ? 0xffffff : 0 };
-});
+/**
+ * Chests: wood, silver and gold models (bottom centre). A cracked chest swaps
+ * to the tier below; an opened chest plays its lid opening once, after the
+ * entity itself is gone.
+ */
+class ChestView implements View3D {
+  obj = new Group();
+  private rig?: Rig;
+  private tier = -1;
+  private leaving = 0;
+  sync(e: Entity, v: any, x: number, y: number) {
+    hide(v.g);
+    const tier = e.data.tier ?? 0;
+    if (tier !== this.tier) {
+      this.rig?.dispose();
+      this.rig = new Rig(MODELS['chest' + tier] ? 'chest' + tier : 'chest0');
+      this.rig.hold('Open', 0);
+      this.obj.add(this.rig.root);
+      this.tier = tier;
+    }
+    this.obj.visible = v.g.visible;
+    this.obj.position.set(x, -y, e.heldBy ? 450 : 40);
+    this.rig!.opacity(v.g.alpha ?? 1);
+    this.rig!.glow(e.data.flash > 0 ? 0xffffff : 0);
+  }
+  leave(why: string) {
+    if (why !== 'opened' || !this.rig) return false;
+    this.rig.play('Open', { restart: true, fade: 0 });
+    this.leaving = 0.38 + 0.35;
+    return true;
+  }
+  update(dt: number) {
+    this.rig?.update(dt);
+    this.leaving -= dt;
+    // Open, linger a moment, then fade.
+    this.rig?.opacity(Math.min(1, Math.max(0, this.leaving / 0.25)));
+    return this.leaving > 0;
+  }
+  dispose() {
+    this.rig?.dispose();
+    this.obj.removeFromParent();
+  }
+}
+VIEWS3D.chest = () => new ChestView();
 VIEWS3D.key = still((e, v, x) => {
   hide(v.g);
   return { name: 'key' + e.data.tier, x, y: v.g.y, angle: -v.g.rotation, visible: v.g.visible };

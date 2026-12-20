@@ -28,6 +28,15 @@ export const HIVE_RX = 380;
 export const HIVE_RY = 300;
 export const HIVE_LEAVE = 3;
 export const BEES = 3;
+/** A patrolling bee's speed. */
+export const PATROL = 110;
+/**
+ * The swoop (↓ + ←/→ while carrying a bee). It used to dive at about 735 px/s and
+ * run along a platform at 560, far too fast to follow; now it's quicker than a
+ * patrolling bee but readable. dive: speed along the 45° dive; run: speed along
+ * the platform it lands on; time: how long the swoop lasts.
+ */
+export const SWOOP = { dive: 380, run: 250, time: 0.85 };
 
 interface Slot {
   hp: number;
@@ -182,9 +191,9 @@ function keeperPress(w: World, p: Entity) {
     p.face = dir;
     b.x = p.x + dir * 24;
     b.y = p.y - 30;
-    b.vx = dir * 520;
-    b.vy = 520;
-    Object.assign(bd, { mode: 'swoop', timer: 0.6, tdir: dir, skipId: onFloor(p) && !p.ground!.floor ? p.ground!.id : null });
+    b.vx = (dir * SWOOP.dive) / Math.SQRT2;
+    b.vy = SWOOP.dive / Math.SQRT2;
+    Object.assign(bd, { mode: 'swoop', timer: SWOOP.time, tdir: dir, skipId: onFloor(p) && !p.ground!.floor ? p.ground!.id : null });
     return;
   }
   if (t.act === 'toss') {
@@ -208,7 +217,7 @@ function keeperPress(w: World, p: Entity) {
   const s = setSpot(p);
   b.x = s.x;
   b.y = s.y;
-  b.vx = t.act === 'still' ? 0 : p.face * 110;
+  b.vx = t.act === 'still' ? 0 : p.face * PATROL;
   b.vy = 0;
   Object.assign(bd, { mode: s.plat ? 'plat' : 'air', platId: s.plat?.id ?? null, tdir: p.face });
   settle(w, b);
@@ -371,7 +380,7 @@ export const beeBehavior: Behavior = {
           if (s) {
             toPlat(b, s);
             b.vy = 0;
-            b.vx = dir * 560;
+            b.vx = dir * SWOOP.run;
             w.emit({ t: 'shake', s: 0.08 });
             puff(w, b.x, b.y);
           }
@@ -403,7 +412,7 @@ export const beeBehavior: Behavior = {
           d.skipId = null;
           if (d.platId) {
             d.mode = 'plat';
-            b.vx = dir * 110;
+            b.vx = dir * PATROL;
             settle(w, b);
           } else {
             d.mode = 'falling';
@@ -457,7 +466,7 @@ export const beeBehavior: Behavior = {
         if (stop || d.timer <= 0) {
           b.vy = 0;
           if (d.mode === 'plat' || d.toss) {
-            b.vx = d.tdir * 110;
+            b.vx = d.tdir * PATROL;
             if (d.toss) {
               d.mode = 'air';
               d.platId = null;
@@ -479,7 +488,7 @@ export const beeBehavior: Behavior = {
         if (s) toPlat(b, s);
         if (d.mode === 'plat' || b.y - d.fallY > 420) {
           b.vy = 0;
-          b.vx = d.tdir * 110;
+          b.vx = d.tdir * PATROL;
           if (d.mode === 'plat') {
             const pl = surf(w, d.platId)!;
             b.x = clamp(b.x, pl.x + 34, pl.x + pl.w - 34);

@@ -288,7 +288,7 @@ describe('pirate edge cases', () => {
   });
 });
 
-import { beeBehavior, beesOf, hiveBehavior, HIVE_LEAVE, keeperTarget } from '../src/game/beekeeper';
+import { beeBehavior, beesOf, hiveBehavior, HIVE_LEAVE, keeperTarget, PATROL, SWOOP } from '../src/game/beekeeper';
 
 function beeWorld() {
   const w = pirateWorld();
@@ -338,6 +338,27 @@ describe('beekeeper', () => {
     run(w, 30);
     expect(z.hp).toBeLessThan(z.maxHp);
     expect(b.data.hp).toBeLessThan(100);
+  });
+
+  it('a swooped bee is quicker than a patrolling one, but not a blur', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, { ax: 1, down: true }, { action: true });
+    const b = beesOf(w, p)[0];
+    expect(b.data.mode).toBe('swoop');
+    let top = 0;
+    let fastest = 0;
+    for (let i = 0; i < 60 && b.data.mode === 'swoop'; i++) {
+      const x = b.x;
+      const y = b.y;
+      run(w, 1);
+      const v = Math.hypot(b.x - x, b.y - y) * 60;
+      top = Math.max(top, v);
+      if (i > 2) fastest = Math.max(fastest, Math.abs(b.vx));
+    }
+    expect(top).toBeLessThanOrEqual(SWOOP.dive + 1);
+    expect(fastest).toBeGreaterThan(PATROL);
   });
 
   it('a thrown bee stings what it passes, then lands and patrols', () => {
