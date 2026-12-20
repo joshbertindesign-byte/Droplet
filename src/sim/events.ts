@@ -1,0 +1,12 @@
+// Things the simulation wants shown or felt but that don't change the game:
+// numbers popping up, splashes, rings, screen shake, hit-stop. The renderer drains
+// these each frame. A server would simply drop them (or forward them to clients).
+
+export type SimEvent =
+  | { t: 'float'; x: number; y: number; text: string; color: number; size: number }
+  | { t: 'splat'; x: number; y: number; color: number; n: number }
+  | { t: 'ring'; x: number; y: number; r: number; color: number }
+  | { t: 'puddle'; x: number; y: number }
+  | { t: 'shake'; s: number }
+  | { t: 'hitstop'; s: number }
+  | { t: 'swoosh'; id: number };

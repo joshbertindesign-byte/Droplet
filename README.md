@@ -42,6 +42,26 @@ src/
 tests/     Headless tests of the simulation.
 ```
 
+## Adding something to the field
+
+Everything on the field is one kind of object (`src/sim/entity.ts`), and what it
+can do comes from its flags, not its type:
+
+| Flag | Means |
+| --- | --- |
+| `grabbable` | Can be picked up and thrown (the luchador grabs these) |
+| `hittable` | Takes damage from blows, flying objects and blasts |
+| `standable` | Others can stand on its top |
+| `heavy` | Thrown slower, pushed less |
+
+`src/game/props.ts` makes a crate with no code of its own: just flags. It can
+already be grabbed, thrown, stood on, knocked around by blasts, and it hurts
+monsters it flies into. New objects (bees, cannonballs, chests, shields) start
+the same way and only add behaviour where they really differ.
+
+Levels are text grids in `src/game/level.ts`: `#` ground, `=` ledge, `P` start,
+`z` zombie, `c` crate.
+
 ## Art
 
 The droplet art in `src/assets/` is © Josh Bertin, all rights reserved.
