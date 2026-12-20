@@ -17,8 +17,8 @@ export const COLORS = {
   water: 0x7cc9f7,
 };
 
-/** A share of something's max health, at least 1. */
-export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f));
+/** A share of something's max health, at least 1. Bosses take a much smaller share. */
+export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f * (e.flags.boss ? (e.data.state === 'down' ? 0.3 : 0.12) : 1)));
 
 /**
  * Damage something. `by` is the player responsible, if any (otherwise whoever last
@@ -30,6 +30,10 @@ export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, s
   if (who && who.kind === 'player') {
     const list: number[] = (e.data.hitBy ??= []);
     if (!list.includes(who.id)) list.push(who.id);
+    if (e.flags.boss) {
+      const hits: Record<number, number> = (e.data.hits ??= {});
+      hits[who.id] = (hits[who.id] ?? 0) + 1;
+    }
   }
   dmg = Math.max(1, Math.round(dmg));
   e.hp -= dmg;
@@ -38,6 +42,12 @@ export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, s
 }
 
 export function fling(e: Entity, vx: number, vy: number, stun: number, flying: number) {
+  if (e.flags.boss) {
+    // Bosses don't fly; every knock fills their stagger bar.
+    if (e.data.state !== 'down') e.data.stag = (e.data.stag ?? 0) + 14;
+    e.flash = 0.12;
+    return;
+  }
   if (e.flags.noPush) return;
   e.vx = vx;
   e.vy = vy;

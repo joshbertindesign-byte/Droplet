@@ -34,7 +34,11 @@ function chop(w: World, p: Entity) {
     const dx = (m.x - p.x) * p.face;
     const dy = m.y - m.h / 2 - (p.y - 28);
     if (dx < -12 || dx > 84 || Math.abs(dy) > 58) continue;
-    if (m.flags.hittable && m.hp > 0) {
+    if (m.flags.boss && m.hp > 0) {
+      strike(w, m, 8 * pw(p), COLORS.white, 18, p.id);
+      if (m.data.state !== 'down') m.data.stag = (m.data.stag ?? 0) + 5;
+      hit = true;
+    } else if (m.flags.hittable && m.hp > 0) {
       strike(w, m, 8 * pw(p), COLORS.white, 18, p.id);
       m.stun = Math.max(m.stun, 0.8);
       m.vx = p.face * 130;

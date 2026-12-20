@@ -21,6 +21,19 @@ async function boot() {
   const renderer = new Renderer(app, world, art, playerId);
   const input = new InputSource(window);
   input.onDebug = () => renderer.debug.toggle();
+  // Skill screen: K or the gamepad Start button.
+  const panel = renderer.skills;
+  panel.send = (cmd) => input.queue(cmd);
+  input.onSkills = () => {
+    panel.toggle();
+    input.menu = panel.open
+      ? (k) => {
+          const p = world.get(playerId);
+          if (p) panel.key(p, k);
+          if (!panel.open) input.menu = null;
+        }
+      : null;
+  };
 
   // Fixed 60 Hz simulation, drawn at whatever rate the screen runs.
   const STEP = World.DT;

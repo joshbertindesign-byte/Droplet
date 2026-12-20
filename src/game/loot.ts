@@ -4,6 +4,7 @@ import { clamp } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { COLORS } from './combat';
 import { CLASSES } from './player';
+import { altarPrompt, altarUse } from './altar';
 
 /**
  * Chests, keys and barrels.
@@ -45,6 +46,7 @@ export function makeChest(w: World, x: number, y: number, tier: number, owner: n
 
 /** Monsters (or a hit while carried) damage a chest; at zero it drops a tier. */
 export function chestHit(w: World, c: Entity, dmg: number) {
+  if (c.kind === 'token') return; // tokens can't be damaged
   const d = c.data;
   d.hp -= dmg;
   d.flash = 0.12;
@@ -63,12 +65,12 @@ export function chestHit(w: World, c: Entity, dmg: number) {
   w.emit({ t: 'splat', x: c.x, y: c.y - 20, color: 0x8f5a2b, n: 16 });
 }
 
-/** Your nearest chest within reach, not being carried. */
+/** Your nearest chest (or any summoning token) within reach, not being carried. */
 export function nearChest(w: World, p: Entity): Entity | undefined {
   let best: Entity | undefined;
   let bd = 75;
   for (const c of w.ents) {
-    if (c.kind !== 'chest' || c.gone || c.heldBy || c.data.owner !== p.id) continue;
+    if (c.gone || c.heldBy || !((c.kind === 'chest' && c.data.owner === p.id) || c.kind === 'token')) continue;
     const dist = Math.hypot(c.x - p.x, c.y - p.y);
     if (dist < bd) {
       bd = dist;
@@ -91,9 +93,13 @@ const fittingKey = (p: Entity, tier: number) => {
 /** What F would do here, for the on-screen prompt. */
 export function usePrompt(w: World, p: Entity): string {
   if (p.data.dead > 0) return '';
-  if (p.data.chest) return 'F set the chest down';
+  const altar = altarPrompt(w, p);
+  if (altar) return altar;
+  const carried = w.get(p.data.chest);
+  if (carried) return carried.kind === 'token' ? 'F set the token down · carry it to the altar' : 'F set the chest down';
   const c = nearChest(w, p);
   if (!c) return '';
+  if (c.kind === 'token') return 'F pick up the summoning token';
   const k = fittingKey(p, c.data.tier);
   const open = k >= 0 ? `↓+F open with ${TIER_NAMES[p.data.keys[k]]} key` : `needs a ${TIER_NAMES[c.data.tier]} key to open`;
   return `F pick up · ${open}`;
@@ -102,6 +108,7 @@ export function usePrompt(w: World, p: Entity): string {
 /** F: pick up / set down / (with ↓) open. Later also doors, altars and people. */
 export function useAction(w: World, p: Entity, inp: Input) {
   const d = p.data;
+  if (altarUse(w, p)) return;
   const carried = w.get(d.chest);
   if (carried) {
     d.chest = 0;
@@ -115,14 +122,14 @@ export function useAction(w: World, p: Entity, inp: Input) {
   }
   const c = nearChest(w, p);
   if (!c) return;
-  if (inp.down) return openChest(w, p, c);
+  if (inp.down && c.kind === 'chest') return openChest(w, p, c);
   if (d.grab || d.carry) return say(w, p, 'hands full');
   d.charging = false;
   d.ch = 0;
   d.chest = c.id;
   c.heldBy = p.id;
   c.data.lost = 0;
-  say(w, p, 'carrying: no skills', COLORS.gold, 15);
+  say(w, p, c.kind === 'token' ? 'carrying a token: take it to the altar' : 'carrying: no skills', c.kind === 'token' ? 0xc58cff : COLORS.gold, 15);
 }
 
 // ---------------------------------------------------------------- opening
@@ -201,6 +208,7 @@ export const chestBehavior: Behavior = {
       }
     }
     // Monsters attack chests they bump into.
+    if (c.kind === 'token') return;
     for (const m of w.ents) {
       if (m.kind !== 'zombie' || m.hp <= 0 || m.heldBy || m.stun > 0 || m.spawn > 0 || m.flying > 0 || (m.data.chestUntil ?? 0) > w.time) continue;
       if (Math.abs(m.x - c.x) < 26 * m.size + 12 && Math.abs(m.y - c.y) < 44) {

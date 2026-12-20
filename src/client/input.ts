@@ -3,7 +3,7 @@ import { emptyInput, type Input } from '../sim/input';
 type Btn = keyof Input['pressed'];
 
 /** Keyboard keys → game buttons. */
-const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug'> = {
+const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug' | 'skills'> = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
   ArrowUp: 'up', // jumps, and also means "up" for ↑ + A
@@ -15,6 +15,7 @@ const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug'> = {
   Shift: 'dash',
   f: 'use',
   c: 'swap',
+  k: 'skills',
   '`': 'debug',
 };
 
@@ -22,7 +23,7 @@ const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug'> = {
  * Standard gamepad layout (Xbox naming; works for Android TV pads too):
  * A jump · X action · Y signature · B dash · RB use · View/Select debug.
  */
-const PAD: [number, Btn | 'debug'][] = [
+const PAD: [number, Btn | 'debug' | 'skills'][] = [
   [0, 'jump'],
   [2, 'action'],
   [3, 'sig'],
@@ -30,6 +31,32 @@ const PAD: [number, Btn | 'debug'][] = [
   [5, 'use'],
   [4, 'swap'],
   [8, 'debug'],
+  [9, 'skills'],
+];
+
+/** Keys while a menu is open. */
+const MENU_KEYS: Record<string, string> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  a: 'learn',
+  Enter: 'learn',
+  s: 'forget',
+  Backspace: 'forget',
+  k: 'close',
+  Escape: 'close',
+};
+const MENU_PAD: [number, string][] = [
+  [14, 'left'],
+  [15, 'right'],
+  [12, 'up'],
+  [13, 'down'],
+  [2, 'learn'],
+  [0, 'learn'],
+  [3, 'forget'],
+  [1, 'close'],
+  [9, 'close'],
 ];
 
 /** Collects keyboard and gamepad state and hands the sim one Input per tick. */
@@ -39,16 +66,39 @@ export class InputSource {
   private padPrev: boolean[] = [];
   private pad = { ax: 0, up: false, down: false, jump: false, action: false };
   onDebug: () => void = () => {};
+  onSkills: () => void = () => {};
+  /** While set, keys and buttons go to this menu instead of the game. */
+  menu: ((k: string) => void) | null = null;
+  private cmds: string[] = [];
+  private stickPrev = { x: 0, y: 0 };
+
+  /** Queue a one-off command (from a menu) for the next tick. */
+  queue(cmd: string) {
+    this.cmds.push(cmd);
+  }
+  private openMenu() {
+    this.held.clear();
+  }
 
   constructor(target: Window) {
     target.addEventListener('keydown', (ev) => {
-      const name = KEYS[ev.key.length === 1 ? ev.key.toLowerCase() : ev.key];
+      const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+      if (this.menu) {
+        const m = MENU_KEYS[key];
+        if (m || KEYS[key]) ev.preventDefault();
+        if (m && !ev.repeat) this.menu(m);
+        return;
+      }
+      const name = KEYS[key];
       if (!name) return;
       ev.preventDefault();
       if (ev.repeat) return;
       this.held.add(name);
       if (name === 'debug') this.onDebug();
-      else if (name === 'up') this.latched.jump = true;
+      else if (name === 'skills') {
+        this.openMenu();
+        this.onSkills();
+      } else if (name === 'up') this.latched.jump = true;
       else if (name in this.latched) this.latched[name as Btn] = true;
     });
     target.addEventListener('keyup', (ev) => {
@@ -67,6 +117,20 @@ export class InputSource {
       return;
     }
     const b = (i: number) => !!gp.buttons[i]?.pressed;
+    if (this.menu) {
+      for (const [i, name] of MENU_PAD) {
+        if (b(i) && !this.padPrev[i]) this.menu?.(name);
+      }
+      // The stick moves the menu too, one step per push.
+      const sx = Math.abs(gp.axes[0] ?? 0) > 0.6 ? Math.sign(gp.axes[0]) : 0;
+      const sy = Math.abs(gp.axes[1] ?? 0) > 0.6 ? Math.sign(gp.axes[1]) : 0;
+      if (sx && sx !== this.stickPrev.x) this.menu?.(sx < 0 ? 'left' : 'right');
+      if (sy && sy !== this.stickPrev.y) this.menu?.(sy < 0 ? 'up' : 'down');
+      this.stickPrev = { x: sx, y: sy };
+      gp.buttons.forEach((_, i) => (this.padPrev[i] = b(i)));
+      this.pad = { ax: 0, up: false, down: false, jump: false, action: false };
+      return;
+    }
     let ax = gp.axes[0] ?? 0;
     if (Math.abs(ax) < 0.25) ax = 0;
     if (b(14)) ax = -1;
@@ -77,7 +141,10 @@ export class InputSource {
       const now = b(i);
       if (now && !this.padPrev[i]) {
         if (name === 'debug') this.onDebug();
-        else this.latched[name] = true;
+        else if (name === 'skills') {
+          this.openMenu();
+          this.onSkills();
+        } else this.latched[name] = true;
       }
       this.padPrev[i] = now;
     }
@@ -94,8 +161,10 @@ export class InputSource {
       jump: h.has('up') || h.has('jump') || this.pad.jump,
       action: h.has('action') || this.pad.action,
       pressed: this.latched,
+      cmds: this.cmds,
     };
     this.latched = emptyInput().pressed;
+    this.cmds = [];
     return inp;
   }
 }

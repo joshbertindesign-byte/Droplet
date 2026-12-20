@@ -26,6 +26,7 @@ Then open the address it prints (usually http://localhost:5173).
 | D or Shift | B | Dash |
 | F | RB | Use: pick up / set down your chest; ↓+F opens it with a key |
 | C | LB | Switch class (luchador / pirate / beekeeper) |
+| K | Start | Skill trees (arrows move, A learn, S take back, K close) |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
@@ -98,6 +99,22 @@ and have 5 minutes to get it back. Keys come from your own barrels around the
 map: any hit or dash breaks one and its key waits 15 s. The ring holds 3; extras
 go to the bank. Items in chests are placeholders until the real attachments,
 hats and equipment are designed.
+
+## Boss altar
+
+Sealing a burrow sometimes leaves a summoning token (60% for rare burrows, 12%
+otherwise), carried like a chest. F at the altar places it; other adventurers add
+tokens too, up to one short. Three wake the altar and summon the Bat Matriarch
+(`src/game/altar.ts`): she hovers, summons bats, swoops along a line she shows
+first, and drops rocks on a marked spot. Knocks fill her stagger bar; when full she
+crashes down for 5 s and takes much more damage. Rewards go by your hits: 1–4 a
+sack, 5–14 wooden, 15–29 silver, 30+ gold.
+
+## Skill trees
+
+`src/game/skills.ts`: three paths per class, rows that open as you spend points
+in a path, prerequisites and ranks. All placeholders except the pirate's
+"Roll me down" (riding rolling cannonballs). Points are free for testing.
 
 ## Art
 

@@ -47,6 +47,8 @@ interface RegionState {
 }
 
 export const CALM_TIME = 45;
+/** Other systems that want to know when a burrow seals (altar tokens). Filled in by game/index.ts. */
+export const ON_SEAL: ((w: World, burrow: Entity) => void)[] = [];
 export const RARE_CHANCE = 0.18;
 
 /** Monster makers by type name. Add new monster types here. */
@@ -140,6 +142,7 @@ function sealBurrow(w: World, b: Entity, how: 'plug' | 'stuff') {
   w.emit({ t: 'float', x: b.x, y: b.y - 70, text: how === 'stuff' ? 'stuffed shut!' : 'burrow sealed!', color: 0x5fd08a, size: 22 });
   for (const p of players(w)) if (Math.abs(p.x - b.x) < 700 && Math.abs(p.y - b.y) < 500) addContrib(w, d.region, p.id, 3);
   w.emit({ t: 'sealed', x: b.x, y: b.y, rare: d.rare, region: d.region });
+  for (const hook of ON_SEAL) hook(w, b);
 
   const st = regionOf(w, d.region)!;
   if (burrowsIn(w, st.def.id).some((o) => o.data.state === 'open' || o.data.state === 'rumble')) return;

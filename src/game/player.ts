@@ -5,6 +5,7 @@ import { GRAVITY } from '../sim/physics';
 import type { Behavior, World } from '../sim/world';
 import { COLORS, releaseHeld } from './combat';
 import { carrierHurt, carryChest, useAction } from './loot';
+import { runSkillCommand } from './skills';
 
 /**
  * What a class plugs into the shared player. Every class moves, jumps, drops and
@@ -37,8 +38,8 @@ export interface PlayerClass {
 /** Filled in by game/index.ts, in the order the switch key cycles through. */
 export const CLASSES: Record<string, PlayerClass> = {};
 /** Skills a player starts with in this test build. The skill trees will hand these out later. */
-export const STARTING_SKILLS = ['roll'];
-export const hasSkill = (p: Entity, s: string) => (p.data.skills as string[]).includes(s);
+export const STARTING_SKILLS: Record<string, number> = { roll: 1 };
+export const hasSkill = (p: Entity, s: string) => ((p.data.skills as Record<string, number>)[s] ?? 0) > 0;
 
 const BUFFER = 0.12;
 export const JUMP_HEIGHT = 125;
@@ -67,7 +68,7 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       cd: 0,
       regen: 0,
       buf: { jump: 0, action: 0, sig: 0, dash: 0, use: 0, swap: 0 },
-      skills: [...STARTING_SKILLS],
+      skills: { ...STARTING_SKILLS },
       // pirate
       charging: false,
       ch: 0,
@@ -155,6 +156,7 @@ export const playerBehavior: Behavior = {
     const d = p.data;
     const inp = w.input(p.id);
 
+    for (const c of inp.cmds ?? []) runSkillCommand(w, p, c);
     for (const k of ['jump', 'action', 'sig', 'dash', 'use', 'swap'] as const) {
       d.buf[k] = inp.pressed[k] ? BUFFER : Math.max(0, d.buf[k] - dt);
     }

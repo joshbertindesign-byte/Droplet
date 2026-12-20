@@ -15,6 +15,7 @@ export class Hud {
   private region: Text;
   private ing: Text;
   private prompt: Text;
+  private bossName: Text;
 
   constructor() {
     this.ready = new Text({
@@ -28,15 +29,30 @@ export class Hud {
     this.ing.position.set(18, 54);
     this.prompt = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 14, fill: 0xffd84a, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
     this.prompt.anchor.set(0.5, 1);
-    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt);
+    this.bossName = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 14, fill: 0xc58cff, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.bossName.anchor.set(0.5, 0);
+    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt, this.bossName);
   }
 
   draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number, screenH: number) {
     this.root.scale.set(uiScale);
     const g = this.g.clear();
     this.ready.visible = false;
-    this.region.visible = this.ing.visible = this.prompt.visible = false;
+    this.region.visible = this.ing.visible = this.prompt.visible = this.bossName.visible = false;
     if (!p) return;
+
+    // A boss nearby: its name, health and stagger.
+    const boss = w.ents.find((e) => e.kind === 'boss' && !e.gone && Math.abs(e.x - p.x) < 1400);
+    if (boss) {
+      const cx = screenW / uiScale / 2;
+      const bw = 360;
+      this.bossName.visible = true;
+      this.bossName.text = boss.data.state === 'down' ? `${boss.data.name} · DOWN` : boss.data.name;
+      this.bossName.position.set(cx, 34);
+      g.roundRect(cx - bw / 2 - 2, 54, bw + 4, 14, 7).fill({ color: OUTLINE, alpha: 0.8 });
+      g.roundRect(cx - bw / 2, 56, bw * Math.max(0, boss.hp / boss.maxHp), 10, 5).fill(0xc58cff);
+      g.roundRect(cx - bw / 2, 70, bw * Math.min(1, (boss.data.stag ?? 0) / 100), 4, 2).fill(0xffd84a);
+    }
 
     // What F would do here.
     const pr = usePrompt(w, p);

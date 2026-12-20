@@ -21,9 +21,11 @@ export interface Flags {
   noPush?: boolean;
   /** Plugs a burrow when it rests on one (crates, big cannonballs, still bees, chests). */
   plug?: boolean;
+  /** A boss: knockback fills a stagger bar instead of moving it, and share-based damage is scaled down. */
+  boss?: boolean;
 }
 
-export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee' | 'burrow' | 'sack' | 'pickup' | 'chest' | 'barrel' | 'key' | 'item';
+export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee' | 'burrow' | 'sack' | 'pickup' | 'chest' | 'barrel' | 'key' | 'item' | 'bat' | 'boss' | 'rock' | 'altar' | 'token';
 
 export interface Entity {
   id: number;

@@ -10,6 +10,8 @@ export interface Input {
   jump: boolean; // held
   action: boolean; // held (the pirate charges while it's down)
   pressed: { jump: boolean; action: boolean; sig: boolean; dash: boolean; use: boolean; swap: boolean };
+  /** One-off commands from menus, e.g. "learn:roll". */
+  cmds?: string[];
 }
 
 export const emptyInput = (): Input => ({
