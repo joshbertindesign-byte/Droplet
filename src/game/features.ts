@@ -3,7 +3,7 @@ import { beeBehavior, beekeeper, hiveBehavior, packHive } from './beekeeper';
 import { collisions } from './combat';
 import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, dropChestOnKill, itemBehavior, keyBehavior, makeChest } from './loot';
 import { luchador } from './luchador';
-import { ballBehavior, pirate } from './pirate';
+import { ballBehavior, pinSystem, pirate } from './pirate';
 import { dropHeld, playerBehavior } from './player';
 import { makeCrate } from './props';
 import { burrowBehavior, pickupBehavior, regionSystem, sackBehavior } from './regions';
@@ -42,6 +42,7 @@ export const classes: Feature = {
   name: 'classes',
   classes: { lucha: luchador, pirate, bee: beekeeper },
   behaviors: { ball: ballBehavior, hive: hiveBehavior, bee: beeBehavior },
+  systems: [() => pinSystem],
   // Going through a door: let go of a grabbed monster, and pack the hive up.
   onTravel: [(w, p) => dropHeld(w, p, 0.4), (w, p) => w.get(p.data.hive) && packHive(w, p, 'hive packed up')],
 };

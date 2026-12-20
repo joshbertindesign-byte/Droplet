@@ -265,8 +265,18 @@ Points are free for testing (K).
 Grape shot is never red hot and gets no shadows: with both it shredded everything.
 6. **Crack-Shot**: the cannon reloads in about a third of the time.
 
-The pirate's "Roll me down" (riding rolling balls) sits in Path B; the rest of
-the pirate's tree and the other classes are still placeholders.
+**Pirate, Cannoneer path** (real, in order; tuning in `CANNONEER`, `game/pirate.ts`):
+1. **Roll Down**: ride rolling balls; a ball you ride hits harder.
+2. **Sea Legs**: hold ←/→ while riding to push the ball that way (you stay on
+   top); jumping off gives it a last kick in that direction.
+3. **Wrought Iron**: your balls last 1.6× longer.
+4. **Call of Iron**: hold fire and ↑ and your rolling balls roll back toward
+   you, bowling over whatever's in between (works while reloading too).
+5. **Iron Belly**: run into a ball and it bounces off the way you hit it.
+6. **Davy Jones' Spikes**: your balls grow spikes; anything that touches a slow
+   or resting ball is pinned in place for 1.6 s. Fast balls still bowl.
+
+The pirate's third path and the other classes are still placeholders.
 
 ## Art
 
