@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import { CLASSES } from '../game/player';
-import { findSkill, pointsLeft, rankOf, ROW_GATE, SKILL_TREES, skillState, type Skill, type SkillPath } from '../game/skills';
+import { findSkill, gateOf, pointsLeft, rankOf, SKILL_TREES, skillState, type Skill, type SkillPath } from '../game/skills';
 import { OUTLINE } from './art';
 
 const DARK = 0x14182c;
@@ -102,7 +102,7 @@ export class SkillPanel {
     const H = screenH / k;
     g.rect(0, 0, W, H).fill({ color: DARK, alpha: 0.6 });
     const pw = 820;
-    const ph = 500;
+    const ph = 556;
     const ox = (W - pw) / 2;
     const oy = (H - ph) / 2;
     g.roundRect(ox, oy, pw, ph, 14).fill({ color: 0x1f2440, alpha: 0.96 }).stroke({ width: 3, color: OUTLINE });
@@ -110,14 +110,15 @@ export class SkillPanel {
     const clsName = CLASSES[p.data.cls]?.name ?? p.data.cls;
     this.text(`${clsName} skills`, ox + 24, oy + 26, 20, 0xffffff, 0, '900');
     this.text(`${pointsLeft(p)} points to spend (test points)`, ox + pw - 24, oy + 26, 13, 0xffd84a, 1);
-    this.text('PLACEHOLDER SKILLS: names and effects to come', ox + 24, oy + 48, 11, 0x8a93b3, 0);
-
     const paths = this.paths(p);
+    if (paths.some((pa) => pa.skills.some((s) => !s.real))) this.text('Skills marked green are real; the rest are placeholders', ox + 24, oy + 48, 11, 0x8a93b3, 0);
     const colW = pw / 3;
     const top = oy + 90;
-    const rowH = 76;
-    const nodeW = 104;
-    const nodeH = 46;
+    const nodeW = 112;
+    const nodeH = 44;
+    // Rows share the space between the path names and the description box.
+    const maxRow = Math.max(1, ...paths.flatMap((pa) => pa.skills.map((s) => s.row)));
+    const rowH = Math.min(76, (oy + ph - 58 - 8 - nodeH / 2 - 8 - (top + 42)) / maxRow);
     const pos = (pi: number, s: Skill) => ({ x: ox + colW * pi + colW / 2 + (s.col - 0.5) * (nodeW + 14), y: top + 42 + s.row * rowH });
 
     paths.forEach((path, pi) => {
@@ -125,7 +126,8 @@ export class SkillPanel {
       this.text(path.name, cx, top, 14, 0xc9d1e8, 0.5, '900');
       if (pi > 0) g.moveTo(ox + colW * pi, top - 12).lineTo(ox + colW * pi, oy + ph - 70).stroke({ width: 1, color: 0x3a4060 });
       // Row gates.
-      for (let r = 1; r <= 3; r++) this.text(`${r * ROW_GATE} pts`, ox + colW * pi + 10, top + 42 + r * rowH - 30, 9, 0x5a5f78, 0);
+      const gate = gateOf(path);
+      if (gate) for (let r = 1; r <= Math.max(...path.skills.map((s) => s.row)); r++) this.text(`${r * gate} pts`, ox + colW * pi + 10, top + 42 + r * rowH - rowH / 2 + 4, 9, 0x5a5f78, 0);
       // Links to prerequisites.
       for (const s of path.skills)
         for (const q of s.requires ?? []) {
@@ -156,7 +158,9 @@ export class SkillPanel {
     g.moveTo(ox + 16, by - 8).lineTo(ox + pw - 16, by - 8).stroke({ width: 1, color: 0x3a4060 });
     if (s) {
       const st = skillState(p, s.id);
-      const why = st === 'locked' ? (rankOf(p, s.id) ? '' : ` · needs ${s.row * ROW_GATE} points above it in this path${s.requires?.length ? ' and the skill above' : ''}`) : '';
+      const path = findSkill(s.id)?.path;
+      const need = path ? s.row * gateOf(path) : 0;
+      const why = st === 'locked' ? (rankOf(p, s.id) ? '' : need ? ` · needs ${need} points above it in this path${s.requires?.length ? ' and the skill above' : ''}` : ' · needs the skill above') : '';
       this.text(`${s.name}${s.real ? '  (real)' : ''}  ·  rank ${rankOf(p, s.id)} of ${s.ranks}${why}`, ox + 24, by + 8, 13, 0xffffff, 0);
       this.text(s.desc, ox + 24, by + 28, 12, 0xc9d1e8, 0, '400');
     }

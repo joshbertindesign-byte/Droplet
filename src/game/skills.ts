@@ -29,6 +29,8 @@ export interface SkillPath {
   id: string;
   name: string;
   skills: Skill[];
+  /** Points that must be spent in a path's earlier rows per row (default ROW_GATE). 0 for a straight chain. */
+  rowGate?: number;
 }
 
 export const ROW_GATE = 2;
@@ -57,8 +59,21 @@ function placeholderPath(cls: string, letter: string, real: Skill[] = []): Skill
 export const SKILL_TREES: Record<string, SkillPath[]> = {
   lucha: ['A', 'B', 'C'].map((l) => placeholderPath('lucha', l)),
   pirate: [
-    placeholderPath('pirate', 'A', [{ id: 'roll', name: 'Roll me down', desc: 'Stay on a rolling cannonball and ride it. Balls you ride hit harder.', ranks: 1, row: 0, col: 1, real: true }]),
-    placeholderPath('pirate', 'B'),
+    {
+      // Josh's design, 2026-12-20. A straight chain: each skill needs the one before.
+      id: 'pirate.gunner',
+      name: 'Gunner',
+      rowGate: 0,
+      skills: [
+        { id: 'hotshot', name: 'Hot-Shot', desc: 'Some of your shots come out red hot and hit harder.', ranks: 1, row: 0, col: 0.5, real: true },
+        { id: 'deck', name: 'Deck Storage', desc: 'One more cannonball on the field at once.', ranks: 1, row: 1, col: 0.5, requires: ['hotshot'], real: true },
+        { id: 'grape', name: 'Grape Shot', desc: 'A quick tap fires a fan of small grape shot instead of one small ball: weaker hits, more knock-back. Longer charges fire balls as usual.', ranks: 1, row: 2, col: 0.5, requires: ['deck'], real: true },
+        { id: 'through', name: 'Through the Deck', desc: 'Hold ↓ as you start charging, on a platform or in the air: the shot fires straight down through platforms.', ranks: 1, row: 3, col: 0.5, requires: ['grape'], real: true },
+        { id: 'shadow', name: 'Shadow Shell', desc: 'A shadow ball trails behind every shot: weaker hits, less knock-back.', ranks: 1, row: 4, col: 0.5, requires: ['through'], real: true },
+        { id: 'crack', name: 'Crack-Shot', desc: 'The cannon reloads much faster.', ranks: 1, row: 5, col: 0.5, requires: ['shadow'], real: true },
+      ],
+    },
+    placeholderPath('pirate', 'B', [{ id: 'roll', name: 'Roll me down', desc: 'Stay on a rolling cannonball and ride it. Balls you ride hit harder.', ranks: 1, row: 0, col: 1, real: true }]),
     placeholderPath('pirate', 'C'),
   ],
   bee: ['A', 'B', 'C'].map((l) => placeholderPath('bee', l)),
@@ -79,6 +94,7 @@ export function findSkill(id: string): { path: SkillPath; skill: Skill } | undef
 }
 
 /** Points spent in the rows of a path above (before) a given row. */
+export const gateOf = (path: SkillPath) => path.rowGate ?? ROW_GATE;
 const spentBelow = (r: Record<string, number>, path: SkillPath, row: number) => path.skills.filter((s) => s.row < row).reduce((a, s) => a + (r[s.id] ?? 0), 0);
 
 export type SkillState = 'maxed' | 'learned' | 'available' | 'locked';
@@ -90,7 +106,7 @@ export function skillState(p: Entity, id: string): SkillState {
   const { path, skill } = f;
   const r = rankOf(p, id);
   if (r >= skill.ranks) return 'maxed';
-  const open = spentBelow(ranks(p), path, skill.row) >= skill.row * ROW_GATE && (skill.requires ?? []).every((q) => rankOf(p, q) > 0) && pointsLeft(p) > 0;
+  const open = spentBelow(ranks(p), path, skill.row) >= skill.row * gateOf(path) && (skill.requires ?? []).every((q) => rankOf(p, q) > 0) && pointsLeft(p) > 0;
   if (open) return 'available';
   return r > 0 ? 'learned' : 'locked';
 }
@@ -102,7 +118,7 @@ function canForget(p: Entity, id: string): boolean {
   const { path } = f;
   const after = { ...ranks(p), [id]: rankOf(p, id) - 1 };
   // Every skill still learned must keep its row gate and its prerequisites.
-  return path.skills.every((s) => !after[s.id] || (spentBelow(after, path, s.row) >= s.row * ROW_GATE && (s.requires ?? []).every((q) => (after[q] ?? 0) > 0)));
+  return path.skills.every((s) => !after[s.id] || (spentBelow(after, path, s.row) >= s.row * gateOf(path) && (s.requires ?? []).every((q) => (after[q] ?? 0) > 0)));
 }
 
 /** Commands from the skill screen ("learn:<id>", "forget:<id>"). Runs inside the simulation, so it works the same online. */

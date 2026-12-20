@@ -4,7 +4,7 @@ import type { TileMap } from '../sim/tiles';
 import type { World } from '../sim/world';
 import { rockLanding } from '../game/altar';
 import { beesOf, HIVE_LEAVE, HIVE_RX, HIVE_RY, hiveOf, inRing, keeperTarget, setSpot } from '../game/beekeeper';
-import { aimAngle, ballSpec, CHARGE_MAX, predictBall } from '../game/pirate';
+import { aimAngle, ballSpec, CHARGE_MAX, predictBall, shotMode } from '../game/pirate';
 import { ART, OUTLINE, SC, type Art } from './art';
 
 /** A drawable for one entity. `sync` is called every frame with the smoothed position. */
@@ -335,15 +335,22 @@ export class PirateView implements View {
     this.label.visible = d.charging && !dead;
     if (!d.charging || dead) return;
     const spec = ballSpec(p, d.ch, d.aim);
-    const path = predictBall(this.map, spec);
-    for (const pt of path.pts) a.circle(pt.x, pt.y, 3);
-    a.fill({ color: 0xffffff, alpha: 0.85 });
-    if (path.end) a.circle(path.end.x, path.end.y, spec.r).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+    const mode = shotMode(p);
+    if (mode === 'down') {
+      // Straight down, through the platforms.
+      for (let yy = y + 20; yy < y + 360; yy += 16) a.circle(x, yy, 3);
+      a.fill({ color: 0xffffff, alpha: 0.85 });
+    } else {
+      const path = predictBall(this.map, spec);
+      for (const pt of path.pts) a.circle(pt.x, pt.y, 3);
+      a.fill({ color: 0xffffff, alpha: 0.85 });
+      if (path.end && mode === 'ball') a.circle(path.end.x, path.end.y, spec.r).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+    }
     const cy = y - 110;
     m.circle(x, cy, 15).stroke({ width: 8, color: DARK });
     m.moveTo(x, cy - 15).arc(x, cy, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k).stroke({ width: 5, color: k >= 1 ? 0xff9a3d : 0xffd84a });
     const lob = d.aim === aimAngle(true, false) ? 'high' : d.aim === aimAngle(false, true) ? 'low' : 'mid';
-    this.label.text = `${lob} · ${Math.round(2 + 4 * k)} s`;
+    this.label.text = mode === 'down' ? 'down through the deck' : mode === 'grape' ? `grape shot · ${lob}` : `${lob} · ${Math.round(2 + 4 * k)} s`;
     this.label.position.set(x, cy - 20);
   }
 }
@@ -367,18 +374,21 @@ export class BallView implements View {
     if (d.r !== this.r) {
       this.r = d.r;
       const r = d.r;
-      this.ball.clear().circle(0, 0, r).fill(0x2f3448).stroke({ width: 3, color: DARK });
+      // Red hot, shadow and plain balls.
+      const fill = d.hot ? 0xb8402a : d.shadow ? 0x3b2758 : 0x2f3448;
+      this.ball.clear().circle(0, 0, r).fill(fill).stroke({ width: r < 10 ? 2 : 3, color: DARK });
       this.ball.circle(-r * 0.35, -r * 0.35, r * 0.35).fill({ color: 0xffffff, alpha: 0.22 });
       this.ball.moveTo(r * 0.6, 0).arc(0, 0, r * 0.6, 0, 2).stroke({ width: 2, color: 0xffffff, alpha: 0.18 });
       this.shadow.clear().ellipse(0, r - 2, r * 0.9, 4).fill({ color: DARK, alpha: 0.18 });
     }
     const cy = y - d.r;
-    this.root.alpha = Math.min(1, d.life / 0.6);
+    this.root.alpha = Math.min(1, d.life / 0.6) * (d.shadow ? 0.55 : 1);
     this.ball.position.set(x, cy);
     this.ball.rotation = d.spin;
     this.shadow.position.set(x, cy);
     const gl = this.glow.clear();
     if (d.ridden) gl.circle(x, cy, d.r + 8).fill({ color: 0xff9a3d, alpha: 0.25 + 0.15 * Math.sin(T * 20) });
+    if (d.hot) gl.circle(x, cy, d.r + 6).fill({ color: 0xff6b3d, alpha: 0.3 + 0.15 * Math.sin(T * 30) });
     const bar = this.bar.clear();
     if (d.life < d.max && d.max > 3) {
       const w = d.r * 1.4;

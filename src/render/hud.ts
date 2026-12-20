@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
-import { MAX_BALLS } from '../game/pirate';
+import { countsAsBall, maxBalls } from '../game/pirate';
 import { beesOf } from '../game/beekeeper';
 import { burrowsIn, regions } from '../game/regions';
 import { zoneAt } from '../game/towns';
@@ -170,10 +170,11 @@ export class Hud {
       const ready = d.reload > 0 ? 1 - d.reload / d.reloadMax : 1;
       g.roundRect(16, 32, 208, 10, 5).fill({ color: OUTLINE, alpha: 0.75 });
       g.roundRect(18, 34, 204 * ready, 6, 3).fill(ready >= 1 ? 0xe9ecf7 : 0x8a93b3);
-      const out = w.ents.filter((e) => e.kind === 'ball' && e.data.owner === p.id && !e.gone).length;
-      for (let i = 0; i < MAX_BALLS; i++) {
+      const out = w.ents.filter((e) => countsAsBall(e) && e.data.owner === p.id).length;
+      const max = maxBalls(p);
+      for (let i = 0; i < max; i++) {
         const x = 236 + i * 18;
-        if (i < MAX_BALLS - out) g.circle(x, 37, 6).fill(0x2f3448).stroke({ width: 2, color: OUTLINE });
+        if (i < max - out) g.circle(x, 37, 6).fill(0x2f3448).stroke({ width: 2, color: OUTLINE });
         else g.circle(x, 37, 6).fill({ color: OUTLINE, alpha: 0.3 }).stroke({ width: 2, color: OUTLINE });
       }
       return;
