@@ -22,6 +22,13 @@ const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');
 const URLS: Record<string, string> = {};
 for (const [path, url] of Object.entries(ORIGINAL)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(REVISED)) URLS[nameOf(path)] = url;
+/**
+ * A host that can't serve .glb files beside the page (a Claude test page) can
+ * store them elsewhere and set window.DROPLET_MODEL_URLS = { name: url } before
+ * the game starts. Anything not named there loads from its usual place.
+ */
+const HOSTED = (globalThis as { DROPLET_MODEL_URLS?: Record<string, string> }).DROPLET_MODEL_URLS ?? {};
+const urlOf = (name: string) => HOSTED[name] ?? URLS[name];
 
 export interface ModelSource {
   scene: Group;
@@ -67,7 +74,7 @@ export function request(name: string): Promise<void> {
   if (MODELS[name] || !isModelFile(name)) return Promise.resolve();
   let p = pending.get(name);
   if (!p) {
-    p = loader.loadAsync(URLS[name]).then(
+    p = loader.loadAsync(urlOf(name)).then(
       (gltf) => {
         MODELS[name] = { scene: gltf.scene, clips: gltf.animations };
       },
