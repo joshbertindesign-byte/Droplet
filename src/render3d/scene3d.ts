@@ -4,7 +4,8 @@ import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
 import { TerrainCards } from './terrain';
-import { VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { needsIn, NEEDS3D, VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { modelCounts, ready, request } from './models';
 
 /** The Watershed lights: a soft sky fill and two warm suns. */
 export function lighting(scene: Scene) {
@@ -92,6 +93,7 @@ export class Scene3D {
       row.count = 0;
       for (const o of row.objects) o.visible = false;
     }
+    if (this.frame % 20 === 1) this.prefetch(camX + viewW / 2, camY + viewH / 2, viewW, viewH);
     // Snap the camera to whole render pixels so the terrain cards land texel for pixel.
     const density = (screenW * this.scale) / viewW;
     camX = this.terrain.snap(camX, density);
@@ -112,6 +114,24 @@ export class Scene3D {
     this.gl.info.reset();
   }
 
+  /**
+   * Load ahead: models for everything within a few screens of the view, and
+   * around the far side of any door in that range (so a room is ready when you
+   * walk through).
+   */
+  private prefetch(cx: number, cy: number, viewW: number, viewH: number) {
+    const ents = this.ctx.w.ents;
+    const rx = viewW * 2.5;
+    const ry = viewH * 2;
+    const want = needsIn(ents, cx - rx, cy - ry, cx + rx, cy + ry);
+    for (const d of ents)
+      if (d.kind === 'door' && Math.abs(d.x - cx) < rx && Math.abs(d.y - cy) < ry) {
+        const to = ents.find((o) => o.kind === 'door' && o.data.id === d.data.to);
+        if (to) for (const n of needsIn(ents, to.x - viewW, to.y - viewH, to.x + viewW, to.y + viewH)) want.add(n);
+      }
+    for (const n of want) request(n);
+  }
+
   /** Place one entity's model, after its 2D view has synced. */
   sync(e: Entity, v2d: unknown, x: number, y: number, T: number, dt: number) {
     const make = VIEWS3D[e.kind];
@@ -124,6 +144,12 @@ export class Scene3D {
       slot = undefined;
     }
     if (!slot) {
+      // Its models still loading: leave the 2D drawing up for now.
+      const needs = NEEDS3D[e.kind]?.(e) ?? [];
+      if (!needs.every(ready)) {
+        for (const n of needs) request(n);
+        return;
+      }
       const view = make(e, this.ctx);
       if (!view) return;
       this.scene.add(view.obj);
@@ -138,7 +164,7 @@ export class Scene3D {
   /** Draw calls and triangles in the last frame (sky and world), and the canvas size. */
   stats() {
     const i = this.gl.info.render;
-    return { calls: i.calls, triangles: i.triangles, scale: this.scale, width: this.canvas.width, height: this.canvas.height, baked: this.bakedThisFrame };
+    return { calls: i.calls, triangles: i.triangles, scale: this.scale, width: this.canvas.width, height: this.canvas.height, baked: this.bakedThisFrame, models: modelCounts() };
   }
 
   /** A named point on an entity's model (see View3D.anchor), in world pixels. */

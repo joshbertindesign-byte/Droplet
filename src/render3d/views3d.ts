@@ -6,7 +6,7 @@ import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
-import { findNode, MODELS } from './models';
+import { findNode, isModelFile, MODELS } from './models';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -40,6 +40,12 @@ export interface View3DContext {
 }
 export type View3DFactory = (e: Entity, ctx: View3DContext) => View3D | undefined;
 export const VIEWS3D: Record<string, View3DFactory> = {};
+/**
+ * The model files a kind's 3D view needs. Models load on demand: the view isn't
+ * made until these have arrived (the 2D drawing shows meanwhile), and things
+ * coming into range get theirs fetched ahead of time.
+ */
+export const NEEDS3D: Record<string, (e: Entity) => string[]> = {};
 
 /** Hide parts of the 2D view that a model now draws (text, bars and telegraphs stay). */
 const hide = (...parts: any[]) => {
@@ -504,6 +510,8 @@ const protos = new Map<string, Object3D>();
 export function prop(name: string): Object3D {
   let p = protos.get(name);
   if (!p) {
+    // A model file that hasn't arrived: the view should have waited (NEEDS3D).
+    if (!MODELS[name] && isModelFile(name)) throw new Error(`model "${name}" isn't loaded yet`);
     p = MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name));
     protos.set(name, p);
   }
@@ -677,7 +685,7 @@ const decorStill = still((e, v, x, y, T) => {
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
   return { name, x, y, z, scale, sx, sy, angle };
 });
-VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' && MODELS.Rainwood ? new TreeView() : decorStill(e, ctx));
+VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView() : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {
   hide(v.spot?.children?.[0]);
   return { name: 'bank', x, y, z: -145 };
@@ -881,3 +889,30 @@ VIEWS3D.ball = still((e, v, x, y) => {
     glow: d.hot ? 0xb8402a : d.shadow ? 0x1a0d2e : 0,
   };
 });
+
+// ---------------------------------------------------------------- which models each view needs
+
+const dropletRig = (cls: string) => [RIG_OF[cls] ?? 'lucha', ...(cls === 'pirate' ? ['cannon'] : [])];
+NEEDS3D.player = (e) => dropletRig(e.data.cls);
+NEEDS3D.npc = (e) => dropletRig(e.data.cls);
+NEEDS3D.giver = () => ['elder'];
+NEEDS3D.zombie = (e) => [zombieModel(e), 'corpse'];
+NEEDS3D.golem = (e) => [e.size > 1 ? 'quarry' : 'golem'];
+NEEDS3D.bat = (e) => [e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'];
+NEEDS3D.boss = () => ['boss', 'boulder'];
+NEEDS3D.bee = () => ['bee'];
+NEEDS3D.hive = () => ['hive'];
+NEEDS3D.shield = () => ['shield'];
+NEEDS3D.ball = () => ['ball'];
+NEEDS3D.rock = () => ['boulder'];
+NEEDS3D.barrel = () => ['barrel'];
+// A cracked chest swaps to the tier below, so it needs those too.
+NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
+NEEDS3D.decor = (e) => (e.data.t === 'tree' ? ['Rainwood'] : []);
+
+/** Every model the things in a rectangle need (for loading ahead). */
+export function needsIn(ents: readonly Entity[], x0: number, y0: number, x1: number, y1: number): Set<string> {
+  const out = new Set<string>();
+  for (const e of ents) if (e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1) for (const n of NEEDS3D[e.kind]?.(e) ?? []) out.add(n);
+  return out;
+}

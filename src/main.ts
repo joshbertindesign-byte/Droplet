@@ -1,5 +1,6 @@
 import { loadSky } from './render3d/sky3d';
 import { loadModels } from './render3d/models';
+import { needsIn } from './render3d/views3d';
 import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
@@ -31,8 +32,13 @@ async function boot() {
   new ResizeObserver(() => app.resize()).observe(box);
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
-  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(), loadUiArt()]);
   const { world, playerId } = createGame(Date.now() >>> 0);
+  // Only what the start needs: the three class rigs (you can switch any time) and
+  // the models of whatever is around the starting spot. The rest loads as you
+  // get near it.
+  const me = world.get(playerId)!;
+  const start = ['lucha', 'pirate', 'beekeeper', ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)];
+  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(start), loadUiArt()]);
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);

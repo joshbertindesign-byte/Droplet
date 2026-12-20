@@ -14,7 +14,8 @@ import revised from '../../assets/droplet-models/motions.json';
  */
 // Every creature in droplet-motion/Enemies has a revised version, so that folder
 // isn't loaded (or shipped) at all.
-const ORIGINAL = import.meta.glob('../../assets/droplet-motion/{Rigs,Props}/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// (Its shield is replaced by the Kite Knight's, so that one isn't shipped either.)
+const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/{Rigs,Props}/*.glb', '!../../assets/droplet-motion/Props/shield.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const REVISED = import.meta.glob('../../assets/droplet-models/{Enemies,Props,World}/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');
 /** One URL per model name, revised winning. */
@@ -47,18 +48,48 @@ for (const list of [motions, revised] as unknown as Manifest[])
 // The chests' Open clip isn't in a manifest: it plays once, 0.38 s (per the models guide).
 for (const t of [0, 1, 2]) CLIPS['chest' + t] = { Open: { duration: 0.38, loop: false } };
 
-export async function loadModels(onProgress?: (done: number, total: number) => void) {
-  const loader = new GLTFLoader();
-  const entries = Object.entries(URLS);
-  let done = 0;
-  await Promise.all(
-    entries.map(async ([name, url]) => {
-      const gltf = await loader.loadAsync(url);
-      MODELS[name] = { scene: gltf.scene, clips: gltf.animations };
-      onProgress?.(++done, entries.length);
-    }),
-  );
+/**
+ * Models load when they're needed, not all up front: the game starts with the
+ * player rigs and whatever is around the starting spot, then fetches the rest as
+ * you get near (see Scene3D.prefetch). Until a model arrives, the thing it's for
+ * shows its 2D drawing.
+ */
+const loader = new GLTFLoader();
+const pending = new Map<string, Promise<void>>();
+
+/** Is this a model file we have (as opposed to a Watershed model built in code)? */
+export const isModelFile = (name: string) => name in URLS;
+/** Loaded and ready? (Names that aren't model files count as ready.) */
+export const ready = (name: string) => !!MODELS[name] || !isModelFile(name);
+
+/** Start loading a model if it isn't loaded or loading yet. */
+export function request(name: string): Promise<void> {
+  if (MODELS[name] || !isModelFile(name)) return Promise.resolve();
+  let p = pending.get(name);
+  if (!p) {
+    p = loader.loadAsync(URLS[name]).then(
+      (gltf) => {
+        MODELS[name] = { scene: gltf.scene, clips: gltf.animations };
+      },
+      (err) => {
+        // Let a later request try again (a dropped connection, say).
+        pending.delete(name);
+        console.warn(`model ${name} failed to load`, err);
+      },
+    );
+    pending.set(name, p);
+  }
+  return p;
 }
+
+/** Load these models (all of them, with no list) and wait for them. */
+export async function loadModels(names: string[] = Object.keys(URLS), onProgress?: (done: number, total: number) => void) {
+  let done = 0;
+  await Promise.all(names.map((n) => request(n).then(() => onProgress?.(++done, names.length))));
+}
+
+/** How many model files there are, and how many have loaded (for the readout). */
+export const modelCounts = () => ({ loaded: Object.keys(MODELS).length, total: Object.keys(URLS).length });
 
 /** Find a node by name, ignoring the rig suffix Blender adds on export. */
 export function findNode(root: Object3D, name: string): Object3D | undefined {

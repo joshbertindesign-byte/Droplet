@@ -12,6 +12,8 @@ export interface FrameStats {
   scale: number;
   width: number;
   height: number;
+  /** Model files loaded so far, of all there are. */
+  models?: { loaded: number; total: number };
 }
 
 const KEY = 'droplet-perf';
@@ -49,7 +51,7 @@ export class PerfReadout {
       this.text.text = [
         `${(1000 / avg).toFixed(0)} fps   ${avg.toFixed(1)} ms/frame   worst ${this.worst.toFixed(0)} ms`,
         `sim ${simMs.toFixed(2)} ms/step   draws ${s.calls}   tris ${(s.triangles / 1000).toFixed(0)}k`,
-        `res ${s.scale}×   ${s.width}×${s.height} px`,
+        `res ${s.scale}×   ${s.width}×${s.height} px   models ${s.models ? `${s.models.loaded}/${s.models.total}` : '-'}`,
       ].join('\n');
       this.bg.clear().roundRect(0, 0, this.text.width + 16, this.text.height + 12, 6).fill({ color: 0x0b0d18, alpha: 0.7 });
       this.frames = [];
