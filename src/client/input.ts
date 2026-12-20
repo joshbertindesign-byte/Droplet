@@ -3,7 +3,7 @@ import { emptyInput, type Input } from '../sim/input';
 type Btn = keyof Input['pressed'];
 
 /** Keyboard keys → game buttons. */
-const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug' | 'skills'> = {
+const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug' | 'skills' | 'gear'> = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
   ArrowUp: 'up', // jumps, and also means "up" for ↑ + A
@@ -16,6 +16,7 @@ const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug' | 's
   f: 'use',
   c: 'swap',
   k: 'skills',
+  i: 'gear',
   '`': 'debug',
 };
 
@@ -23,7 +24,7 @@ const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug' | 's
  * Standard gamepad layout (Xbox naming; works for Android TV pads too):
  * A jump · X action · Y signature · B dash · RB use · View/Select debug.
  */
-const PAD: [number, Btn | 'debug' | 'skills'][] = [
+const PAD: [number, Btn | 'debug' | 'skills' | 'gear'][] = [
   [0, 'jump'],
   [2, 'action'],
   [3, 'sig'],
@@ -32,6 +33,7 @@ const PAD: [number, Btn | 'debug' | 'skills'][] = [
   [4, 'swap'],
   [8, 'debug'],
   [9, 'skills'],
+  [7, 'gear'],
 ];
 
 /** Keys while a menu is open. */
@@ -45,6 +47,7 @@ const MENU_KEYS: Record<string, string> = {
   s: 'forget',
   Backspace: 'forget',
   k: 'close',
+  i: 'close',
   Escape: 'close',
 };
 const MENU_PAD: [number, string][] = [
@@ -57,6 +60,7 @@ const MENU_PAD: [number, string][] = [
   [3, 'forget'],
   [1, 'close'],
   [9, 'close'],
+  [7, 'close'],
 ];
 
 /** Collects keyboard and gamepad state and hands the sim one Input per tick. */
@@ -67,6 +71,7 @@ export class InputSource {
   private pad = { ax: 0, up: false, down: false, jump: false, action: false };
   onDebug: () => void = () => {};
   onSkills: () => void = () => {};
+  onGear: () => void = () => {};
   /** While set, keys and buttons go to this menu instead of the game. */
   menu: ((k: string) => void) | null = null;
   private cmds: string[] = [];
@@ -103,6 +108,9 @@ export class InputSource {
       else if (name === 'skills') {
         this.openMenu();
         this.onSkills();
+      } else if (name === 'gear') {
+        this.openMenu();
+        this.onGear();
       } else if (name === 'up') this.latched.jump = true;
       else if (name in this.latched) this.latched[name as Btn] = true;
     });
@@ -149,6 +157,9 @@ export class InputSource {
         else if (name === 'skills') {
           this.openMenu();
           this.onSkills();
+        } else if (name === 'gear') {
+          this.openMenu();
+          this.onGear();
         } else this.latched[name] = true;
       }
       this.padPrev[i] = now;

@@ -226,6 +226,8 @@ function settle(w: World, b: Entity) {
 
 export const beekeeper: PlayerClass = {
   name: 'Beekeeper',
+  // Hive and bee attachments (slots are placeholders).
+  weapon: { name: 'hive', slots: ['roof', 'door', 'combs', 'stand', 'smoker'] },
   act(w, p, inp) {
     const d = p.data;
     d.inAx = inp.ax;

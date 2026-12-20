@@ -2,7 +2,7 @@ import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
 import { blast, COLORS } from './combat';
-import { makeChest } from './loot';
+import { chestTier, makeChest } from './loot';
 import { hurtPlayer } from './player';
 import type { Feature } from './registry';
 import { townAt, zones } from './towns';
@@ -31,11 +31,7 @@ const SPEED = 15;
 const BASE_HP = 400;
 
 /** Which chest a golem drops, by region toughness (tunable). */
-export function golemChestTier(toughness: number, r: number): 0 | 1 | 2 {
-  const gold = clamp(0.05 + 0.05 * toughness, 0, 0.5);
-  const silver = clamp(0.25 + 0.07 * toughness, 0, 0.7);
-  return r < gold ? 2 : r < gold + silver ? 1 : 0;
-}
+export const golemChestTier = (toughness: number, r: number) => chestTier(toughness, r, 0.15);
 
 interface GolemSpec {
   x0: number;

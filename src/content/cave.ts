@@ -163,6 +163,7 @@ export const CAVE: Area = {
     {"kind":"relicspot","relic":"crystal","x":520,"y":960},
     {"kind":"relicspot","relic":"heart","x":2020,"y":1560},
     {"kind":"relicspot","relic":"feather","x":520,"y":2160},
+    {"kind":"bench","x":700,"y":360},
     {"kind":"door","id":"cave-mouth","to":"dewdrop-cave","x":240,"y":360,"label":"back to Dewdrop"},
     {"kind":"spot","id":"wings","x":1370,"y":2720},
   ],

@@ -165,6 +165,28 @@ DECOR.pedestal = {
   },
 };
 
+/** A town workbench: where crafting happens. */
+class BenchView implements View {
+  root = new Container();
+  private g = new Graphics();
+  private name = label('Workbench', 11, 0xffd84a);
+  constructor() {
+    const g = this.g;
+    g.rect(-40, -34, 80, 10).fill(0xa0723c).stroke({ width: 3, color: DARK });
+    g.rect(-34, -24, 8, 24).rect(26, -24, 8, 24).fill(0x7a5230).stroke({ width: 3, color: DARK });
+    // A little anvil and a hammer on top.
+    g.moveTo(-22, -34).lineTo(-22, -44).lineTo(-4, -44).lineTo(2, -50).lineTo(-26, -50).lineTo(-26, -44).closePath().fill(0x5f6b88).stroke({ width: 2.5, color: DARK });
+    g.rect(10, -40, 22, 4).fill(0x8f643a).stroke({ width: 2, color: DARK });
+    g.rect(26, -46, 8, 12).fill(0x8a93b3).stroke({ width: 2, color: DARK });
+    this.root.addChild(g, this.name);
+  }
+  sync(_b: Entity, x: number, y: number) {
+    this.g.position.set(x, y);
+    this.name.position.set(x, y - 62);
+  }
+}
+
+VIEWS.bench = () => new BenchView();
 VIEWS.door = (_e, c) => new DoorView(c.w);
 VIEWS.giver = (e, c) => new GiverView(e, c.art, c.w, c.me);
 VIEWS.relic = (e) => new RelicView(e);

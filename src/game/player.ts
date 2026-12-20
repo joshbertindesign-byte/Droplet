@@ -32,6 +32,8 @@ export interface PlayerClass {
   onHurt(p: Entity): void;
   /** Called when something this player sent flying causes a collision (the luchador gains heat). */
   credit?(p: Entity, n: number): void;
+  /** The class's one weapon, kept forever, and the fixed slots its attachments go in. */
+  weapon?: { name: string; slots: string[] };
   /** Reset class-specific state, e.g. when switching class. */
   reset?(w: World, p: Entity): void;
 }
@@ -192,7 +194,7 @@ export const playerBehavior: Behavior = {
     if (d.lock <= 0 && !cls.busy(p)) {
       const ax = clamp(inp.ax, -1, 1);
       const dir = ax > 0.05 ? 1 : ax < -0.05 ? -1 : 0;
-      p.vx += (ax * RUN * (carrying ? 0.6 : cls.runFactor(p)) - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 9));
+      p.vx += (ax * (RUN + boost(p, 'speed')) * (carrying ? 0.6 : cls.runFactor(p)) - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 9));
       if (dir) p.face = dir as 1 | -1;
 
       if (d.buf.jump > 0 && inp.down && p.onGround && p.ground && !p.ground.floor) {
@@ -210,7 +212,7 @@ export const playerBehavior: Behavior = {
         useAction(w, p, inp);
       }
       if (d.buf.dash > 0 && d.dashCd <= 0 && !carrying && cls.canDash(p)) {
-        d.dash = 0.16;
+        d.dash = 0.16 * (1 + boost(p, 'dash') / 100);
         d.dashCd = 0.65;
         d.inv = Math.max(d.inv, 0.24);
         d.buf.dash = 0;

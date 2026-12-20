@@ -12,6 +12,12 @@ export interface MenuRow {
   /** A heading row: not selectable. */
   heading?: boolean;
   label: string;
+  /** A second, dimmer line of detail under the label. */
+  detail?: string;
+  /** Show the label greyed out (e.g. can't afford it). */
+  dim?: boolean;
+  /** A small warning shown before the action (e.g. "Lv 5"). */
+  warn?: string;
   /** What A does here, shown on the right. Empty means nothing to do. */
   action?: string;
   /** Sends this command to the simulation when chosen. */
@@ -34,6 +40,7 @@ export class ListMenu {
   private texts: Text[] = [];
   private used = 0;
   private sel = 0;
+  private top = 0;
   send: (cmd: string) => void = () => {};
 
   constructor() {
@@ -45,6 +52,7 @@ export class ListMenu {
     this.spec = spec;
     this.open = true;
     this.sel = 0;
+    this.top = 0;
     this.root.visible = true;
   }
   close() {
@@ -95,8 +103,15 @@ export class ListMenu {
     this.root.scale.set(k);
     const W = screenW / k;
     const H = screenH / k;
-    const pw = 460;
-    const ph = 90 + rows.length * 28;
+    // Long lists scroll to keep the selected row in view.
+    const RH = 30;
+    const fit = Math.max(4, Math.floor((H - 130) / RH));
+    if (this.sel < this.top + 1) this.top = Math.max(0, this.sel - 1);
+    if (this.sel > this.top + fit - 2) this.top = Math.min(Math.max(0, rows.length - fit), this.sel - fit + 2);
+    this.top = Math.max(0, Math.min(this.top, Math.max(0, rows.length - fit)));
+    const shown = rows.slice(this.top, this.top + fit);
+    const pw = 520;
+    const ph = 96 + shown.length * RH;
     const ox = (W - pw) / 2;
     const oy = Math.max(10, (H - ph) / 2);
     const g = this.g.clear();
@@ -104,16 +119,22 @@ export class ListMenu {
     g.roundRect(ox, oy, pw, ph, 14).fill({ color: 0x1f2440, alpha: 0.96 }).stroke({ width: 3, color: OUTLINE });
     this.text(this.spec.title, ox + 22, oy + 26, 20, 0xffffff);
     if (this.spec.note) this.text(this.spec.note, ox + 22, oy + 48, 11, 0x8a93b3, 0, false);
-    rows.forEach((r, i) => {
-      const y = oy + 78 + i * 28;
+    shown.forEach((r, j) => {
+      const i = this.top + j;
+      const y = oy + 80 + j * RH;
       if (r.heading) {
         this.text(r.label, ox + 22, y, 12, 0xc9d1e8);
         return;
       }
-      if (i === this.sel) g.roundRect(ox + 14, y - 12, pw - 28, 24, 6).fill({ color: 0x2c3356 }).stroke({ width: 2, color: 0x7cc9f7 });
-      this.text(r.label, ox + 32, y, 13, 0xffffff, 0, false);
+      if (i === this.sel) g.roundRect(ox + 14, y - 13, pw - 28, 27, 6).fill({ color: 0x2c3356 }).stroke({ width: 2, color: 0x7cc9f7 });
+      const ly = r.detail ? y - 5 : y;
+      this.text(r.label, ox + 32, ly, 13, r.dim ? 0x8a93b3 : 0xffffff, 0, false);
+      if (r.detail) this.text(r.detail, ox + 32, y + 8, 10, 0x8a93b3, 0, false);
       if (r.action) this.text(r.action, ox + pw - 26, y, 12, r.cmd ? 0xffd84a : 0x5a5f78, 1);
+      if (r.warn) this.text(r.warn, ox + pw - 120, y, 11, 0xff9a8a, 1);
     });
+    if (this.top > 0) this.text('▲ more', ox + pw / 2, oy + 62, 10, 0x8a93b3, 0.5, false);
+    if (this.top + fit < rows.length) this.text('▼ more', ox + pw / 2, oy + ph - 30, 10, 0x8a93b3, 0.5, false);
     this.text('↑↓ move · A choose · K close', ox + pw - 22, oy + ph - 14, 11, 0x8a93b3, 1, false);
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;
   }

@@ -3,9 +3,8 @@ import type { Input } from '../sim/input';
 import { clamp } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { COLORS } from './combat';
-import { CLASSES } from './player';
 import { USE_ACTIONS } from './registry';
-import { wear } from './gear';
+import { equipOf, rollGear, slotKey, wear } from './gear';
 
 /**
  * Chests, keys and barrels.
@@ -26,6 +25,33 @@ import { wear } from './gear';
  * waits 15 s. Your key ring holds 3; more go to the bank.
  */
 export const TIER_NAMES = ['wooden', 'silver', 'gold'];
+
+/** Which chest tier a fight is worth, by monster toughness (1 = easiest). Tunable. */
+export function chestTier(toughness: number, r: number, bonus = 0): 0 | 1 | 2 {
+  const s = toughness - 1;
+  const gold = clamp(0.02 + 0.04 * s + bonus, 0, 0.5);
+  const silver = clamp(0.15 + 0.07 * s + bonus, 0, 0.7);
+  return r < gold ? 2 : r < gold + silver ? 1 : 0;
+}
+
+/** Chance a defeated monster drops a chest for each player who hit it (big ones more often). */
+export const DROP_CHANCE = { normal: 0.15, big: 0.3 };
+/** Loose chests a player can have lying around; past this the oldest one goes. */
+const MAX_LOOSE = 8;
+
+/** A defeated monster sometimes drops a chest for each player who hit it. */
+export function dropChestOnKill(w: World, e: Entity) {
+  if (e.kind === 'player' || e.flags.boss || !e.flags.hittable || e.maxHp <= 1) return;
+  const ids: number[] = e.data.hitBy ?? [];
+  for (const id of ids) {
+    const p = w.get(id);
+    if (!p || p.kind !== 'player') continue;
+    if (!w.rng.chance(e.flags.heavy ? DROP_CHANCE.big : DROP_CHANCE.normal)) continue;
+    const loose = w.ents.filter((c) => c.kind === 'chest' && c.data.owner === p.id && !c.heldBy && !c.data.lost && !c.gone);
+    if (loose.length >= MAX_LOOSE) loose[0].gone = true;
+    makeChest(w, e.x, e.y - 30, chestTier(e.data.toughness ?? 1, w.rng.next()), p.id);
+  }
+}
 export const TIER_COLORS = [0xb07a43, 0xc9d1e8, 0xffd84a];
 export const KEY_RING = 3;
 export const KEY_LIFE = 15;
@@ -142,25 +168,23 @@ export function useAction(w: World, p: Entity, inp: Input) {
 
 // ---------------------------------------------------------------- opening
 
-const ITEM_TYPES = ['attachment', 'hat', 'equipment'] as const;
-export type ItemType = (typeof ITEM_TYPES)[number];
+export type ItemType = 'attachment' | 'hat' | 'equipment';
+/** A piece of gear (see game/gear.ts and content/gear.ts). */
 export interface Item {
+  /** equipment = adventure gear (any class); hat and attachment = class gear. */
   type: ItemType;
-  cls: string; // class it belongs to, or 'any'
+  /** The class it belongs to, or 'any' for adventure gear. */
+  cls: string;
   name: string;
-  /** Equipment: mild boosts it gives while worn, e.g. { jump: 25 } (see game/gear.ts). */
+  /** Where it goes: back / ear / feet for adventure gear; hat or a weapon slot for class gear. */
+  slot: string;
+  /** Adventurer level needed to wear it. */
+  level: number;
+  tier?: number;
+  /** Mild boosts while worn, e.g. { jump: 25 }; each kind is capped. */
   boosts?: Record<string, number>;
-}
-const WEAPON: Record<string, string> = { lucha: 'belt', pirate: 'cannon', bee: 'hive' };
-
-/** A placeholder item until the real attachments, hats and equipment are designed. */
-function rollItem(w: World, p: Entity): Item {
-  const type = w.rng.pick(ITEM_TYPES);
-  if (type === 'equipment') return { type, cls: 'any', name: w.rng.pick(['cape', 'earring', 'scarf', 'ring']) };
-  const others = Object.keys(CLASSES).filter((c) => c !== p.data.cls);
-  const cls = w.rng.chance(0.75) || !others.length ? p.data.cls : w.rng.pick(others);
-  const who = CLASSES[cls]?.name ?? cls;
-  return { type, cls, name: type === 'hat' ? `${who} hat` : `${who} ${WEAPON[cls] ?? 'weapon'} attachment` };
+  /** What it does, in words. */
+  effect?: string;
 }
 
 function openChest(w: World, p: Entity, c: Entity) {
@@ -178,7 +202,7 @@ function openChest(w: World, p: Entity, c: Entity) {
   ing.forEach((n, j) => {
     for (let i = 0; i < n; i++) spill('pickup', { k: j });
   });
-  if (w.rng.chance([0.06, 0.18, 0.4][t])) spill('item', { item: rollItem(w, p) });
+  if (w.rng.chance([0.06, 0.18, 0.4][t])) spill('item', { item: rollGear(w.rng, p.data.cls, t) });
 }
 
 export const itemBehavior: Behavior = {
@@ -195,7 +219,8 @@ export const itemBehavior: Behavior = {
     if (p && p.data.dead <= 0 && q.data.t > 0.35 && Math.abs(p.x - q.x) < 30 && Math.abs(p.y - 20 - (q.y - 6)) < 44) {
       q.gone = true;
       (p.data.bag ??= []).push(q.data.item);
-      if (q.data.item.boosts) wear(p, q.data.item);
+      // Worn straight away if its slot is empty (and the level gate lets it).
+      if (!equipOf(p)[slotKey(q.data.item)]) wear(p, q.data.item);
       w.emit({ t: 'float', x: p.x, y: p.y - 120, text: `${q.data.item.name}!`, color: COLORS.gold, size: 22 });
     }
   },

@@ -27,6 +27,7 @@ Then open the address it prints (usually http://localhost:5173).
 | F | RB | Use: talk, go through doors, pick up / set down a chest or relic; ↓+F opens a chest with a key |
 | C | LB | Switch class (luchador / pirate / beekeeper) |
 | K | Start | Skill trees (arrows move, A learn, S take back, K close) |
+| I | RT | Gear: what you wear, your bag, your adventurer level |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
@@ -208,6 +209,30 @@ hats and equipment are designed.
 
 Special monsters plug in as brains (`ai` in a Feature): a zombie whose `data.ai`
 names one runs it instead of its usual walk.
+
+## Adventurer level, gear and crafting
+
+**Adventurer level** comes from fighting (by monster toughness; bosses and golems
+give more), quests, and discovering named places. It gives no power; it gates
+gear. The gate is built into every check (wearing, crafting) but not enforced yet:
+`LEVELS.enforceGates` in `game/levels.ts` turns it on. Screens show "Lv 5 (not
+enforced)" meanwhile.
+
+**Gear** comes in two kinds:
+- **Adventure gear** (any class): a cape, earring or boots in the back, ear and
+  feet slots. Each gives one mild boost (jump height, dash length, run speed),
+  and every boost has a cap (`BOOST_CAPS` in `game/gear.ts`).
+- **Class gear** (one class): a hat, and attachments for the fixed slots on the
+  class's weapon (each class lists its weapon's slots). Kept per class, so
+  switching class switches it. What hats and attachments do isn't designed yet.
+
+**Crafting** happens at a workbench in each town (F): ingredients into either
+kind, in three tiers that cost more and need a higher level. Chests hold the same
+gear. The tables (tiers, costs, slots, boosts) are data in `content/gear.ts`.
+
+**Chest drops:** a defeated monster drops a chest 15% of the time (30% for big
+ones) for each player who hit it, with the tier set by its toughness
+(`chestTier` in `game/loot.ts`, tunable).
 
 ## Boss altar
 

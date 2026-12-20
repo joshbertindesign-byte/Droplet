@@ -4,6 +4,7 @@ import { COLORS } from './combat';
 import { chestBehavior, giveKey, type Item } from './loot';
 import { BOSSES, spawn, type Feature } from './registry';
 import { setFlag } from './rooms';
+import { gainXp, LEVELS } from './levels';
 import { zoneAt, zones } from './towns';
 
 /**
@@ -59,6 +60,8 @@ export interface QuestOutcome {
   flags?: string[];
   /** Keys to hand over, by tier (0 wooden, 1 silver, 2 gold). */
   keys?: number[];
+  /** Adventurer XP (default LEVELS.xp.quest). */
+  xp?: number;
   /** An item that appears for the player, at a named spot (or at their feet). */
   item?: Item;
   at?: string;
@@ -99,6 +102,7 @@ function complete(w: World, p: Entity, q: QuestDef, giver?: Entity) {
   if (out.say && giver) w.emit({ t: 'say', player: p.id, who: giver.data.name, text: out.say, x: giver.x, y: giver.y });
   for (const f of out.flags ?? []) setFlag(w, f);
   for (const k of out.keys ?? []) giveKey(w, p, k);
+  gainXp(w, p, out.xp ?? LEVELS.xp.quest);
   if (out.item) {
     const at = (out.at && spots(w)[out.at]) || { x: p.x, y: p.y };
     w.add('item', at.x, at.y - 30, { vy: -200, hw: 6, h: 12, bounce: 0.4, data: { owner: p.id, t: 0, item: out.item } });
