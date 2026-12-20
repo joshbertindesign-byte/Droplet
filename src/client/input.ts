@@ -63,7 +63,20 @@ const MENU_PAD: [number, string][] = [
   [7, 'close'],
 ];
 
-/** Collects keyboard and gamepad state and hands the sim one Input per tick. */
+/** A button from the on-screen touch controls, while a menu is open, becomes this menu key (as on the gamepad). */
+const MENU_TOUCH: Record<string, string> = { action: 'learn', jump: 'learn', sig: 'forget', dash: 'close', use: 'close', skills: 'close', gear: 'close' };
+
+/** What the on-screen touch controls are holding (see client/touch.ts). */
+export interface TouchState {
+  ax: number;
+  up: boolean;
+  down: boolean;
+  jump: boolean;
+  action: boolean;
+}
+const NO_TOUCH: TouchState = { ax: 0, up: false, down: false, jump: false, action: false };
+
+/** Collects keyboard, gamepad and touch state and hands the sim one Input per tick. */
 export class InputSource {
   private held = new Set<string>();
   private latched = emptyInput().pressed;
@@ -76,6 +89,32 @@ export class InputSource {
   menu: ((k: string) => void) | null = null;
   private cmds: string[] = [];
   private stickPrev = { x: 0, y: 0 };
+  /** Held by the touch controls; they write it directly. */
+  touch: TouchState = { ...NO_TOUCH };
+
+  /**
+   * A button tapped on the touch controls: the same as pressing that key. While a
+   * menu is open it goes to the menu instead.
+   */
+  tap(name: Btn | 'skills' | 'gear' | 'debug') {
+    if (this.menu) {
+      const m = MENU_TOUCH[name];
+      if (m) this.menu(m);
+      return;
+    }
+    if (name === 'debug') this.onDebug();
+    else if (name === 'skills') {
+      this.openMenu();
+      this.onSkills();
+    } else if (name === 'gear') {
+      this.openMenu();
+      this.onGear();
+    } else this.latched[name] = true;
+  }
+  /** A direction pushed on the touch stick while a menu is open (one step per push). */
+  menuStep(dir: 'left' | 'right' | 'up' | 'down') {
+    this.menu?.(dir);
+  }
 
   /** Queue a one-off command (from a menu) for the next tick. */
   queue(cmd: string) {
@@ -169,13 +208,14 @@ export class InputSource {
   /** The input for one tick. Taps since the last tick are reported once, then cleared. */
   take(): Input {
     const h = this.held;
+    const t = this.menu ? NO_TOUCH : this.touch;
     const kx = (h.has('right') ? 1 : 0) - (h.has('left') ? 1 : 0);
     const inp: Input = {
-      ax: kx || this.pad.ax,
-      up: h.has('up') || this.pad.up,
-      down: h.has('down') || this.pad.down,
-      jump: h.has('up') || h.has('jump') || this.pad.jump,
-      action: h.has('action') || this.pad.action,
+      ax: kx || this.pad.ax || t.ax,
+      up: h.has('up') || this.pad.up || t.up,
+      down: h.has('down') || this.pad.down || t.down,
+      jump: h.has('up') || h.has('jump') || this.pad.jump || t.jump,
+      action: h.has('action') || this.pad.action || t.action,
       pressed: this.latched,
       cmds: this.cmds,
     };

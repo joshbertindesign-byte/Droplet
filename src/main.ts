@@ -3,6 +3,7 @@ import { loadModels } from './render3d/models';
 import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
+import { lockPage, TouchControls } from './client/touch';
 import { createGame } from './game';
 import { loadArt } from './render/art';
 import { Renderer } from './render/renderer';
@@ -26,6 +27,9 @@ async function boot() {
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   document.body.insertBefore(renderer.scene3d.canvas, app.canvas);
   const input = new InputSource(window);
+  lockPage();
+  const touch = new TouchControls(input);
+  document.body.appendChild(touch.root);
   input.onDebug = () => renderer.debug.toggle();
   // Menus the game asks for (the bank): opened for this player only.
   const menu = renderer.menu;
@@ -83,6 +87,8 @@ async function boot() {
       steps++;
     }
     if (steps) simMs = (performance.now() - t0) / steps;
+    const me = world.get(playerId);
+    if (me) touch.update(me.data.cls);
     renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
   });
 

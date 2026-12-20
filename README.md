@@ -31,6 +31,14 @@ Then open the address it prints (usually http://localhost:5173).
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
+**On a phone or tablet** (landscape), on-screen controls appear by themselves. The left
+thumb is a stick that appears wherever you touch the left side: left and right move,
+up and down aim and do the ↑/↓ moves (↓ + Use opens a chest). The right thumb has
+Jump and the class's action (Grab, Fire, Bee; hold to charge), with Dash, Sig and Use
+around them. Class, Gear and Skills are at the top. In a menu the stick moves,
+Choose learns, Undo takes back and Close closes. The page can't be zoomed, scrolled
+or have its text selected while you play (`src/client/touch.ts`).
+
 ## How the code is laid out
 
 ```

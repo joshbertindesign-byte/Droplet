@@ -2015,3 +2015,18 @@ describe('cannonballs against golems', () => {
     expect(b.vx).toBeLessThan(0);
   });
 });
+
+describe('burrow bats', () => {
+  it('finish coming out of the burrow, fly off and can be hit', () => {
+    const { world: w } = createGame(3);
+    for (const kind of ['bat', 'swift', 'brood']) {
+      // As a burrow releases a monster: an emerging timer, standing on the mound.
+      const b = MONSTERS[kind](w, 3000, 1360, { id: 'test', toughness: 1, roosts: [] });
+      b.spawn = 0.7;
+      const y0 = b.y;
+      for (let i = 0; i < 60; i++) w.step(new Map());
+      expect(b.spawn, kind).toBe(0);
+      expect(b.y, kind).toBeLessThan(y0 - 20); // rising toward its roost, not stuck on the mound
+    }
+  });
+});
