@@ -193,6 +193,7 @@ function openChest(w: World, p: Entity, c: Entity) {
   if (k < 0) return say(w, p, `needs a ${TIER_NAMES[t]} key or better`);
   const used = (p.data.keys as number[]).splice(k, 1)[0];
   c.gone = true;
+  w.emit({ t: 'opened', id: c.id });
   w.emit({ t: 'splat', x: c.x, y: c.y - 20, color: TIER_COLORS[t], n: 18 });
   w.emit({ t: 'float', x: c.x, y: c.y - 70, text: `opened with a ${TIER_NAMES[used]} key`, color: TIER_COLORS[t], size: 16 });
   const ri = (a: number, b: number) => a + Math.floor(w.rng.next() * (b - a + 1));

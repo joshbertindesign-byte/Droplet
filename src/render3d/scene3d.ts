@@ -33,9 +33,10 @@ export class Scene3D {
   private pool = new Map<string, { count: number; objects: Object3D[] }>();
   private views = new Map<number, { view: View3D; key: string; frame: number }>();
   private ghosts: View3D[] = [];
-  /** Entities defeated since the last frame (from 'defeat' events). */
-  readonly defeated = new Set<number>();
+  /** Why entities left since the last frame ('defeat', 'opened'), from display events. */
+  readonly departed = new Map<number, string>();
   private frame = 0;
+  private T = 0;
 
   constructor(private ctx: View3DContext) {
     this.gl = new WebGLRenderer({ antialias: true });
@@ -70,6 +71,7 @@ export class Scene3D {
   /** Start a frame: size, camera (in world pixels), sky and terrain. */
   begin(map: TileMap, camX: number, camY: number, viewW: number, viewH: number, room: { x0: number; y0: number; y1: number; style?: string }, T: number, screenW: number, screenH: number) {
     this.frame++;
+    this.T = T;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     if (this.gl.getPixelRatio() !== ratio) this.gl.setPixelRatio(ratio);
     const size = this.gl.getSize(new Vector2());
@@ -117,17 +119,19 @@ export class Scene3D {
     for (const [id, slot] of this.views) {
       if (!alive.has(id)) {
         this.views.delete(id);
-        // A defeated monster plays its Defeat clip before it goes.
-        if (this.defeated.has(id) && slot.view.leave?.()) this.ghosts.push(slot.view);
+        // A defeated monster plays Defeat, an opened chest Open, before it goes.
+        const why = this.departed.get(id);
+        if (why && slot.view.leave?.(why)) this.ghosts.push(slot.view);
         else slot.view.dispose();
       } else if (slot.frame !== this.frame) slot.view.obj.visible = false;
     }
-    this.defeated.clear();
+    this.departed.clear();
     this.ghosts = this.ghosts.filter((g) => {
       if (g.update?.(dt)) return true;
       g.dispose();
       return false;
     });
+    for (const { view } of this.views.values()) if (view.obj.visible) view.beforeRender?.(this.camera, this.T);
     this.gl.clear();
     this.gl.render(this.sky.scene, this.sky.camera);
     this.gl.clearDepth();
