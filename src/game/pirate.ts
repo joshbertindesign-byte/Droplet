@@ -1,6 +1,6 @@
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
-import { moveEntity } from '../sim/physics';
+import { GRAVITY, moveEntity } from '../sim/physics';
 import type { TileMap } from '../sim/tiles';
 import { World, type Behavior } from '../sim/world';
 import { fling, pct, strike } from './combat';
@@ -17,13 +17,14 @@ import { hasSkill, type PlayerClass } from './player';
  * ball takes the "roll" skill.
  *
  * Gunner path skills (each builds on the last; none takes away what already happens):
- *   hotshot   some balls come out red hot and hit harder
+ *   hotshot   some balls come out red hot and hit harder (never grape shot)
  *   deck      one more ball on the field
  *   grape     the smallest charge (a quick tap) fires a fan of small grape shot
  *             instead of one small ball: weaker hits, more knock-back
- *   through   start a charge holding ↓ while on a platform or in the air: the shot
- *             goes straight down, through platforms, to the ground below
- *   shadow    a shadow ball trails behind every shot: weaker, less knock-back
+ *   through   ↓ + fire in the air shoots straight down, through platforms, to the
+ *             ground below, and the kick launches you upward like a jump (once
+ *             per time in the air). On the ground ↓ is still the low shot.
+ *   shadow    a shadow ball trails behind every ball: weaker, less knock-back (not grape shot)
  *   crack     the cannon reloads much faster
  */
 export const GUNNER = {
@@ -38,6 +39,8 @@ export const GUNNER = {
   shadowDamage: 0.5,
   shadowKnock: 0.6,
   crackReload: 0.35,
+  /** How high a downward shot launches you: like a jump, a bit more for a bigger charge. */
+  downLift: (k: number) => 100 + 60 * k,
 };
 export const CHARGE_MAX = 2.4;
 export const MAX_BALLS = 3;
@@ -110,13 +113,11 @@ function spawnBall(w: World, p: Entity, s: BallSpec, kind: ShotKind) {
   });
 }
 
-/** Is the pirate somewhere a downward shot can go through (a platform, a ball, or the air)? */
-const offTheGround = (p: Entity) => !p.onGround || !p.ground?.floor;
-
 /** What releasing the charge right now would fire. */
 export function shotMode(p: Entity): 'down' | 'grape' | 'ball' {
   const d = p.data;
-  if (hasSkill(p, 'through') && d.downShot && offTheGround(p)) return 'down';
+  // In the air, ↓ fires straight down; on any ground it's the low shot.
+  if (hasSkill(p, 'through') && !p.onGround && d.aim === aimAngle(false, true)) return 'down';
   if (hasSkill(p, 'grape') && d.ch <= GUNNER.grapeMaxCharge) return 'grape';
   return 'ball';
 }
@@ -140,11 +141,12 @@ function fire(w: World, p: Entity) {
       shots.push({ k: 0, r: 8, life: 1.2, x: s.x, y: p.y - 30, vx: Math.cos(a) * v * p.face, vy: -Math.sin(a) * v });
     }
   } else shots.push(s);
-  const hot = hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
+  // Grape shot stays plain: never red hot, and no shadows (together they shredded everything).
+  const hot = !grape && hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
   for (const shot of shots) {
     spawnBall(w, p, shot, { grape, hot, through: down });
     // A shadow ball follows the same path a moment later.
-    if (hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: shot, grape, through: down });
+    if (!grape && hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: shot, through: down });
   }
   if (hot) w.emit({ t: 'float', x: p.x + p.face * 50, y: p.y - 80, text: 'hot shot!', color: 0xff6b3d, size: 16 });
   // Oldest ball goes when there are too many.
@@ -152,9 +154,14 @@ function fire(w: World, p: Entity) {
   for (let i = 0; i < mine.length - maxBalls(p); i++) popBall(w, mine[i]);
 
   if (!down) p.vx -= p.face * (120 + 220 * s.k);
-  else if (!p.onGround) p.vy = Math.min(p.vy, -160 - 120 * s.k); // the kick pushes you up a little
+  else if (!d.lifted) {
+    // The kick launches you upward like a jump, once per time in the air.
+    p.vy = Math.min(p.vy, -Math.sqrt(2 * GRAVITY * GUNNER.downLift(s.k)));
+    d.lifted = true;
+    w.emit({ t: 'splat', x: p.x, y: p.y + 10, color: 0xe9ecf7, n: 10 });
+  }
   d.reload = d.reloadMax = (1 + 1.2 * s.k) * (hasSkill(p, 'crack') ? GUNNER.crackReload : 1);
-  d.downShot = false;
+
   d.charging = false;
   d.ch = 0;
   d.kick = 0.2;
@@ -180,8 +187,6 @@ export const pirate: PlayerClass = {
     if (inp.action && !d.charging && d.reload <= 0 && d.dash <= 0) {
       d.charging = true;
       d.ch = 0;
-      // Holding ↓ as the charge starts aims straight down (with "through the deck").
-      d.downShot = inp.down;
     }
     if (d.charging) {
       d.ch = Math.min(CHARGE_MAX, d.ch + World.DT);
@@ -192,10 +197,11 @@ export const pirate: PlayerClass = {
   beforeMove(w, p, _inp, dt) {
     const d = p.data;
     d.reload = Math.max(0, d.reload - dt);
+    if (p.onGround) d.lifted = false;
     // Shadow balls waiting to follow their shot.
     if (d.shadows?.length) {
       for (const q of d.shadows) q.t -= dt;
-      for (const q of d.shadows.filter((q: { t: number }) => q.t <= 0)) spawnBall(w, p, q.spec, { shadow: true, grape: q.grape, through: q.through });
+      for (const q of d.shadows.filter((q: { t: number }) => q.t <= 0)) spawnBall(w, p, q.spec, { shadow: true, through: q.through });
       d.shadows = d.shadows.filter((q: { t: number }) => q.t > 0);
     }
     d.kick = Math.max(0, d.kick - dt);
