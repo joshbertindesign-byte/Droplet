@@ -20,6 +20,7 @@ const itemDetail = (it: Item) => `${it.effect ?? ''}${it.level > 1 ? ` · needs 
 
 MENUS.gear = {
   title: 'Gear',
+  art: 'gear',
   note: 'Adventure gear works for every class; class gear only for its class.',
   rows: (p) => {
     const eq = equipOf(p);
@@ -64,6 +65,7 @@ MENUS.gear = {
 
 MENUS.craft = {
   title: 'Workbench',
+  art: 'craft',
   note: 'Class gear is made for the class you are playing now.',
   rows: (p) => {
     const cls = p.data.cls as string;

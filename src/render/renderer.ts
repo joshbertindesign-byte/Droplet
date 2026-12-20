@@ -6,6 +6,7 @@ import { DebugOverlay } from './debug';
 import { Fx } from './fx';
 import { Hud } from './hud';
 import { Scene3D } from '../render3d/scene3d';
+import { Deck, keyringFor } from './uiart';
 import { Spikes } from './scene';
 import { BACK_KINDS, makeView, type View } from './views';
 import './worldviews';
@@ -19,6 +20,8 @@ import { ListMenu } from './listmenu';
 /** The game always shows at least this much of the world; extra screen shows extra world. */
 const MIN_VIEW_W = 960;
 const MIN_VIEW_H = 540;
+/** Keyring height on a droplet: 24% of the bare body (about 2.7 rig units at 25 px each), per the art handoff. */
+const RING_H = 0.24 * 2.7 * 25;
 
 export class Renderer {
   readonly app: Application;
@@ -30,6 +33,8 @@ export class Renderer {
   private spikes: Spikes;
   private cam = new Container();
   private entLayer = new Container();
+  /** Keyrings hang at each droplet's KeyringSocket, drawn over the 3D world. */
+  private rings = new Deck();
   private fx = new Fx();
   private hud = new Hud();
   private views = new Map<number, View>();
@@ -49,7 +54,7 @@ export class Renderer {
     this.app = app;
     this.spikes = new Spikes(world.map);
     this.scene3d = new Scene3D({ w: world, me: playerId });
-    this.cam.addChild(this.spikes.g, this.fx.under, this.entLayer, this.fx.over, this.debug.world);
+    this.cam.addChild(this.spikes.g, this.fx.under, this.entLayer, this.rings.root, this.fx.over, this.debug.world);
     app.stage.addChild(this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
   }
 
@@ -147,6 +152,13 @@ export class Renderer {
         v.root.destroy({ children: true });
         this.views.delete(id);
       }
+    this.rings.begin();
+    for (const e of w.ents) {
+      if (e.kind !== 'player' || e.data.dead > 0) continue;
+      const a = this.scene3d.anchor(e.id, 'keyring');
+      if (a) this.rings.image(keyringFor(e.data.keys ?? []), a.x, a.y, RING_H, 2, 0.5, 0);
+    }
+    this.rings.end();
     // Player on top.
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);

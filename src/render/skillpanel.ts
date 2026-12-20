@@ -2,10 +2,10 @@ import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import { CLASSES } from '../game/player';
 import { findSkill, gateOf, pointsLeft, rankOf, SKILL_TREES, skillState, type Skill, type SkillPath } from '../game/skills';
-import { plaque, icon } from './enamel';
+import { icon } from './enamel';
+import { Deck } from './uiart';
 
 const DARK = 0x14182c;
-const COL = { maxed: 0xffd84a, learned: 0xffb84a, available: 0xffffff, locked: 0x799aaa };
 const FONT = 'system-ui, sans-serif';
 
 /**
@@ -16,7 +16,10 @@ const FONT = 'system-ui, sans-serif';
 export class SkillPanel {
   root = new Container();
   open = false;
+  private dim = new Graphics();
+  private under = new Deck();
   private g = new Graphics();
+  private over = new Deck();
   private texts: Text[] = [];
   private used = 0;
   private sel = { path: 0, row: 0, col: 0 };
@@ -24,7 +27,7 @@ export class SkillPanel {
   send: (cmd: string) => void = () => {};
 
   constructor() {
-    this.root.addChild(this.g);
+    this.root.addChild(this.dim, this.under.root, this.g, this.over.root);
     this.root.visible = false;
   }
 
@@ -103,13 +106,15 @@ export class SkillPanel {
     this.root.scale.set(k);
     const W = screenW / k;
     const H = screenH / k;
-    g.rect(0, 0, W, H).fill({ color: DARK, alpha: 0.6 });
+    this.dim.clear().rect(0, 0, W, H).fill({ color: DARK, alpha: 0.6 });
     const pw = 820;
     const ph = 556;
     const ox = (W - pw) / 2;
     const oy = (H - ph) / 2;
-    plaque(g, ox, oy, pw, ph);
-    g.roundRect(ox + 20, oy + 58, pw - 40, 2, 1).fill(0x28667b);
+    this.under.begin();
+    this.over.begin();
+    // The panel art (exactly this size) carries the header rule, column dividers and the rule above the description.
+    this.under.panel('skills', ox, oy, pw, ph);
 
     const clsName = CLASSES[p.data.cls]?.name ?? p.data.cls;
     this.text(`${clsName} skills`, ox + 24, oy + 26, 20, 0xffffff, 0, '900');
@@ -129,10 +134,6 @@ export class SkillPanel {
     paths.forEach((path, pi) => {
       const cx = ox + colW * pi + colW / 2;
       this.text(path.name, cx, top, 14, 0x70e7ce, 0.5, '900');
-      if (pi > 0)
-        g.moveTo(ox + colW * pi, top - 12)
-          .lineTo(ox + colW * pi, oy + ph - 70)
-          .stroke({ width: 1, color: 0x326478 });
       // Row gates.
       const gate = gateOf(path);
       if (gate)
@@ -155,12 +156,10 @@ export class SkillPanel {
         const r = rankOf(p, s.id);
         const isSel = pi === this.sel.path && this.selected(p) === s;
         if (isSel) g.roundRect(x - nodeW / 2 - 5, y - nodeH / 2 - 5, nodeW + 10, nodeH + 10, 10).stroke({ width: 3, color: 0xffc456 });
-        g.roundRect(x - nodeW / 2, y - nodeH / 2, nodeW, nodeH, 8)
-          .fill(r > 0 ? 0x564324 : st === 'available' ? 0x175d69 : 0x13354c)
-          .stroke({ width: 2.5, color: COL[st === 'available' && r > 0 ? 'learned' : st] });
+        this.under.image(r > 0 ? 'learned' : st === 'available' ? 'available' : 'locked', x, y);
         this.text(s.name, x, y - 8, 12, st === 'locked' && r === 0 ? 0xabc9cf : 0xffffff);
         this.text(`${r} / ${s.ranks}`, x, y + 11, 11, r > 0 ? 0xffd84a : 0xabc9cf, 0.5, '400');
-        if (s.real) icon(g, s.id, x - 36, y + 9);
+        if (s.real && !this.over.icon(s.id, x - 38, y + 9, 18)) icon(g, s.id, x - 36, y + 9);
         if (s.real) g.circle(x + nodeW / 2 - 8, y - nodeH / 2 + 8, 4).fill(0x5fd08a);
       }
     });
@@ -168,9 +167,6 @@ export class SkillPanel {
     // Description of the selected skill.
     const s = this.selected(p);
     const by = oy + ph - 58;
-    g.moveTo(ox + 16, by - 8)
-      .lineTo(ox + pw - 16, by - 8)
-      .stroke({ width: 1, color: 0x326478 });
     if (s) {
       const st = skillState(p, s.id);
       const path = findSkill(s.id)?.path;
@@ -187,6 +183,8 @@ export class SkillPanel {
       this.text(s.desc, ox + 24, by + 28, 12, 0x70e7ce, 0, '400');
     }
     this.text('arrows move · A learn · S take back · K close', ox + pw - 24, oy + ph - 14, 11, 0xabc9cf, 1, '400');
+    this.under.end();
+    this.over.end();
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;
   }
 }

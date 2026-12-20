@@ -107,6 +107,11 @@ export class Scene3D {
     slot.view.sync(e, v2d, x, y, T, dt);
   }
 
+  /** A named point on an entity's model (see View3D.anchor), in world pixels. */
+  anchor(id: number, name: string) {
+    return this.views.get(id)?.view.anchor?.(name);
+  }
+
   /** Finish the frame: retire views of entities that are gone, hide off-screen ones, draw. */
   end(alive: Set<number>, dt: number) {
     for (const [id, slot] of this.views) {

@@ -1,5 +1,6 @@
 import { loadSky } from './render3d/sky3d';
 import { loadModels } from './render3d/models';
+import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
 import { createGame } from './game';
@@ -19,7 +20,7 @@ async function boot() {
   });
   document.body.appendChild(app.canvas);
 
-  const [art] = await Promise.all([loadArt(), loadSky(), loadModels()]);
+  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(), loadUiArt()]);
   const { world, playerId } = createGame(Date.now() >>> 0);
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.

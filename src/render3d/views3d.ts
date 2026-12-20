@@ -1,11 +1,11 @@
-import { CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three';
+import { CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
-import { MODELS } from './models';
+import { findNode, MODELS } from './models';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -24,6 +24,8 @@ export interface View3D {
   /** Called when the entity is gone. Return true to keep the view a while (a Defeat clip); `update` then runs until it returns false. */
   leave?(): boolean;
   update?(dt: number): boolean;
+  /** Where a named point of the model (a socket such as 'keyring') is now, in world pixels. */
+  anchor?(name: string): { x: number; y: number } | undefined;
   dispose(): void;
 }
 export interface View3DContext {
@@ -102,12 +104,15 @@ export class DropletView extends RigView {
   private once = '';
   private shade = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial({ color: 0x271734, transparent: true, opacity: 0.31, depthWrite: false }));
   private cannon?: Object3D;
+  private socket?: Object3D;
+  private at = new Vector3();
   constructor(cls: string, tint: string | undefined, private ctx: View3DContext) {
     super(RIG_OF[cls] ?? 'lucha', { scale: PX_PER_UNIT, turn: SIDE_TURN });
     this.cls = cls;
     if (tint && HUE[tint]) this.rig.hue(HUE[tint]);
     this.shade.scale.set(27, 4, 1);
     this.obj.add(this.shade);
+    this.socket = findNode(this.rig.root, 'KeyringSocket');
     if (cls === 'pirate') {
       this.cannon = prop('cannon');
       this.obj.add(this.cannon);
@@ -211,6 +216,14 @@ export class DropletView extends RigView {
     else if (this.cls === 'elder' && this.greet(e, T)) r.play('Greet');
     else r.play('Idle');
     remember();
+  }
+
+  /** The keyring socket on the body, projected to world pixels (the camera is orthographic, so depth drops out). */
+  anchor(name: string) {
+    if (name !== 'keyring' || !this.socket || !this.obj.visible) return undefined;
+    this.socket.updateWorldMatrix(true, false);
+    this.socket.getWorldPosition(this.at);
+    return { x: this.at.x, y: -this.at.y };
   }
 
   /** Elder Drip waves when you walk up to him (now and then, not constantly). */

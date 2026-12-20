@@ -1,4 +1,5 @@
-import { plaque, pearl, icon } from './enamel';
+import { pearl, icon } from './enamel';
+import { Deck } from './uiart';
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
@@ -17,6 +18,9 @@ const DIALOG_RANGE = 240;
 /** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
 export class Hud {
   root = new Container();
+  /** UI art under and over the live drawing (bars, pearls). */
+  private under = new Deck();
+  private over = new Deck();
   private g = new Graphics();
   private ready: Text;
   private region: Text;
@@ -126,7 +130,9 @@ export class Hud {
       },
     });
     this.root.addChild(
+      this.under.root,
       this.g,
+      this.over.root,
       this.ready,
       this.region,
       this.ing,
@@ -154,13 +160,19 @@ export class Hud {
     this.region.visible = this.ing.visible = this.prompt.visible = this.bossName.visible = this.quest.visible = false;
     this.dialogBg.clear();
     this.dialogWho.visible = this.dialogText.visible = false;
-    if (!p) return;
+    this.under.begin();
+    this.over.begin();
+    if (!p) {
+      this.under.end();
+      this.over.end();
+      return;
+    }
     const vw = screenW / uiScale;
     const vh = screenH / uiScale;
-    plaque(g, 7, 5, 362, 48);
+    // The HUD plate: troughs for the two bars and three key slots are part of the art.
+    this.under.image('hud', 3, 2, undefined, 2, 0, 0);
     g.roundRect(vw / 2 - 105, 7, 210, 24, 12).fill({ color: 0x102d44, alpha: 0.83 });
 
-    g.roundRect(16, 14, 208, 14, 7).fill(0x0a1a35);
 
     // Adventurer level, with a thin bar to the next one.
     const lv = levelOf(p);
@@ -175,7 +187,7 @@ export class Hud {
       this.quest.text = ql;
       const qw = this.quest.width;
       g.roundRect(vw - qw - 52, 7, qw + 46, 25, 12).fill({ color: 0x102d44, alpha: 0.9 });
-      icon(g, 'ear', vw - qw - 33, 19);
+      if (!this.over.icon('ear', vw - qw - 33, 19)) icon(g, 'ear', vw - qw - 33, 19);
       this.quest.position.set(vw - 16, 12);
     }
 
@@ -225,7 +237,6 @@ export class Hud {
     for (let i = 0; i < KEY_RING; i++) {
       const x = 240 + i * 20;
       if (i < keys.length) pearl(g, x, 20, 7, TIER_COLORS[keys[i]]);
-      else g.circle(x, 21, 6).fill({ color: OUTLINE, alpha: 0.25 }).stroke({ width: 1.5, color: 0x6696aa, alpha: 0.9 });
     }
 
     // Which region you're in and how many burrows are still open.
@@ -263,16 +274,20 @@ export class Hud {
       this.ing.text = parts.join('   ');
     }
     const hp = Math.max(0, p.hp / p.maxHp);
-    g.roundRect(16, 14, 208, 14, 7).fill({ color: OUTLINE, alpha: 0.75 });
-    g.roundRect(18, 16, 204 * hp, 10, 5).fill(hp < 0.3 ? 0xff6b6b : 0x12bedd);
-    if (hp > 0) g.roundRect(19, 17, 201 * hp, 3, 1.5).fill({ color: 0xdffeff, alpha: 0.7 });
+    // Health: the bar art, turning red when low.
+    if (hp < 0.3) g.roundRect(18, 16, 204 * hp, 10, 5).fill(0xff6b6b);
+    else this.under.panel('health', 18, 16, 204 * hp, 10, 5);
+    // The luchador's heat bar (the class panels below return early, so all art is placed here).
+    const cls = p.data.cls;
+    if (cls !== 'pirate' && cls !== 'bee' && p.data.heat > 0) this.under.panel('heat', 18, 34, (204 * p.data.heat) / 100, 8, 4);
+    this.under.end();
+    this.over.end();
 
     if (p.data.cls === 'pirate') {
       // Reload bar, then one pip per ball you can fire before the oldest is retired.
       const d = p.data;
       const ready = d.reload > 0 ? 1 - d.reload / d.reloadMax : 1;
-      g.roundRect(16, 32, 208, 10, 5).fill(0x061a2c).stroke({ width: 1, color: 0x467484 });
-      g.roundRect(18, 34, 204 * ready, 6, 3).fill(ready >= 1 ? 0xe9ecf7 : 0x8a93b3);
+      g.roundRect(18, 35, 204 * ready, 6, 3).fill(ready >= 1 ? 0xe9ecf7 : 0x8a93b3);
       const out = w.ents.filter((e) => countsAsBall(e) && e.data.owner === p.id).length;
       const max = maxBalls(p);
       for (let i = 0; i < max; i++) {
@@ -299,9 +314,7 @@ export class Hud {
     }
 
     const heat = p.data.heat / 100;
-    g.roundRect(16, 32, 208, 10, 5).fill(0x061a2c).stroke({ width: 1, color: 0x467484 });
-    if (heat > 0) g.roundRect(18, 34, 204 * heat, 6, 3).fill(heat >= 0.5 ? 0xff7a2e : 0xffab4a);
-    g.rect(16 + 104, 32, 2, 10).fill({ color: 0xffffff, alpha: 0.5 });
+    g.rect(16 + 104, 33, 2, 10).fill({ color: 0xffffff, alpha: 0.5 });
     this.ready.visible = heat >= 0.5;
     this.ready.alpha = 0.75 + 0.25 * Math.sin(T * 6);
   }
