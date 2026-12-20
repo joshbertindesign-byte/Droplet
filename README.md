@@ -1,0 +1,47 @@
+# Droplet
+
+A side-view, cartoony, shared-world action game where every character is a droplet.
+Every class uses the same physical movement and one action button; what you hold
+while pressing it changes what it does.
+
+## Play locally
+
+You need [Node.js](https://nodejs.org) (LTS).
+
+```sh
+npm install
+npm run dev
+```
+
+Then open the address it prints (usually http://localhost:5173).
+
+## Controls
+
+| Keyboard | Gamepad | Does |
+| --- | --- | --- |
+| ← → | Left stick / D-pad | Move |
+| ↑ or Space | A | Jump (↓ + jump drops through a ledge) |
+| A | X | Main action |
+| S | Y | Signature move |
+| D or Shift | B | Dash |
+| F | RB | Use |
+| ` (backtick) | Select / View | Toggle the debug overlay |
+| F11 | | Browser full screen |
+
+## How the code is laid out
+
+```
+src/
+  sim/     The simulation. One physics engine every object lives in, stepped at a
+           fixed 60 Hz. No drawing, no DOM, no Math.random: it can run in a browser,
+           in tests, or later on a server for online play.
+  game/    The rules: classes, monsters, combat, the level.
+  render/  PixiJS drawing. Reads the simulation, never changes it.
+  client/  Keyboard and gamepad, turned into one input record per tick.
+  assets/  Art.
+tests/     Headless tests of the simulation.
+```
+
+## Art
+
+The droplet art in `src/assets/` is © Josh Bertin, all rights reserved.
