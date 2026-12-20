@@ -1,0 +1,630 @@
+import { CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three';
+import type { Entity } from '../sim/entity';
+import type { World } from '../sim/world';
+import { build } from '../basin/creatures.js';
+import { village, town } from '../basin/village.js';
+import { Rig } from './rig';
+import { hasSkill } from '../game/player';
+import { MODELS } from './models';
+
+/**
+ * 3D views of entities, by kind (an open table: a new kind registers its view
+ * here). Each frame the 2D Pixi view syncs first (it still draws names, health
+ * bars, warnings and aiming guides on the overlay), then the 3D view syncs: it
+ * places its model, picks its animation from the simulation state, and hides the
+ * 2D body it replaces.
+ *
+ * Coordinates: Three x = world x, Three y = -world y (world y grows downward).
+ * Depth (z) only orders things front to back; the camera is orthographic, so
+ * everything lines up exactly with the simulation.
+ */
+export interface View3D {
+  obj: Object3D;
+  sync(e: Entity, v2d: any, x: number, y: number, T: number, dt: number): void;
+  /** Called when the entity is gone. Return true to keep the view a while (a Defeat clip); `update` then runs until it returns false. */
+  leave?(): boolean;
+  update?(dt: number): boolean;
+  dispose(): void;
+}
+export interface View3DContext {
+  w: World;
+  me: number;
+}
+export type View3DFactory = (e: Entity, ctx: View3DContext) => View3D | undefined;
+export const VIEWS3D: Record<string, View3DFactory> = {};
+
+/** Hide parts of the 2D view that a model now draws (text, bars and telegraphs stay). */
+const hide = (...parts: any[]) => {
+  for (const a of parts) if (a) a.renderable = false;
+};
+const flashing = (e: Entity) => e.flash > 0 || (e.data.flash ?? 0) > 0;
+
+// ---------------------------------------------------------------- rigged base
+
+/** A rigged model in a wrapper: outer is placed and mirrored, inner holds the model's own orientation and scale. */
+class RigView implements View3D {
+  obj = new Group();
+  inner = new Group();
+  rig: Rig;
+  private leaving = 0;
+  constructor(model: string, opts: { scale?: number; turn?: number } = {}) {
+    this.rig = new Rig(model);
+    this.inner.add(this.rig.root);
+    this.inner.scale.setScalar(opts.scale ?? 1);
+    this.inner.rotation.y = opts.turn ?? 0;
+    this.obj.add(this.inner);
+  }
+  sync(_e: Entity, _v: any, _x: number, _y: number, _T: number, dt: number) {
+    this.rig.update(dt);
+  }
+  leave() {
+    if (!this.rig.has('Defeat')) return false;
+    this.rig.play('Defeat', { fade: 0.05 });
+    this.leaving = this.rig.duration('Defeat') + 0.15;
+    return true;
+  }
+  update(dt: number) {
+    this.rig.update(dt);
+    this.leaving -= dt;
+    this.rig.opacity(Math.min(1, Math.max(0, this.leaving / 0.3)));
+    return this.leaving > 0;
+  }
+  dispose() {
+    this.rig.dispose();
+    this.obj.removeFromParent();
+  }
+}
+
+// ---------------------------------------------------------------- droplets: players, adventurers, Elder Drip
+
+const RIG_OF: Record<string, string> = { lucha: 'lucha', pirate: 'pirate', bee: 'beekeeper', elder: 'elder' };
+const HUE: Record<string, number> = { pink: 0.35, teal: -0.09, green: -0.24, purple: 0.19, orange: -0.48 };
+const PX_PER_UNIT = 25;
+const SIDE_TURN = 0.49;
+
+/** Remembered from the last frame, to catch the moment something happens (a throw, a shot, a landing). */
+interface Memory {
+  ground: boolean;
+  grab: number;
+  carry: number;
+  hive: number;
+  kick: number;
+  lock: number;
+  dive: string | null;
+  swing: number;
+  calling: boolean;
+  greetT: number;
+}
+
+export class DropletView extends RigView {
+  private cls: string;
+  private mem: Memory = { ground: true, grab: 0, carry: 0, hive: 0, kick: 0, lock: 0, dive: null, swing: -1, calling: false, greetT: 0 };
+  private once = '';
+  private shade = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial({ color: 0x271734, transparent: true, opacity: 0.31, depthWrite: false }));
+  private cannon?: Object3D;
+  constructor(cls: string, tint: string | undefined, private ctx: View3DContext) {
+    super(RIG_OF[cls] ?? 'lucha', { scale: PX_PER_UNIT, turn: SIDE_TURN });
+    this.cls = cls;
+    if (tint && HUE[tint]) this.rig.hue(HUE[tint]);
+    this.shade.scale.set(27, 4, 1);
+    this.obj.add(this.shade);
+    if (cls === 'pirate') {
+      this.cannon = prop('cannon');
+      this.obj.add(this.cannon);
+    }
+  }
+
+  /** Play a one-shot clip that the next frames let finish (unless something more important comes). */
+  private shot(clip: string) {
+    if (!this.rig.has(clip)) return;
+    this.rig.play(clip, { restart: true, fade: 0.06 });
+    this.once = clip;
+  }
+
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    const d = e.data;
+    const isPlayer = e.kind === 'player';
+    if (isPlayer) hide(...(v.inner?.children ?? []).filter((o: any) => o.texture), v.wheel, v.cannon);
+    else hide(v.outer, v.staff);
+    this.obj.position.set(x, -y, isPlayer ? 340 : 0);
+    this.obj.scale.x = e.face || 1;
+    this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
+    const z = this.obj.position.z;
+    this.shade.visible = e.onGround;
+    this.shade.position.set(0, 1, -48 - z);
+    if (this.cannon) {
+      // The 2D view works out where the cannon sits (aim, recoil); match it. The
+      // wrapper is mirrored when facing left, so undo that for the cannon's own turn.
+      const c = v.cannon;
+      const f = e.face || 1;
+      this.cannon.visible = isPlayer && !(d.dead > 0) && !!c;
+      if (c) {
+        this.cannon.position.set((c.x - x) * f, -(c.y - y), 220 - z);
+        this.cannon.rotation.z = -c.rotation * f;
+        this.cannon.scale.set(1 + (d.charging ? 0.15 : 0), 1, 1);
+      }
+    }
+    this.animate(e, T);
+    this.rig.glow(isPlayer && d.inv > 0 && d.dead <= 0 && d.lock > 0 && Math.sin(T * 40) > 0 ? 0x553333 : 0);
+    super.sync(e, v, x, y, T, dt);
+  }
+
+  private animate(e: Entity, T: number) {
+    const d = e.data;
+    const m = this.mem;
+    const r = this.rig;
+    const ground = e.onGround;
+    const speed = Math.abs(e.vx);
+    const remember = () => {
+      Object.assign(m, { ground, grab: d.grab ?? 0, carry: d.carry ?? 0, hive: d.hive ?? 0, kick: d.kick ?? 0, lock: d.lock ?? 0, dive: d.dive ?? null, swing: d.swing ?? -1, calling: !!d.calling });
+    };
+
+    // Knocked out, then hurt: these interrupt anything.
+    if (d.dead > 0) {
+      if (r.current !== 'Knockout') r.play('Knockout', { fade: 0.05 });
+      return remember();
+    }
+    if ((d.lock ?? 0) > m.lock + 0.05) this.shot('Hurt');
+
+    // Moments: throws, shots, landings, chops...
+    if (this.cls === 'lucha') {
+      if (d.dive === 'sig' && m.dive !== 'sig') this.shot('Signature');
+      if (m.dive === 'slam' && !d.dive) this.shot('Slam');
+      if (m.grab && !d.grab && !d.dive) {
+        const held = this.ctx.w.get(m.grab);
+        this.shot(held && held.vy < -600 ? 'TossUp' : 'Throw');
+      }
+      if ((d.swing ?? -1) >= 0 && m.swing < 0) this.shot('Chop');
+    } else if (this.cls === 'pirate') {
+      if ((d.kick ?? 0) > m.kick + 0.05) {
+        // Aims are 1.2 (up), 0.7 (level) or 0.2 (down); down in the air is Through the Deck.
+        const aim = d.aim ?? 0.7;
+        this.shot(!ground && aim < 0.3 && hasSkill(e, 'through') ? 'FireDown' : aim > 1 ? 'Lob' : aim < 0.3 ? 'Skim' : 'Fire');
+      }
+    } else if (this.cls === 'bee') {
+      if (d.hive && d.hive !== m.hive) this.shot('PlaceHive');
+      if (!d.hive && m.hive) this.shot('LiftHive');
+      if (d.carry && !m.carry) this.shot('Grab');
+      if (!d.carry && m.carry) {
+        const b = this.ctx.w.get(m.carry);
+        const mode = b?.data.mode;
+        this.shot(mode === 'swoop' ? 'SendDown' : mode === 'thrown' ? (b?.data.toss ? 'TossUp' : 'Throw') : ground ? 'SetBee' : 'Release');
+      }
+    }
+    if (ground && !m.ground && e.impact > 200 && !this.once) this.shot('Land');
+    // A one-shot keeps playing until it ends.
+    if (this.once && r.current === this.once && !r.finished()) return remember();
+    this.once = '';
+
+    // Holding poses.
+    if (this.cls === 'lucha' && d.dive === 'slam') r.play('Dive');
+    else if (this.cls === 'lucha' && d.grab) r.play(d.grabT > 0 ? 'Grab' : 'Carry');
+    else if (this.cls === 'bee' && d.carry) r.play('Carry');
+    else if (d.chest && r.has('Carry')) r.play('Carry');
+    else if (this.cls === 'pirate' && d.charging) r.hold('Charge', Math.min(2.4, d.ch ?? 0));
+    else if (this.cls === 'pirate' && d.calling) {
+      if (r.current !== 'Recall') r.play('Recall');
+    } else if (this.cls === 'pirate' && ground && e.ground?.ent && this.ctx.w.get(e.ground.ent)?.kind === 'ball') r.play('Ride');
+    else if (d.dash > 0) r.play('Dash', { fade: 0.04 });
+    else if (!ground) r.play(e.vy < 0 ? 'Jump' : 'Fall', { fade: 0.1 });
+    else if (speed > 20) r.play('Run', { speed: Math.max(0.5, Math.min(1.6, speed / 216)) });
+    else if (this.cls === 'elder' && this.greet(e, T)) r.play('Greet');
+    else r.play('Idle');
+    remember();
+  }
+
+  /** Elder Drip waves when you walk up to him (now and then, not constantly). */
+  private greet(e: Entity, T: number) {
+    const p = this.ctx.w.get(this.ctx.me);
+    const near = !!p && Math.abs(p.x - e.x) < 110 && Math.abs(p.y - e.y) < 60;
+    if (near && T > this.mem.greetT) this.mem.greetT = T + 8;
+    return near && T < this.mem.greetT - 6.7;
+  }
+}
+
+VIEWS3D.player = (e, ctx) => new DropletView(e.data.cls, undefined, ctx);
+VIEWS3D.npc = (e, ctx) => new DropletView(e.data.cls, e.data.tint, ctx);
+VIEWS3D.giver = (_e, ctx) => new DropletView('elder', undefined, ctx);
+
+// ---------------------------------------------------------------- zombies, brutes, shieldbearers
+
+const zombieModel = (e: Entity) => (e.hp <= 0 || e.corpse > 0 ? 'corpse' : e.data.ai === 'shield' ? 'shieldbearer' : e.data.ai === 'brute' ? 'brute' : e.flags.heavy ? 'big' : 'zombie');
+
+class ZombieView3D extends RigView {
+  private prevHeld = 0;
+  private prevFlash = false;
+  constructor(public model: string, private ctx: View3DContext) {
+    super(model);
+  }
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    const a = v.base ?? v;
+    hide(a.inner, v.arms);
+    const d = e.data;
+    // The 2D view already works out size, squash, spawning and lean; follow it.
+    const scale = Math.abs(a.outer.scale.x) / 0.32;
+    this.obj.position.set(x, -y, e.heldBy ? 450 : 40);
+    this.obj.rotation.z = -a.inner.rotation * (e.face || 1);
+    this.obj.scale.set((e.face || 1) * scale, a.outer.scale.y / 0.32, scale);
+    const r = this.rig;
+    const hit = flashing(e) && !this.prevFlash;
+    this.prevFlash = flashing(e);
+    if (this.model === 'corpse') r.play(e.flying > 0 || !e.onGround ? 'Thrown' : 'Defeat');
+    else if (e.heldBy) r.play('Held');
+    else if (e.flying > 0) r.play('Thrown');
+    else if (d.ai === 'brute' && d.held) r.play('Lift');
+    else if (d.ai === 'brute' && this.prevHeld && !d.held) r.play('Hurl', { restart: true });
+    else if (d.state === 'wind') r.play('WindUp');
+    else if (d.state === 'lunge' || (!e.onGround && d.state === 'rec')) r.play('Lunge');
+    else if (d.state === 'rec') r.play('Recover');
+    else if (r.current === 'Hurl' && !r.finished()) {
+      /* let the throw finish */
+    } else if (hit || (e.stun > 0 && r.current === 'Hit' && !r.finished())) r.play('Hit', { restart: hit });
+    else if (d.ai === 'shield' && this.shieldPose(e)) {
+      /* chosen inside */
+    } else if (Math.abs(e.vx) > 6) r.play('Walk', { speed: Math.max(0.4, Math.min(2, Math.abs(e.vx) / Math.max(20, d.spd ?? 50))) });
+    else r.play('Idle');
+    this.prevHeld = d.held ?? 0;
+    r.glow(flashing(e) ? 0xffffff : d.state === 'wind' && Math.sin(T * 30) > 0 ? 0xb01719 : 0);
+    super.sync(e, v, x, y, T, dt);
+  }
+  private shieldPose(e: Entity) {
+    const s = this.ctx.w.get(e.data.shield);
+    const r = this.rig;
+    if (!s || s.data.owner !== e.id) return false;
+    if (s.data.mode === 'planted') r.play('Guard');
+    else if (s.data.mode === 'carried' && e.data.warn) r.play('Plant');
+    else if (s.data.mode === 'flat' && Math.abs(s.x - e.x) < 30) r.play('Retrieve');
+    else return false;
+    return true;
+  }
+}
+
+class ZombieSwitcher implements View3D {
+  obj = new Group();
+  private view: ZombieView3D;
+  constructor(e: Entity, private ctx: View3DContext) {
+    this.view = new ZombieView3D(zombieModel(e), ctx);
+    this.obj.add(this.view.obj);
+  }
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    // A defeated zombie flying limp swaps to the corpse model.
+    const want = zombieModel(e);
+    if (want !== this.view.model) {
+      this.view.dispose();
+      this.view = new ZombieView3D(want, this.ctx);
+      this.obj.add(this.view.obj);
+    }
+    this.view.sync(e, v, x, y, T, dt);
+  }
+  leave() {
+    return this.view.leave();
+  }
+  update(dt: number) {
+    return this.view.update(dt);
+  }
+  dispose() {
+    this.view.dispose();
+    this.obj.removeFromParent();
+  }
+}
+VIEWS3D.zombie = (e, ctx) => new ZombieSwitcher(e, ctx);
+
+// ---------------------------------------------------------------- golems
+
+class GolemView3D extends RigView {
+  constructor(e: Entity) {
+    super(e.size > 1 ? 'quarry' : 'golem');
+  }
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    hide(v.outer);
+    const d = e.data;
+    this.obj.position.set(v.outer.x, -v.outer.y, 30);
+    this.obj.scale.set((e.face || 1) * e.size, v.outer.scale.y / 0.85, e.size);
+    const r = this.rig;
+    const walking = d.state === 'idle' && d.rest <= 0 && Math.abs(d.tx - e.x) > 2;
+    if ((d.hop ?? 0) > 0) r.play('Hop');
+    else if (d.state === 'down') r.play('Down');
+    else if (d.state === 'wind') r.play('WindUp');
+    else if (d.state === 'slam') r.play('Slam');
+    else r.play(walking ? 'Walk' : 'Idle');
+    r.glow(flashing(e) ? 0xffffff : d.state === 'wind' && Math.sin(T * 30) > 0 ? 0xb01719 : 0);
+    super.sync(e, v, x, y, T, dt);
+  }
+}
+VIEWS3D.golem = (e) => new GolemView3D(e);
+
+// ---------------------------------------------------------------- bats and the Matriarch
+
+class BatView3D extends RigView {
+  private prev = '';
+  constructor(e: Entity) {
+    super(e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat');
+  }
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    hide(v.g);
+    this.obj.visible = v.g.visible;
+    const d = e.data;
+    const s = e.size / 0.8;
+    this.obj.position.set(x, -y, e.heldBy ? 450 : 60);
+    this.obj.scale.set((e.face || 1) * s, s, s);
+    const r = this.rig;
+    if (e.heldBy) r.play('Held');
+    else if (e.flying > 0 || e.stun > 0 || e.hp <= 0) r.play('Thrown');
+    else if (d.state === 'hang') r.play('Hang', { fade: 0.2 });
+    else if (d.state === 'swoop') {
+      if (this.prev === 'hang') r.play('Unfold', { restart: true });
+      else if (r.current !== 'Unfold' || r.finished()) r.play('Swoop');
+    } else r.play(Math.hypot(e.vx, e.vy) > 120 ? 'Rise' : 'Hover');
+    this.prev = d.state;
+    r.glow(flashing(e) ? 0xffffff : 0);
+    super.sync(e, v, x, y, T, dt);
+  }
+}
+VIEWS3D.bat = (e) => new BatView3D(e);
+
+class BossView3D extends RigView {
+  private prev = '';
+  private rock: Object3D;
+  constructor() {
+    super('boss');
+    this.rock = prop('boulder');
+    this.rock.visible = false;
+    this.obj.add(this.rock);
+  }
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    hide(v.body);
+    const d = e.data;
+    const k = 4 * Math.abs(v.body.scale.x);
+    this.obj.position.set(x, -(y - 56), 160);
+    this.obj.scale.set((e.face || 1) * k, k, k);
+    const r = this.rig;
+    if (d.state === 'down') r.play('Down');
+    else if (d.state === 'summon') r.play('Summon');
+    else if (d.state === 'wind') r.play('WindUp');
+    else if (d.state === 'swoop') r.play('Swoop');
+    else if (d.state === 'carry') r.play('CarryRock');
+    else if (this.prev === 'carry') r.play('DropRock', { restart: true });
+    else if (r.current !== 'DropRock' || r.finished()) r.play('Hover');
+    this.prev = d.state;
+    // The rock she carries hangs under her (in her own scale: 1/4).
+    this.rock.visible = d.state === 'carry';
+    this.rock.position.set(0, -62 / 4, 10);
+    this.rock.scale.setScalar(1 / 4);
+    r.glow(flashing(e) ? 0xffffff : d.state === 'wind' && Math.sin(T * 30) > 0 ? 0xb01719 : 0);
+    super.sync(e, v, x, y, T, dt);
+  }
+}
+VIEWS3D.boss = () => new BossView3D();
+
+// ---------------------------------------------------------------- the beekeeper's bees
+
+class BeeView3D extends RigView {
+  constructor() {
+    super('bee');
+  }
+  sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+    hide(v.body);
+    const d = e.data;
+    this.obj.visible = d.mode !== 'home';
+    this.obj.position.set(x, -v.body.y, e.heldBy ? 450 : 70);
+    this.obj.scale.set(d.dir || e.face || 1, 1, 1);
+    const r = this.rig;
+    const moving = Math.hypot(e.vx, e.vy) > 30;
+    if (e.heldBy || d.mode === 'held') r.play('Held');
+    else if (d.mode === 'thrown' || d.mode === 'falling') r.play('Thrown');
+    else if (d.mode === 'swoop') r.play('Swoop');
+    else if (d.mode === 'plat') r.play(moving ? 'Patrol' : 'Still');
+    else r.play(moving ? 'Patrol' : 'Hover');
+    r.glow(flashing(e) ? 0xffffff : 0);
+    super.sync(e, v, x, y, T, dt);
+  }
+}
+VIEWS3D.bee = () => new BeeView3D();
+
+// ---------------------------------------------------------------- props and still models
+
+const protos = new Map<string, Object3D>();
+/** A copy of a prop GLB (cannon, ball, hive, shield, boulder) or a Watershed model by name. */
+export function prop(name: string): Object3D {
+  let p = protos.get(name);
+  if (!p) {
+    p = MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name));
+    protos.set(name, p);
+  }
+  const c = p.clone(true);
+  // Own materials, so fading and tinting one copy leaves the others alone.
+  c.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+  });
+  return c;
+}
+
+function tintAll(o: Object3D, opts: { emissive?: number; opacity?: number; color?: number }) {
+  o.traverse((p) => {
+    const m = (p as Mesh).material as MeshStandardMaterial | undefined;
+    if (!m) return;
+    if (opts.emissive !== undefined && m.emissive && m.emissive.getHex() !== opts.emissive) m.emissive.setHex(opts.emissive);
+    if (opts.color !== undefined && m.color) m.color.setHex(opts.color);
+    if (opts.opacity !== undefined) {
+      const want = opts.opacity < 0.999;
+      if (m.transparent !== want) {
+        m.transparent = want;
+        m.needsUpdate = true;
+      }
+      m.opacity = opts.opacity;
+    }
+  });
+}
+
+/**
+ * Everything without a rig: a model chosen by a "look" function from the
+ * entity's state, swapped when the look changes.
+ */
+interface Look {
+  name: string;
+  x: number;
+  y: number;
+  z?: number;
+  scale?: number;
+  sx?: number;
+  sy?: number;
+  angle?: number;
+  alpha?: number;
+  glow?: number;
+  visible?: boolean;
+}
+class ModelView implements View3D {
+  obj = new Group();
+  private model?: Object3D;
+  private name = '';
+  constructor(private look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined) {}
+  sync(e: Entity, v: any, x: number, y: number, T: number) {
+    const L = this.look(e, v, x, y, T);
+    this.obj.visible = !!L && L.visible !== false && (v.g?.visible ?? true);
+    if (!L) return;
+    if (L.name !== this.name) {
+      this.model?.removeFromParent();
+      this.model = prop(L.name);
+      this.obj.add(this.model);
+      this.name = L.name;
+    }
+    const s = L.scale ?? 1;
+    this.obj.position.set(L.x, -L.y, L.z ?? 40);
+    this.obj.rotation.z = L.angle ?? 0;
+    this.obj.scale.set(s * (L.sx ?? 1), s * (L.sy ?? 1), s);
+    tintAll(this.model!, { emissive: L.glow ?? 0, opacity: L.alpha ?? 1 });
+  }
+  dispose() {
+    this.obj.removeFromParent();
+  }
+}
+const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined): View3DFactory => () => new ModelView(look);
+
+// Scenery (houses, trees, signs...), as the Watershed art pass draws them.
+VIEWS3D.decor = still((e, v, x, y, T) => {
+  const d = e.data;
+  if (!town.includes(d.t)) return undefined;
+  hide(v.g);
+  let name = d.t;
+  let z = -480;
+  let sx = 1;
+  let sy = 1;
+  let angle = 0;
+  const scale = d.s ?? 1;
+  if (name === 'house') {
+    name = d.w === 180 ? 'house2' : d.w === 210 ? 'house3' : 'house';
+    x += d.w / 2;
+    sx = d.w / 200 / scale;
+  }
+  if (name === 'tent' && d.col === '#81b29a') name = 'tent2';
+  if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
+  if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
+  if (name === 'tree') {
+    angle = 0.018 * Math.sin(T * 1.7 + x);
+    sx = Math.floor(e.x / 100) % 2 ? -1 : 1;
+  }
+  if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
+  return { name, x, y, z, scale, sx, sy, angle };
+});
+VIEWS3D.bank = still((_e, v, x, y) => {
+  hide(v.spot?.children?.[0]);
+  return { name: 'bank', x, y, z: -145 };
+});
+VIEWS3D.bench = still((_e, v, x, y) => {
+  hide(v.g);
+  return { name: 'bench', x, y, z: -100 };
+});
+VIEWS3D.door = still((_e, v, x, y) => {
+  hide(v.g, v.glow);
+  return { name: v.sealed?.visible ? 'sealed' : 'door', x, y, z: -145 };
+});
+VIEWS3D.altar = still((_e, v, _x, y) => {
+  hide(v.stone);
+  return { name: 'altar', x: v.stone.x, y, z: -145 };
+});
+VIEWS3D.burrow = still((e, v, _x, y) => {
+  hide(v.mound);
+  const d = e.data;
+  let name = d.state === 'sealed' ? 'sprout' : d.state === 'open' ? 'burrow' : 'mound';
+  let scale = 1;
+  if (d.rare && name !== 'sprout') {
+    scale = 1.35;
+    if (name === 'mound') name = 'rare';
+  }
+  return { name, x: v.mound.x, y, z: -140, scale, visible: v.root.alpha >= 0.2, glow: d.rare ? 0x421269 : 0 };
+});
+VIEWS3D.crate = still((_e, v, x, y) => {
+  hide(v.box);
+  return { name: 'crate', x, y };
+});
+VIEWS3D.barrel = still((_e, v, x, y) => {
+  hide(v.g);
+  return { name: 'barrel', x, y };
+});
+VIEWS3D.sack = still((_e, v, x, y) => {
+  hide(v.g);
+  return { name: 'sack', x, y };
+});
+VIEWS3D.token = still((_e, v, x, y) => {
+  hide(v.gem);
+  return { name: 'token', x, y: y - 18, alpha: v.root.alpha };
+});
+VIEWS3D.chest = still((e, v, x, y) => {
+  hide(v.g);
+  return { name: 'chest' + e.data.tier, x, y, z: e.heldBy ? 450 : 40, alpha: v.g.alpha, glow: e.data.flash > 0 ? 0xffffff : 0 };
+});
+VIEWS3D.key = still((e, v, x) => {
+  hide(v.g);
+  return { name: 'key' + e.data.tier, x, y: v.g.y, angle: -v.g.rotation, visible: v.g.visible };
+});
+VIEWS3D.pickup = still((e, v, x, y) => {
+  hide(v.g);
+  return { name: 'pickup' + e.data.k, x, y };
+});
+VIEWS3D.item = still((e, v, x, y) => {
+  hide(v.g);
+  return { name: e.data.item?.type ?? 'equipment', x, y, scale: v.g.scale.x };
+});
+VIEWS3D.relic = still((e, v, x) => {
+  hide(v.g);
+  return { name: e.data.relic, x, y: v.g.y, angle: -v.g.rotation, alpha: v.root.alpha, z: e.heldBy ? 450 : 40 };
+});
+VIEWS3D.rubble = still((_e, v, x, y) => {
+  hide(v.g);
+  return { name: 'rubble', x, y, scale: 1.55, alpha: v.g.alpha };
+});
+
+// Props from the motion library.
+VIEWS3D.hive = still((_e, v, x, y) => {
+  hide(v.hive);
+  return { name: 'hive', x, y, z: -110 };
+});
+VIEWS3D.rock = still((_e, v, x, y) => {
+  hide(v.rock);
+  return { name: 'boulder', x, y: y - 19 };
+});
+VIEWS3D.shield = still((e, v, x, y) => {
+  hide(v.g);
+  const mode = e.data.mode;
+  // The 2D view already works out where the shield sits and how it's turned in each mode.
+  const angle = -(v.g.rotation ?? 0);
+  if (mode === 'flat') return { name: 'shield', x: x, y: y - 12, angle: Math.PI / 2, z: 30 };
+  return { name: 'shield', x: v.g.x + Math.sin(-angle) * (33 + v.g.pivot.y), y: v.g.y - Math.cos(angle) * (33 + v.g.pivot.y), angle, z: e.heldBy ? 450 : 50, sx: e.face || 1 };
+});
+VIEWS3D.ball = still((e, v, x, y) => {
+  hide(v.ball);
+  const d = e.data;
+  // Grape pellets and spiked balls keep the Watershed models; the rest use the library's ball.
+  const name = d.grape ? 'grape' : d.spikes ? 'spiked' : 'ball';
+  return {
+    name,
+    x,
+    y: y - d.r,
+    scale: d.r / 19,
+    angle: -d.spin,
+    z: 80,
+    alpha: (v.root.alpha ?? 1) * (d.shadow ? 0.55 : 1),
+    glow: d.hot ? 0xb8402a : d.shadow ? 0x1a0d2e : 0,
+  };
+});

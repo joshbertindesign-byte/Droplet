@@ -10,6 +10,8 @@ export type SimEvent =
   | { t: 'shake'; s: number }
   | { t: 'hitstop'; s: number }
   | { t: 'swoosh'; id: number }
+  /** A monster was defeated (its model plays a Defeat clip after the entity is gone). */
+  | { t: 'defeat'; id: number }
   /** Ask the player's client to open a menu (e.g. the bank). */
   | { t: 'menu'; menu: string; player: number }
   /** Something said to one player (an NPC talking): shown in a dialog box while they stay nearby. */
