@@ -256,9 +256,9 @@ Points are free for testing (K).
 2. **Deck Storage**: 4 balls on the field instead of 3.
 3. **Grape Shot**: a quick tap fires a fan of 5 small shot (weaker, more
    knock-back). Longer charges fire balls as before.
-4. **Through the Deck**: hold ↓ as you start charging, standing on a platform or
-   in the air, and the shot fires straight down through platforms to the ground.
-   On solid ground ↓ still fires the low skimming shot.
+4. **Through the Deck**: ↓ + fire in the air shoots straight down through
+   platforms to the ground below, and the kick launches you upward like a jump
+   (once until you land, so you can't fly). On any ground ↓ is still the low shot.
 5. **Shadow Shell**: a shadow ball follows every cannonball along the same path
    (half the hit, less knock-back; it doesn't count toward your balls).
 

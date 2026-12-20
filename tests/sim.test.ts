@@ -1713,25 +1713,34 @@ describe('the pirate Gunner path', () => {
     expect(b[0].data.r).toBeGreaterThan(20);
   });
 
-  it('Through the Deck: holding ↓ as you start charging on a platform fires straight down through it', () => {
-    const { w, p } = setup(['through']);
+  it('Through the Deck: ↓ + fire in the air shoots straight down through platforms and launches you up, once per jump', () => {
+    const { w, p } = setup(['through', 'crack']);
     Object.assign(p, { x: 600, px: 600, y: 120, py: 120 });
     run(w, 20);
     expect(p.onGround && !p.ground?.floor).toBe(true); // on the plank
-    shoot(w, p, 30, { down: true });
+    // Standing on the plank, ↓ is still the low shot.
+    shoot(w, p, 10, { down: true });
+    const skim = balls(w)[0];
+    expect(Math.abs(skim.vx)).toBeGreaterThan(300);
+    skim.gone = true;
+    run(w, 60);
+    // Jump, then ↓ + fire in the air.
+    run(w, 1, p.id, press('jump'));
+    run(w, 8);
+    expect(p.onGround).toBe(false);
+    shoot(w, p, 6, { down: true });
     const b = balls(w)[0];
     expect(Math.abs(b.vx)).toBeLessThan(1);
     expect(b.vy).toBeGreaterThan(0);
+    expect(p.vy).toBeLessThan(-300); // launched upward like a jump
+    // A second down shot before landing gives no second launch.
+    for (let i = 0; i < 40 && p.vy < 0; i++) run(w, 1);
+    shoot(w, p, 6, { down: true });
+    expect(p.vy).toBeGreaterThan(-100);
+    expect(balls(w).filter((q) => Math.abs(q.vx) < 1).length).toBe(2);
+    // The first ball dropped through the plank to the ground.
     run(w, 90);
-    expect(b.y).toBe(280); // on the ground under the plank
-    // On solid ground, ↓ still fires the low skimming shot.
-    run(w, 200);
-    Object.assign(p, { x: 200, px: 200, y: 280, py: 280 });
-    run(w, 20);
-    const before = balls(w).length;
-    shoot(w, p, 30, { down: true });
-    const skim = balls(w)[before];
-    expect(Math.abs(skim.vx)).toBeGreaterThan(300);
+    expect(b.y).toBe(280);
   });
 
   it('Shadow Shell: a weaker shadow ball follows every shot', () => {
