@@ -15,9 +15,36 @@ import { hasSkill, type PlayerClass } from './player';
  * Balls arc, bounce, then roll along and off platforms, bowling over what they hit.
  * A slow or resting ball is a wall, and anyone can stand on it. Riding a rolling
  * ball takes the "roll" skill.
+ *
+ * Gunner path skills (each builds on the last; none takes away what already happens):
+ *   hotshot   some balls come out red hot and hit harder
+ *   deck      one more ball on the field
+ *   grape     the smallest charge (a quick tap) fires a fan of small grape shot
+ *             instead of one small ball: weaker hits, more knock-back
+ *   through   start a charge holding ↓ while on a platform or in the air: the shot
+ *             goes straight down, through platforms, to the ground below
+ *   shadow    a shadow ball trails behind every shot: weaker, less knock-back
+ *   crack     the cannon reloads much faster
  */
+export const GUNNER = {
+  hotChance: 0.25,
+  hotDamage: 1.5,
+  grapeMaxCharge: 0.35,
+  grapeCount: 5,
+  grapeSpread: 0.5,
+  grapeDamage: 0.4,
+  grapeKnock: 1.4,
+  shadowDelay: 0.12,
+  shadowDamage: 0.5,
+  shadowKnock: 0.6,
+  crackReload: 0.35,
+};
 export const CHARGE_MAX = 2.4;
 export const MAX_BALLS = 3;
+/** How many full balls a pirate can have out at once. */
+export const maxBalls = (p: Entity) => MAX_BALLS + (hasSkill(p, 'deck') ? 1 : 0);
+/** Balls that count toward the limit: not grape shot, not shadows. */
+export const countsAsBall = (b: Entity) => b.kind === 'ball' && !b.data.grape && !b.data.shadow && !b.gone;
 const BALL_GRAVITY = 1000 / 1800; // balls fall slower than droplets
 /** Above this speed a ball counts as rolling: only riders with the skill can stay on. */
 export const ROLL_SPEED = 60;
@@ -55,29 +82,79 @@ export function predictBall(map: TileMap, s: BallSpec, steps = 90): { pts: { x: 
   return { pts, end: null };
 }
 
-function fire(w: World, p: Entity) {
-  const d = p.data;
-  const s = ballSpec(p, d.ch, d.aim);
+/** Extra things about one shot (grape shot, shadow balls, red hot). */
+interface ShotKind {
+  grape?: boolean;
+  shadow?: boolean;
+  hot?: boolean;
+  through?: boolean;
+}
+
+/** Puts one ball on the field. */
+function spawnBall(w: World, p: Entity, s: BallSpec, kind: ShotKind) {
   // Don't spawn a ball inside a wall.
   const x = w.map.solid(Math.floor(s.x / 40), Math.floor((s.y - s.r) / 40)) ? p.x : s.x;
-  w.add('ball', x, s.y, {
+  const solid = !kind.grape && !kind.shadow;
+  return w.add('ball', x, s.y, {
     vx: s.vx,
     vy: s.vy,
     hw: s.r,
     h: 2 * s.r,
     foot: 2,
     topHalf: s.r * 0.75,
-    mass: 1 + s.k * 2,
+    mass: (1 + s.k * 2) * (kind.shadow ? 0.6 : 1),
     bounce: 0.55,
-    flags: { standable: true, plug: s.r >= 18 },
-    data: { owner: p.id, r: s.r, k: s.k, life: s.life, max: s.life, hits: [] as number[], spin: 0 },
+    // Grape shot and shadows are just projectiles: nothing stands on them or plugs with them.
+    flags: { standable: solid, plug: solid && s.r >= 18 },
+    data: { owner: p.id, r: s.r, k: s.k, life: s.life, max: s.life, hits: [] as number[], spin: 0, ...kind },
   });
-  // Oldest ball goes when there are too many.
-  const mine = w.ents.filter((e) => e.kind === 'ball' && e.data.owner === p.id && !e.gone);
-  for (let i = 0; i < mine.length - MAX_BALLS; i++) popBall(w, mine[i]);
+}
 
-  p.vx -= p.face * (120 + 220 * s.k);
-  d.reload = d.reloadMax = 1 + 1.2 * s.k;
+/** Is the pirate somewhere a downward shot can go through (a platform, a ball, or the air)? */
+const offTheGround = (p: Entity) => !p.onGround || !p.ground?.floor;
+
+/** What releasing the charge right now would fire. */
+export function shotMode(p: Entity): 'down' | 'grape' | 'ball' {
+  const d = p.data;
+  if (hasSkill(p, 'through') && d.downShot && offTheGround(p)) return 'down';
+  if (hasSkill(p, 'grape') && d.ch <= GUNNER.grapeMaxCharge) return 'grape';
+  return 'ball';
+}
+
+function fire(w: World, p: Entity) {
+  const d = p.data;
+  const mode = shotMode(p);
+  const down = mode === 'down';
+  const grape = mode === 'grape';
+  const s = ballSpec(p, d.ch, d.aim);
+  const shots: BallSpec[] = [];
+  if (down) {
+    // Straight down through the platform under you.
+    const v = 640 + 120 * s.k;
+    shots.push({ ...s, x: p.x, y: p.y + 2 * s.r + 6, vx: 0, vy: v });
+  } else if (grape) {
+    const n = GUNNER.grapeCount;
+    for (let i = 0; i < n; i++) {
+      const a = d.aim + GUNNER.grapeSpread * (i / (n - 1) - 0.5);
+      const v = 700;
+      shots.push({ k: 0, r: 8, life: 1.2, x: s.x, y: p.y - 30, vx: Math.cos(a) * v * p.face, vy: -Math.sin(a) * v });
+    }
+  } else shots.push(s);
+  const hot = hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
+  for (const shot of shots) {
+    spawnBall(w, p, shot, { grape, hot, through: down });
+    // A shadow ball follows the same path a moment later.
+    if (hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: shot, grape, through: down });
+  }
+  if (hot) w.emit({ t: 'float', x: p.x + p.face * 50, y: p.y - 80, text: 'hot shot!', color: 0xff6b3d, size: 16 });
+  // Oldest ball goes when there are too many.
+  const mine = w.ents.filter((e) => countsAsBall(e) && e.data.owner === p.id);
+  for (let i = 0; i < mine.length - maxBalls(p); i++) popBall(w, mine[i]);
+
+  if (!down) p.vx -= p.face * (120 + 220 * s.k);
+  else if (!p.onGround) p.vy = Math.min(p.vy, -160 - 120 * s.k); // the kick pushes you up a little
+  d.reload = d.reloadMax = (1 + 1.2 * s.k) * (hasSkill(p, 'crack') ? GUNNER.crackReload : 1);
+  d.downShot = false;
   d.charging = false;
   d.ch = 0;
   d.kick = 0.2;
@@ -103,6 +180,8 @@ export const pirate: PlayerClass = {
     if (inp.action && !d.charging && d.reload <= 0 && d.dash <= 0) {
       d.charging = true;
       d.ch = 0;
+      // Holding ↓ as the charge starts aims straight down (with "through the deck").
+      d.downShot = inp.down;
     }
     if (d.charging) {
       d.ch = Math.min(CHARGE_MAX, d.ch + World.DT);
@@ -110,9 +189,15 @@ export const pirate: PlayerClass = {
     }
   },
 
-  beforeMove(_w, p, _inp, dt) {
+  beforeMove(w, p, _inp, dt) {
     const d = p.data;
     d.reload = Math.max(0, d.reload - dt);
+    // Shadow balls waiting to follow their shot.
+    if (d.shadows?.length) {
+      for (const q of d.shadows) q.t -= dt;
+      for (const q of d.shadows.filter((q: { t: number }) => q.t <= 0)) spawnBall(w, p, q.spec, { shadow: true, grape: q.grape, through: q.through });
+      d.shadows = d.shadows.filter((q: { t: number }) => q.t > 0);
+    }
     d.kick = Math.max(0, d.kick - dt);
     if (d.charging && (d.lock > 0 || d.dash > 0)) {
       d.charging = false;
@@ -142,6 +227,11 @@ export const ballBehavior: Behavior = {
   update(w, b, dt) {
     const d = b.data;
     d.life -= dt;
+    // A downward shot drops through platforms until it reaches solid ground.
+    if (d.through) {
+      b.dropT = 0.05;
+      if (b.onGround && b.ground?.floor) d.through = false;
+    }
     w.move(b, BALL_GRAVITY);
 
     // Bounce on hard landings, otherwise roll and slow down.
@@ -177,13 +267,15 @@ export const ballBehavior: Behavior = {
         // Bowl it over. Each monster is hit once per ball, and every hit wears the ball down.
         d.hits.push(m.id);
         const dir = sign(b.vx || dx || 1);
-        const rm = ridden ? 1.6 : 1;
+        // Riding, red hot, grape shot and shadows change how hard it hits and how far it throws.
+        const rm = (ridden ? 1.6 : 1) * (d.hot ? GUNNER.hotDamage : 1) * (d.grape ? GUNNER.grapeDamage : 1) * (d.shadow ? GUNNER.shadowDamage : 1);
+        const km = (d.grape ? GUNNER.grapeKnock : 1) * (d.shadow ? GUNNER.shadowKnock : 1);
         if (alive) {
-          strike(w, m, pct(m, (0.06 + 0.17 * sf) * (0.6 + (0.4 * d.r) / 40) * rm), ridden ? 0xff9a3d : 0xe9ecf7, (16 + 8 * d.k) * (ridden ? 1.25 : 1), d.owner);
+          strike(w, m, pct(m, (0.06 + 0.17 * sf) * (0.6 + (0.4 * d.r) / 40) * rm), ridden || d.hot ? 0xff9a3d : 0xe9ecf7, (16 + 8 * d.k) * (ridden ? 1.25 : 1), d.owner);
           d.life -= 0.5 + 0.4 * (1 - d.k);
         }
         const heavy = m.flags.heavy ? 0.7 : 1;
-        fling(m, dir * (180 + sp * 0.8) * heavy * (ridden ? 1.45 : 1), (-220 - 120 * sf) * (ridden ? 1.35 : 1), 0.7 + 0.5 * sf, 0.9 + 0.4 * sf);
+        fling(m, dir * (180 + sp * 0.8) * heavy * (ridden ? 1.45 : 1) * km, (-220 - 120 * sf) * (ridden ? 1.35 : 1) * Math.sqrt(km), 0.7 + 0.5 * sf, 0.9 + 0.4 * sf);
         m.thrower = d.owner;
         m.throwerT = 1.5;
         b.vx *= 1 - 0.22 * (14 / d.r);

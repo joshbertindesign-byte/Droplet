@@ -1625,3 +1625,140 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     for (const t of towns) expect(w.ents.some((b) => b.kind === 'bench' && b.x >= t.x0 && b.x < t.x1 && b.y >= t.y0 && b.y <= t.y1 + 40)).toBe(true);
   });
 });
+
+import { GUNNER, maxBalls } from '../src/game/pirate';
+
+describe('the pirate Gunner path', () => {
+  const DECK: Area = {
+    id: 'deck',
+    name: 'Deck',
+    grid: '\n' + [...Array(3).fill('.'.repeat(60)), '..........==========..............................', ...Array(3).fill('.'.repeat(60)), '#'.repeat(60), '#'.repeat(60)].join('\n'),
+    start: { x: 200, y: 280 },
+  };
+  const setup = (skills: string[] = []) => {
+    const { world: w, playerId } = createGame(21, DECK);
+    w.state.regions = [];
+    const p = w.get(playerId)!;
+    p.data.cls = 'pirate';
+    p.data.inv = 1e9;
+    for (const s of skills) p.data.skills[s] = 1;
+    run(w, 5);
+    return { w, p };
+  };
+  const learnAll = ['roll', 'hotshot', 'deck', 'grape', 'through', 'shadow', 'crack'];
+  /** Hold the fire button for `ticks`, then let go. */
+  const shoot = (w: World, p: any, ticks: number, extra: Partial<Input> = {}) => {
+    for (let i = 0; i < ticks; i++) run(w, 1, p.id, { ...emptyInput(), action: true, ...extra });
+    run(w, 1, p.id, { ...emptyInput(), ...extra });
+  };
+  const balls = (w: World) => w.ents.filter((e) => e.kind === 'ball' && !e.gone);
+
+  it('is a chain: each skill needs the one before it', () => {
+    const { w, p } = setup();
+    p.data.skills = {};
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:deck'] });
+    expect(p.data.skills.deck).toBeUndefined();
+    for (const id of ['hotshot', 'deck', 'grape', 'through', 'shadow', 'crack']) run(w, 1, p.id, { ...emptyInput(), cmds: [`learn:${id}`] });
+    expect(Object.keys(p.data.skills)).toEqual(['hotshot', 'deck', 'grape', 'through', 'shadow', 'crack']);
+  });
+
+  it('Hot-Shot: some shots come out red hot and hit harder', () => {
+    const { w, p } = setup(['hotshot']);
+    const old = GUNNER.hotChance;
+    GUNNER.hotChance = 1;
+    try {
+      const dmg = (hot: boolean) => {
+        const { w, p } = setup(hot ? ['hotshot'] : []);
+        const z = makeZombie(w, p.x + 260, p.y, false);
+        z.spawn = 0;
+        z.data.spd = 0;
+        z.maxHp = z.hp = 1000;
+        shoot(w, p, 60, { down: true }); // a low skimming shot along the ground
+        run(w, 90);
+        return 1000 - z.hp;
+      };
+      expect(dmg(true)).toBeGreaterThan(dmg(false));
+      shoot(w, p, 10);
+      expect(balls(w)[0].data.hot).toBe(true);
+    } finally {
+      GUNNER.hotChance = old;
+    }
+  });
+
+  it('Deck Storage: one more ball on the field', () => {
+    const plain = setup();
+    expect(maxBalls(plain.p)).toBe(3);
+    const { w, p } = setup(['deck']);
+    expect(maxBalls(p)).toBe(4);
+    for (let i = 0; i < 5; i++) {
+      shoot(w, p, 40);
+      for (const b of balls(w)) b.data.life = 99;
+      run(w, 120);
+    }
+    expect(balls(w).filter((b) => b.data.owner === p.id).length).toBe(4);
+  });
+
+  it('Grape Shot: a quick tap fires a fan of small shot; a longer charge still fires a ball', () => {
+    const { w, p } = setup(['grape']);
+    shoot(w, p, 5);
+    const g = balls(w);
+    expect(g.length).toBe(GUNNER.grapeCount);
+    expect(g.every((b) => b.data.grape && b.data.r < 10 && !b.flags.standable)).toBe(true);
+    const spread = new Set(g.map((b) => Math.round(b.vy)));
+    expect(spread.size).toBe(GUNNER.grapeCount);
+    run(w, 200);
+    shoot(w, p, 60);
+    const b = balls(w).filter((q) => !q.data.grape);
+    expect(b.length).toBe(1);
+    expect(b[0].data.r).toBeGreaterThan(20);
+  });
+
+  it('Through the Deck: holding ↓ as you start charging on a platform fires straight down through it', () => {
+    const { w, p } = setup(['through']);
+    Object.assign(p, { x: 600, px: 600, y: 120, py: 120 });
+    run(w, 20);
+    expect(p.onGround && !p.ground?.floor).toBe(true); // on the plank
+    shoot(w, p, 30, { down: true });
+    const b = balls(w)[0];
+    expect(Math.abs(b.vx)).toBeLessThan(1);
+    expect(b.vy).toBeGreaterThan(0);
+    run(w, 90);
+    expect(b.y).toBe(280); // on the ground under the plank
+    // On solid ground, ↓ still fires the low skimming shot.
+    run(w, 200);
+    Object.assign(p, { x: 200, px: 200, y: 280, py: 280 });
+    run(w, 20);
+    const before = balls(w).length;
+    shoot(w, p, 30, { down: true });
+    const skim = balls(w)[before];
+    expect(Math.abs(skim.vx)).toBeGreaterThan(300);
+  });
+
+  it('Shadow Shell: a weaker shadow ball follows every shot', () => {
+    const { w, p } = setup(['shadow']);
+    shoot(w, p, 30);
+    expect(balls(w).length).toBe(1);
+    run(w, Math.ceil(GUNNER.shadowDelay * 60) + 1);
+    const s = balls(w).find((b) => b.data.shadow)!;
+    expect(s).toBeTruthy();
+    expect(s.flags.standable).toBe(false);
+    expect(maxBalls(p)).toBe(3); // shadows don't count toward the limit
+  });
+
+  it('Crack-Shot: the cannon reloads much faster', () => {
+    const plain = setup();
+    shoot(plain.w, plain.p, 60);
+    const { w, p } = setup(['crack']);
+    shoot(w, p, 60);
+    expect(p.data.reloadMax).toBeCloseTo(plain.p.data.reloadMax * GUNNER.crackReload, 3);
+  });
+
+  it('all six together: a full charge with everything puts a lot on the field', () => {
+    const { w, p } = setup(learnAll);
+    for (let i = 0; i < 6; i++) {
+      shoot(w, p, i % 2 ? 5 : 40);
+      run(w, 25);
+    }
+    expect(balls(w).length).toBeGreaterThan(10);
+  });
+});

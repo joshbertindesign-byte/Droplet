@@ -247,8 +247,24 @@ sack, 5–14 wooden, 15–29 silver, 30+ gold.
 ## Skill trees
 
 `src/game/skills.ts`: three paths per class, rows that open as you spend points
-in a path, prerequisites and ranks. All placeholders except the pirate's
-"Roll me down" (riding rolling cannonballs). Points are free for testing.
+in a path (or a straight chain), prerequisites and ranks. Skills in a path build
+on each other, and no skill ever takes away something you could already do.
+Points are free for testing (K).
+
+**Pirate, Gunner path** (real, in order; tuning numbers in `GUNNER`, `game/pirate.ts`):
+1. **Hot-Shot**: a quarter of your shots come out red hot and hit 1.5× harder.
+2. **Deck Storage**: 4 balls on the field instead of 3.
+3. **Grape Shot**: a quick tap fires a fan of 5 small shot (weaker, more
+   knock-back). Longer charges fire balls as before.
+4. **Through the Deck**: hold ↓ as you start charging, standing on a platform or
+   in the air, and the shot fires straight down through platforms to the ground.
+   On solid ground ↓ still fires the low skimming shot.
+5. **Shadow Shell**: a shadow ball follows every shot along the same path
+   (half the hit, less knock-back; it doesn't count toward your balls).
+6. **Crack-Shot**: the cannon reloads in about a third of the time.
+
+The pirate's "Roll me down" (riding rolling balls) sits in Path B; the rest of
+the pirate's tree and the other classes are still placeholders.
 
 ## Art
 
