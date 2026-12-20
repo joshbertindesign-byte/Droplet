@@ -19,6 +19,29 @@ Two canvases, one over the other:
 | basin/ground.js, village.js, creatures.js | Watershed models still used: terrain and ledges, all scenery, and small props without a rig (crates, chests, keys, relics, pickups, grape and spiked balls). |
 | render/uiart.ts | The handoff's UI art (`assets/droplet-motion/UI`, `Keyring`): nine-slice panels (18-unit border, 2× art), skill-node states, bars and icons (4× art). Live text is drawn separately. `render/enamel.ts` remains as a fallback for labels with no icon. |
 
+## Depth view (prototype, branch `depth`)
+
+After Donkey Kong Country: Tropical Freeze (`render3d/depth.ts`, `render/moments.ts`). `?cam=flat` brings back the flat orthographic view; `?moments=0` turns camera moments off.
+
+- **A long-lens perspective camera** (18°) whose view of the play plane (z = 0) is exactly the flat view's rectangle, so gameplay, names, bars, warnings and aiming arcs line up as before. Its eye sits above the top of the view (`DEPTH.lift`, 18% of the view's height) with the lens shifted down, so we look across the ground slightly from above.
+- **Depth placement** (`depthOf`): characters, monsters, props and the ground's front sit on the play plane (a few px of depth keeps their order); doors, the bank, the altar and burrows just behind the path; lamps and signs further back; houses and trees on the deck behind.
+- **Per-room dressing** (built once per room, merged): the deck (each ground run's top surface carried back: grass, stone or cave rock, fading into the haze; short on stone and in caves so the painted backdrops still show), a row of trees or crystals standing on it, a far hazy row beyond it, tufts and flowers on the deck, and grass tufts along the ground's front edge that characters walk just behind.
+- **Haze** (fog) for everything behind the play plane, blue outdoors and purple in caves.
+- **Camera moments** (`MOMENTS`): push in on the luchador's signature, a boss or golem crashing down, a boss defeated and a gold chest opening; ease back while charging a big cannon shot. Display only: the simulation never waits for the camera. Add a rule to `MOMENTS` for a new moment.
+- **Not yet**: the terrain is drawn live in the depth view (baking assumes a flat picture), so the village is back to ~380 draw calls there; a near foreground layer waits for proper art (a plain dark trunk read as a glitch).
+
+## Performance
+
+Measured on an emulated phone (844×390 screen, 3× density) in Dewdrop Village: 458 draw calls per frame on a 1688×780 canvas before, 86 draw calls on an 844×390 canvas now (a quarter of the pixels). Stone Hollow went from 223 to 50 and the cave from 81 to 28.
+
+- **Adaptive resolution** (`render/quality.ts`): the 3D starts at 1× and steps up toward the screen's density (max 2×) while frames stay steady, stepping back down (and staying down) if they run long. It never drops below 1× on its own. The HUD and menus stay at 1.5× or more so text is crisp. `?res=1.5` pins a resolution (`?res=0.75` for a weak graphics chip).
+- **Terrain as baked cards** (`render3d/terrain.ts`): the camera never turns and terrain only changes when a gate or door changes tiles, so blocks of terrain (10 tiles a side) are rendered once into images and shown as flat cards between the scenery and everything else. Blocks a gate changes are redrawn; a block that isn't ready yet draws its tiles live, so nothing pops in. `?bake=0` turns it off for comparison (the pictures match pixel for pixel below the grass line).
+- **Rainwood trees** are one trunk and one leaf mesh each; the leaves' sway runs in the shader (same motion as wind.js, which turned 29 cards to a camera that never turns).
+- **The game loop** runs at most 4 simulation steps per frame, so one slow frame can't snowball.
+- **Models load as they're needed** (`render3d/models.ts`): the game starts with the three class rigs, Elder Drip and whatever is around the starting spot (5 of 26 files, 13 MB instead of about 32 MB). Every 3D view declares the model files it needs (`NEEDS3D` in views3d.ts); everything within a few screens of you, and around the far side of any door in range, is fetched ahead. A thing whose model hasn't arrived shows its 2D drawing until it does. A new kind of model needs its line in `NEEDS3D`.
+- **The simulation** (`sim/world.ts`): a 128 px spatial grid rebuilt each step (`World.near`) so cannonballs, bees, shields, slams and things in flight only check what's nearby; a cached player list (`World.players`); ledges and standable tops bucketed by column for movement. Anything more than 1800 × 1400 px from every player sleeps and carries on when someone returns; features list kinds that must keep running far away (`awake` in a Feature: relics, lost chests, golems, the Matriarch). A heavy fight went from 4.6 to 1.7 ms per step.
+- **Readout**: `?perf` in the address shows frame rate, frame time, simulation cost, draw calls, triangles, resolution and models loaded under the HUD (`?perf=0` hides it again; it also shows with the debug overlay).
+
 ## Which clip plays
 
 Simulation timing is the authority: clips follow what the sim is doing and never delay it.

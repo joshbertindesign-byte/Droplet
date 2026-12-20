@@ -351,7 +351,7 @@ export const ballBehavior: Behavior = {
     const ridden = !!owner && riding(owner, b) && hasSkill(owner, 'roll');
     d.ridden = ridden;
     // Anyone riding it keeps it to a speed they can handle.
-    if (b.onGround && w.ents.some((q) => q.kind === 'player' && q.onGround && q.ground?.ent === b.id)) b.vx = clamp(b.vx, -BALLS.rideMax, BALLS.rideMax);
+    if (b.onGround && w.players().some((q) => q.onGround && q.ground?.ent === b.id)) b.vx = clamp(b.vx, -BALLS.rideMax, BALLS.rideMax);
 
     // Monsters skewered on its spikes plough into things too.
     const skewered: Entity[] = ((d.skewer as number[] | undefined) ?? []).map((id) => w.get(id)!).filter((m) => m && !m.gone && m.heldBy === b.id);
@@ -367,7 +367,8 @@ export const ballBehavior: Behavior = {
     };
     const bossCd: Record<number, number> = (d.bossCd ??= {});
 
-    for (const m of w.ents) {
+    // (Only things near the ball: anything it or a skewered monster can reach.)
+    for (const m of w.near(b.x - d.r - 120, cy - d.r - 120, b.x + d.r + 120, cy + d.r + 120)) {
       if (m === b || m.kind === 'player' || m.kind === 'ball' || m.heldBy || m.spawn > 0 || m.gone) continue;
       const alive = m.flags.hittable && m.hp > 0;
       if (!alive && m.kind !== 'crate') continue;

@@ -2051,3 +2051,59 @@ describe('burrow bats', () => {
     }
   });
 });
+
+import { SLEEP } from '../src/sim/world';
+
+describe('only the part of the world near a player runs', () => {
+  it('the spatial grid never misses anything a full scan would find', () => {
+    const { world: w, playerId } = createGame(11);
+    const rng = new Rng(5);
+    for (let i = 0; i < 80; i++) makeZombie(w, rng.range(0, 12000), rng.range(200, 2600), i % 4 === 0);
+    for (let s = 0; s < 3; s++) w.step(new Map([[playerId, emptyInput()]]));
+    for (let q = 0; q < 300; q++) {
+      const x0 = rng.range(-200, 12000);
+      const y0 = rng.range(-200, 2600);
+      const x1 = x0 + rng.range(0, 600);
+      const y1 = y0 + rng.range(0, 400);
+      const overlaps = (e: (typeof w.ents)[number]) => {
+        const hw = Math.max(e.hw, e.hitHw ?? 0);
+        const h = Math.max(e.h, e.hitH ?? 0);
+        return e.x + hw >= x0 && e.x - hw <= x1 && e.y >= y0 && e.y - h <= y1;
+      };
+      const got = new Set(w.near(x0, y0, x1, y1));
+      for (const e of w.ents) if (overlaps(e)) expect(got.has(e)).toBe(true);
+      // ...and in the world's own order.
+      const list = w.near(x0, y0, x1, y1);
+      for (let i = 1; i < list.length; i++) expect(w.ents.indexOf(list[i])).toBeGreaterThan(w.ents.indexOf(list[i - 1]));
+    }
+  });
+
+  it('far from every player things sleep where they are, and carry on when someone comes back', () => {
+    const { world: w, playerId } = createGame(3);
+    const p = w.get(playerId)!;
+    const far = makeZombie(w, p.x + SLEEP.x + 800, p.y - 400, false);
+    far.spawn = 0;
+    const near = makeZombie(w, p.x + 300, p.y - 400, false);
+    near.spawn = 0;
+    const inp = new Map([[playerId, emptyInput()]]);
+    for (let i = 0; i < 30; i++) w.step(inp);
+    // Its own clock stops while it sleeps; the one near you keeps going.
+    expect(far.asleep).toBe(true);
+    expect(far.age).toBe(0);
+    expect(near.asleep).toBe(false);
+    expect(near.age).toBeGreaterThan(0.4);
+    p.x = p.px = far.x - 200;
+    for (let i = 0; i < 30; i++) w.step(inp);
+    expect(far.asleep).toBe(false);
+    expect(far.age).toBeGreaterThan(0.4);
+  });
+
+  it('with no players at all, everything runs', () => {
+    const w = flatWorld();
+    const z = makeZombie(w, 600, 40, false);
+    z.spawn = 0;
+    for (let i = 0; i < 10; i++) w.step();
+    expect(z.asleep).toBe(false);
+    expect(z.age).toBeGreaterThan(0.1);
+  });
+});

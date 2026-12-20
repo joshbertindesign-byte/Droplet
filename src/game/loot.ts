@@ -246,7 +246,7 @@ export const chestBehavior: Behavior = {
     }
     // Monsters attack chests they bump into.
     if (c.kind !== 'chest') return;
-    for (const m of w.ents) {
+    for (const m of w.near(c.x - 100, c.y - 80, c.x + 100, c.y + 80)) {
       if (m.kind !== 'zombie' || m.hp <= 0 || m.heldBy || m.stun > 0 || m.spawn > 0 || m.flying > 0 || (m.data.chestUntil ?? 0) > w.time) continue;
       if (Math.abs(m.x - c.x) < 26 * m.size + 12 && Math.abs(m.y - c.y) < 44) {
         m.data.chestUntil = w.time + 0.9;

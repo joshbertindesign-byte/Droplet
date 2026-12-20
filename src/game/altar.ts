@@ -28,7 +28,7 @@ export const TOKEN_CHANCE = { rare: 0.6, common: 0.12 };
 export const BOSS_HP = 900;
 const ARENA_HALF = 760;
 
-const players = (w: World) => w.ents.filter((e) => e.kind === 'player' && e.data.dead <= 0);
+const players = (w: World) => w.players().filter((e) => e.data.dead <= 0);
 
 // ---------------------------------------------------------------- tokens
 
@@ -305,7 +305,7 @@ export const rockBehavior: Behavior = {
         hurtPlayer(w, p, 16, sign(p.x - r.x) || 1, 300, 300, 0.35);
         hit = true;
       }
-    for (const m of w.ents) {
+    for (const m of w.near(r.x - 100, r.y - 80, r.x + 100, r.y + 120)) {
       if (m.flags.boss || !m.flags.hittable || m.kind === 'player' || m.hp <= 0 || m.spawn > 0) continue;
       if (Math.abs(m.x - r.x) < 30 * m.size && Math.abs(m.y - 20 - r.y) < 40) {
         strike(w, m, pct(m, 0.3), COLORS.grey, 18);

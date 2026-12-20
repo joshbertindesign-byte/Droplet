@@ -1,12 +1,13 @@
-import { Box3, type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { Box3, BufferAttribute, type BufferGeometry, type Camera, CircleGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
-import { findNode, MODELS } from './models';
-import { bindTree } from '../../assets/droplet-models/World/wind.js';
+import { findNode, isModelFile, MODELS } from './models';
+import { depthOn } from './depth';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -40,6 +41,12 @@ export interface View3DContext {
 }
 export type View3DFactory = (e: Entity, ctx: View3DContext) => View3D | undefined;
 export const VIEWS3D: Record<string, View3DFactory> = {};
+/**
+ * The model files a kind's 3D view needs. Models load on demand: the view isn't
+ * made until these have arrived (the 2D drawing shows meanwhile), and things
+ * coming into range get theirs fetched ahead of time.
+ */
+export const NEEDS3D: Record<string, (e: Entity) => string[]> = {};
 
 /** Hide parts of the 2D view that a model now draws (text, bars and telegraphs stay). */
 const hide = (...parts: any[]) => {
@@ -142,7 +149,12 @@ export class DropletView extends RigView {
     this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
     const z = this.obj.position.z;
     this.shade.visible = e.onGround;
-    this.shade.position.set(0, 1, -48 - z);
+    if (depthOn.value) {
+      // With depth, the shadow lies on the ground's top surface.
+      this.shade.rotation.x = -Math.PI / 2;
+      this.shade.scale.set(27, 9, 1);
+      this.shade.position.set(0, 1, 0);
+    } else this.shade.position.set(0, 1, -48 - z);
     if (this.cannon) {
       // The 2D view works out where the cannon sits (aim, recoil); match it. The
       // wrapper is mirrored when facing left, so undo that for the cannon's own turn.
@@ -150,7 +162,7 @@ export class DropletView extends RigView {
       const f = e.face || 1;
       this.cannon.visible = isPlayer && !(d.dead > 0) && !!c;
       if (c) {
-        this.cannon.position.set((c.x - x) * f, -(c.y - y), 220 - z);
+        this.cannon.position.set((c.x - x) * f, -(c.y - y), depthOn.value ? -6 : 220 - z);
         this.cannon.rotation.z = -c.rotation * f;
         this.cannon.scale.set(1 + (d.charging ? 0.15 : 0), 1, 1);
       }
@@ -504,6 +516,8 @@ const protos = new Map<string, Object3D>();
 export function prop(name: string): Object3D {
   let p = protos.get(name);
   if (!p) {
+    // A model file that hasn't arrived: the view should have waited (NEEDS3D).
+    if (!MODELS[name] && isModelFile(name)) throw new Error(`model "${name}" isn't loaded yet`);
     p = MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name));
     protos.set(name, p);
   }
@@ -585,26 +599,75 @@ const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Loo
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
 /**
- * The Rainwood: a modelled tree whose 29 leaf cards turn to face the camera and
- * sway in the wind (assets/droplet-models/World/wind.js). Ground pivot, uniform
- * positive scale, no mirroring or trunk sway (the leaves move instead).
+ * The Rainwood: a modelled tree with 29 leaf cards that sway in the wind.
+ *
+ * The model's helper (assets/droplet-models/World/wind.js) turns each card to
+ * face the camera and rocks it a little each frame: 30 draws per tree. Our
+ * camera never turns, and the cards already face it at rest, so the turning
+ * does nothing here. All that moves is the sway, which is the same small
+ * rotation of each card about the tree's base with its own phase. So the cards
+ * are merged into one mesh and the sway runs on the graphics card, giving the
+ * same picture in 2 draws per tree (trunk and leaves).
  */
+const wind = { value: 0 };
+let rainwood: Group | undefined;
+function rainwoodTemplate(): Group {
+  if (rainwood) return rainwood;
+  const src = MODELS.Rainwood.scene;
+  src.updateMatrixWorld(true);
+  const out = new Group();
+  const cards: BufferGeometry[] = [];
+  let cardMat: Material | undefined;
+  let i = 0;
+  src.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    if (m.userData.billboard) {
+      // The helper's phase for this card (cards in the same order it finds them).
+      g.setAttribute('aPhase', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(i++ * 0.83), 1));
+      cards.push(g);
+      cardMat = m.material as Material;
+    } else out.add(new Mesh(g, m.material));
+  });
+  if (cards.length && cardMat) {
+    const mat = cardMat.clone();
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWind = wind;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nuniform float uWind;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float wa = 0.024 * sin(uWind * 1.62 + aPhase);
+           float wc = cos(wa), ws = sin(wa);
+           transformed.xy = vec2(wc * transformed.x - ws * transformed.y, ws * transformed.x + wc * transformed.y);`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'rainwood-wind';
+    out.add(new Mesh(mergeGeometries(cards), mat));
+  }
+  rainwood = out;
+  return out;
+}
+
+/** A copy of the Rainwood (shares geometry, materials and wind with every other copy). */
+export const rainwoodCopy = () => rainwoodTemplate().clone();
+/** Advance the Rainwood's wind (once a frame). */
+export const setWind = (T: number) => {
+  wind.value = T;
+};
+
 class TreeView implements View3D {
   obj = new Group();
-  private wind: (camera: Camera, seconds?: number, wind?: number) => void;
   constructor() {
-    const tree = prop('Rainwood');
-    this.obj.add(tree);
-    this.wind = bindTree(tree);
+    // A copy shares the template's geometry and materials (and its wind).
+    this.obj.add(rainwoodTemplate().clone());
   }
   sync(e: Entity, v: any, x: number, y: number) {
     hide(v.g);
     this.obj.position.set(x, -y, -480 - (e.x % 7));
     this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
-  }
-  beforeRender(camera: Camera, T: number) {
-    this.obj.updateMatrixWorld(true);
-    this.wind(camera, T);
   }
   dispose() {
     this.obj.removeFromParent();
@@ -632,7 +695,7 @@ const decorStill = still((e, v, x, y, T) => {
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
   return { name, x, y, z, scale, sx, sy, angle };
 });
-VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' && MODELS.Rainwood ? new TreeView() : decorStill(e, ctx));
+VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView() : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {
   hide(v.spot?.children?.[0]);
   return { name: 'bank', x, y, z: -145 };
@@ -836,3 +899,30 @@ VIEWS3D.ball = still((e, v, x, y) => {
     glow: d.hot ? 0xb8402a : d.shadow ? 0x1a0d2e : 0,
   };
 });
+
+// ---------------------------------------------------------------- which models each view needs
+
+const dropletRig = (cls: string) => [RIG_OF[cls] ?? 'lucha', ...(cls === 'pirate' ? ['cannon'] : [])];
+NEEDS3D.player = (e) => dropletRig(e.data.cls);
+NEEDS3D.npc = (e) => dropletRig(e.data.cls);
+NEEDS3D.giver = () => ['elder'];
+NEEDS3D.zombie = (e) => [zombieModel(e), 'corpse'];
+NEEDS3D.golem = (e) => [e.size > 1 ? 'quarry' : 'golem'];
+NEEDS3D.bat = (e) => [e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'];
+NEEDS3D.boss = () => ['boss', 'boulder'];
+NEEDS3D.bee = () => ['bee'];
+NEEDS3D.hive = () => ['hive'];
+NEEDS3D.shield = () => ['shield'];
+NEEDS3D.ball = () => ['ball'];
+NEEDS3D.rock = () => ['boulder'];
+NEEDS3D.barrel = () => ['barrel'];
+// A cracked chest swaps to the tier below, so it needs those too.
+NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
+NEEDS3D.decor = (e) => (e.data.t === 'tree' ? ['Rainwood'] : []);
+
+/** Every model the things in a rectangle need (for loading ahead). */
+export function needsIn(ents: readonly Entity[], x0: number, y0: number, x1: number, y1: number): Set<string> {
+  const out = new Set<string>();
+  for (const e of ents) if (e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1) for (const n of NEEDS3D[e.kind]?.(e) ?? []) out.add(n);
+  return out;
+}

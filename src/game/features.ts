@@ -112,6 +112,8 @@ export const burrows: Feature = {
 };
 
 export const loot: Feature = {
+  // A chest dropped on a knock-out waits 5 minutes for you, wherever you are.
+  awake: ['chest'],
   name: 'loot',
   behaviors: { chest: chestBehavior, item: itemBehavior, barrel: barrelBehavior, key: keyBehavior },
   systems: [barrelSystem],
@@ -121,6 +123,8 @@ export const loot: Feature = {
 };
 
 export const altar: Feature = {
+  // The Matriarch goes back to her nest when everyone leaves.
+  awake: ['boss'],
   name: 'altar',
   behaviors: { token: chestBehavior, altar: altarBehavior, boss: bossBehavior, rock: rockBehavior },
   onDestroy: { boss: bossDefeated },

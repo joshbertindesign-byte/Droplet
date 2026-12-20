@@ -36,7 +36,7 @@ export function makeShieldbearer(w: World, x: number, y: number): Entity {
   return m;
 }
 
-const players = (w: World) => w.ents.filter((p) => p.kind === 'player' && p.data.dead <= 0);
+const players = (w: World) => w.players().filter((p) => p.data.dead <= 0);
 
 /** Is a planted shield standing between these two x positions, at about this height? */
 export function coverBetween(w: World, x1: number, x2: number, y: number): boolean {
@@ -194,8 +194,8 @@ function push(s: Entity, e: Entity, r: number): number {
 /** Planted shields are walls: everything is pushed back out, and fast things bounce. */
 function shieldSystem(w: World) {
   for (const s of w.ents) {
-    if (s.kind !== 'shield' || s.data.mode !== 'planted') continue;
-    for (const e of w.ents) {
+    if (s.kind !== 'shield' || s.data.mode !== 'planted' || s.asleep) continue;
+    for (const e of w.near(s.x - 200, s.y - 260, s.x + 200, s.y + 120)) {
       if (e === s || e.gone || e.heldBy || e.id === s.data.owner || e.kind === 'shield') continue;
       if (e.kind === 'player') {
         if (e.data.dead > 0) continue;

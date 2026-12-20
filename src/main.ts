@@ -1,5 +1,6 @@
 import { loadSky } from './render3d/sky3d';
 import { loadModels } from './render3d/models';
+import { needsIn } from './render3d/views3d';
 import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
@@ -21,17 +22,23 @@ async function boot() {
   await app.init({
     resizeTo: box,
     backgroundAlpha: 0,
-    antialias: true,
+    // The 2D overlay doesn't need antialiasing on phones (the renderer sets its resolution).
+    antialias: !matchMedia('(pointer: coarse)').matches,
     autoDensity: true,
-    resolution: Math.min(2, window.devicePixelRatio || 1),
+    resolution: 1,
   });
   box.appendChild(app.canvas);
   // Pixi only re-measures on window resize; also follow the box (rotation, toolbars, Home Screen quirks).
   new ResizeObserver(() => app.resize()).observe(box);
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
-  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(), loadUiArt()]);
   const { world, playerId } = createGame(Date.now() >>> 0);
+  // Only what the start needs: the three class rigs (you can switch any time) and
+  // the models of whatever is around the starting spot. The rest loads as you
+  // get near it.
+  const me = world.get(playerId)!;
+  const start = ['lucha', 'pirate', 'beekeeper', ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)];
+  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(start), loadUiArt()]);
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);
@@ -73,6 +80,12 @@ async function boot() {
 
   // Fixed 60 Hz simulation, drawn at whatever rate the screen runs.
   const STEP = World.DT;
+  /**
+   * At most this many simulation steps per frame. After a slow frame the game
+   * catches up a little, then lets the rest go (a brief slow-down) instead of
+   * running a pile of steps that make the next frame slow too.
+   */
+  const MAX_STEPS = 4;
   let acc = 0;
   let hitstop = 0;
   let simMs = 0;
@@ -93,7 +106,10 @@ async function boot() {
       }
       world.events.length = 0;
       acc -= STEP;
-      steps++;
+      if (++steps >= MAX_STEPS) {
+        acc = Math.min(acc, STEP);
+        break;
+      }
     }
     if (steps) simMs = (performance.now() - t0) / steps;
     const me = world.get(playerId);

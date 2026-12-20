@@ -66,8 +66,8 @@ export const zombieBehavior: Behavior = {
 
     // Touching a player hurts them.
     if (m.stun <= 0 && m.hp > 0 && m.flying <= 0)
-      for (const p of w.ents) {
-        if (p.kind !== 'player' || p.data.dead > 0 || p.data.inv > 0) continue;
+      for (const p of w.players()) {
+        if (p.data.dead > 0 || p.data.inv > 0) continue;
         if (Math.abs(m.x - p.x) < 26 * m.size + 4 && Math.abs(m.y - p.y) < 44) {
           const lunge = d.state === 'lunge';
           const dmg = Math.round(lunge ? w.rng.range(12, 16) : w.rng.range(6, 9));
@@ -85,8 +85,8 @@ function walk(w: World, m: Entity) {
   if (defendBurrow(w, m)) return;
   // Chase the nearest live player standing on the same platform.
   let target: Entity | null = null;
-  for (const p of w.ents) {
-    if (p.kind !== 'player' || p.data.dead > 0 || !p.onGround || !p.ground || townAtP(w, p)) continue;
+  for (const p of w.players()) {
+    if (p.data.dead > 0 || !p.onGround || !p.ground || townAtP(w, p)) continue;
     const same = p.ground === pl || (p.ground.ent !== undefined && p.ground.ent === pl.ent) || p.ground.id === pl.id;
     if (same && Math.abs(p.x - m.x) < 420 && Math.abs(p.y - m.y) < 70 && (!target || Math.abs(p.x - m.x) < Math.abs(target.x - m.x))) target = p;
   }

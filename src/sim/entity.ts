@@ -99,6 +99,11 @@ export interface Entity {
   age: number;
   /** Seconds of the "growing out of the ground" spawn animation left. */
   spawn: number;
+  /** Too far from every player to matter this step: it waits, frozen (see World.SLEEP). */
+  asleep: boolean;
+  /** World bookkeeping for the spatial grid: list position and last query stamp. */
+  slot: number;
+  mark: number;
 
   /** Per-kind state. Kept as plain data so it can be sent over a network later. */
   data: Record<string, any>;
@@ -141,6 +146,9 @@ export function makeEntity(id: number, kind: Kind, x: number, y: number, init: P
     corpse: 0,
     age: 0,
     spawn: 0,
+    asleep: false,
+    slot: 0,
+    mark: 0,
     data: {},
     ...init,
   };

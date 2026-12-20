@@ -57,7 +57,7 @@ export const RARE_CHANCE = 0.18;
 
 export const regions = (w: World): RegionState[] => (w.state.regions ??= []);
 export const regionOf = (w: World, id: string) => regions(w).find((r) => r.def.id === id);
-const players = (w: World) => w.ents.filter((e) => e.kind === 'player' && e.data.dead <= 0);
+const players = (w: World) => w.players().filter((e) => e.data.dead <= 0);
 const inside = (r: RegionDef, x: number, y: number) => x >= r.x0 && x < r.x1 && y >= r.y0 && y <= r.y1;
 const playersIn = (w: World, r: RegionDef) => players(w).filter((p) => inside(r, p.x, p.y)).length;
 export const burrowsIn = (w: World, id: string) => w.ents.filter((e) => e.kind === 'burrow' && e.data.region === id && !e.gone);
