@@ -11,21 +11,30 @@ import { World } from './sim/world';
 import { MENUS } from './render/menus';
 
 async function boot() {
+  // The game fills a full-screen box, not the window: launched from an iPhone's Home
+  // Screen, the page runs under the status bar but window.innerHeight comes up short
+  // by about that much, which left a strip of page showing at the bottom.
+  const box = document.createElement('div');
+  box.id = 'game';
+  document.body.appendChild(box);
   const app = new Application();
   await app.init({
-    resizeTo: window,
+    resizeTo: box,
     backgroundAlpha: 0,
     antialias: true,
     autoDensity: true,
     resolution: Math.min(2, window.devicePixelRatio || 1),
   });
-  document.body.appendChild(app.canvas);
+  box.appendChild(app.canvas);
+  // Pixi only re-measures on window resize; also follow the box (rotation, toolbars, Home Screen quirks).
+  new ResizeObserver(() => app.resize()).observe(box);
+  addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
   const [art] = await Promise.all([loadArt(), loadSky(), loadModels(), loadUiArt()]);
   const { world, playerId } = createGame(Date.now() >>> 0);
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
-  document.body.insertBefore(renderer.scene3d.canvas, app.canvas);
+  box.insertBefore(renderer.scene3d.canvas, app.canvas);
   const input = new InputSource(window);
   lockPage();
   const touch = new TouchControls(input);
