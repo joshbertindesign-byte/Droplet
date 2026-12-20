@@ -6,6 +6,7 @@ import type { Behavior, World } from '../sim/world';
 import { COLORS, releaseHeld } from './combat';
 import { carrierHurt, carryChest, useAction } from './loot';
 import { runCommand } from './registry';
+import { boost } from './gear';
 
 /**
  * What a class plugs into the shared player. Every class moves, jumps, drops and
@@ -199,7 +200,7 @@ export const playerBehavior: Behavior = {
         p.dropFrom = p.ground;
         d.buf.jump = 0;
       } else if (d.buf.jump > 0 && d.coyote > 0 && cls.canJump(p)) {
-        p.vy = -Math.sqrt(2 * GRAVITY * (carrying ? CARRY_JUMP : JUMP_HEIGHT));
+        p.vy = -Math.sqrt(2 * GRAVITY * (carrying ? CARRY_JUMP + boost(p, 'jump') * 0.8 : JUMP_HEIGHT + boost(p, 'jump')));
         d.coyote = 0;
         d.buf.jump = 0;
         p.onGround = false;

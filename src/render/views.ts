@@ -220,6 +220,8 @@ export class CrateView implements View {
 export interface ViewContext {
   art: Art;
   w: World;
+  /** The player this screen belongs to. */
+  me: number;
 }
 export type ViewFactory = (e: Entity, ctx: ViewContext) => View;
 
@@ -253,7 +255,7 @@ export const PLAYER_VIEWS: Record<string, ViewFactory> = {
   bee: (_e, c) => new KeeperView(c.art, c.w),
 };
 /** Kinds drawn behind everything else (big flat things you walk in front of). */
-export const BACK_KINDS = new Set(['hive', 'burrow', 'altar', 'decor', 'bank']);
+export const BACK_KINDS = new Set(['hive', 'burrow', 'altar', 'decor', 'bank', 'door']);
 
 /** Something to show for a kind nobody registered a view for: a box with its name. */
 class MissingView implements View {
@@ -271,8 +273,8 @@ class MissingView implements View {
   }
 }
 
-export function makeView(e: Entity, art: Art, w: World): View {
-  const ctx = { art, w };
+export function makeView(e: Entity, art: Art, w: World, me = 0): View {
+  const ctx = { art, w, me };
   if (e.kind === 'player') return (PLAYER_VIEWS[e.data.cls] ?? PLAYER_VIEWS.lucha)(e, ctx);
   return (VIEWS[e.kind] ?? (() => new MissingView(e.kind)))(e, ctx);
 }
@@ -878,9 +880,10 @@ export class BatView implements View {
   sync(m: Entity, x: number, y: number) {
     const d = m.data;
     const hang = d.state === 'hang' && m.stun <= 0 && m.flying <= 0 && !m.heldBy && m.hp > 0;
-    const c = m.flash > 0 ? 0xffffff : m.hp <= 0 ? 0x8a8496 : d.swift ? 0xa3324f : 0x5b3f7a;
+    const c = m.flash > 0 ? 0xffffff : m.hp <= 0 ? 0x8a8496 : d.swift ? 0xa3324f : d.brood ? 0x3b2758 : 0x5b3f7a;
     const g = this.g.clear();
     g.position.set(x, y);
+    g.scale.set(m.size / 0.8);
     g.rotation = m.heldBy || m.flying > 0 ? m.age * 10 : 0;
     if (hang) {
       g.moveTo(-3, -22).lineTo(-3, -11).moveTo(3, -22).lineTo(3, -11).stroke({ width: 2, color: DARK });

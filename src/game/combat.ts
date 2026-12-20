@@ -66,6 +66,9 @@ function passCredit(from: Entity, to: Entity) {
   }
 }
 
+/** The box used when things bump into each other. */
+const box = (e: Entity) => ({ hw: e.hitHw ?? e.hw, h: e.hitH ?? e.h });
+
 /** Is this something a flying object can smack into? Players are never hit by thrown things. */
 const bumpable = (o: Entity) => o.kind !== 'player' && !o.heldBy && o.spawn <= 0 && !o.gone && !o.flags.noPush && (o.flags.hittable || o.flags.standable);
 
@@ -146,23 +149,25 @@ export function collisions(w: World, dt: number) {
       e.flying = 0;
       w.emit({ t: 'splat', x: e.x, y: e.y, color: COLORS.stone, n: 5 });
     }
-    // Hit another object in flight.
+    // Hit another object in flight. Each pair can only bump once in a short while,
+    // but the thing that got hit can go straight on to hit the next one (chains).
     const speed = Math.hypot(e.vx, e.vy);
     // (Cannonballs have their own hit rules in pirate.ts.)
     if ((e.flying > 0 || e.corpse > 0) && e.hitCd <= 0 && speed > 200 && e.kind !== 'ball') {
+      const bumped: Record<number, number> = (e.data.bumped ??= {});
+      const eb = box(e);
       for (const o of w.ents) {
-        if (o === e || !bumpable(o)) continue;
-        const reachX = e.hw + o.hw + 6;
-        const reachY = (e.h + o.h) / 2;
-        if (Math.abs(o.x - e.x) > reachX || Math.abs(o.y - o.h / 2 - (e.y - e.h / 2)) > reachY) continue;
+        if (o === e || !bumpable(o) || (bumped[o.id] ?? 0) > w.time) continue;
+        const ob = box(o);
+        if (Math.abs(o.x - e.x) > eb.hw + ob.hw || Math.abs(o.y - ob.h / 2 - (e.y - eb.h / 2)) > (eb.h + ob.h) / 2) continue;
         if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (thrower) credit(thrower, 14);
         passCredit(e, o);
         const push = clamp(e.mass / o.mass, 0.3, 1.5);
         fling(o, e.vx * 0.7 * push, Math.min(e.vy * 0.7, -220), 0.6, 0.6);
-        o.hitCd = 0.3;
-        e.hitCd = 0.3;
+        bumped[o.id] = w.time + 0.3;
+        (o.data.bumped ??= {})[e.id] = w.time + 0.3;
         e.vx *= e.corpse > 0 ? 0.65 : 0.4;
         w.emit({ t: 'splat', x: (e.x + o.x) / 2, y: e.y - 28, color: splatColor(o), n: 6 });
         w.emit({ t: 'hitstop', s: 0.04 });
@@ -198,12 +203,13 @@ function splatColor(e: Entity) {
 }
 
 // What happens when a kind of thing is destroyed (e.g. a barrel drops its key) is in registry.ts.
-import { ON_DESTROY } from './registry';
+import { ON_DESTROY, ON_KILL } from './registry';
 export { ON_DESTROY };
 
 function burst(w: World, e: Entity) {
   if (e.gone) return;
   e.gone = true;
+  if (e.maxHp > 0 && e.kind !== 'player') for (const k of ON_KILL) k(w, e);
   const special = ON_DESTROY[e.kind];
   if (special) return special(w, e);
   w.emit({ t: 'splat', x: e.x, y: e.y - 28, color: splatColor(e), n: 14 });

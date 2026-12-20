@@ -7,6 +7,10 @@ import { burrowsIn, regions } from '../game/regions';
 import { zoneAt } from '../game/towns';
 import { KEY_RING, TIER_COLORS, usePrompt } from '../game/loot';
 import { OUTLINE } from './art';
+import { trackerLine } from '../game/quests';
+
+const DIALOG_TIME = 10;
+const DIALOG_RANGE = 240;
 
 /** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
 export class Hud {
@@ -17,6 +21,11 @@ export class Hud {
   private ing: Text;
   private prompt: Text;
   private bossName: Text;
+  private quest: Text;
+  private dialogBg = new Graphics();
+  private dialogWho: Text;
+  private dialogText: Text;
+  private dialog: { t: number; x: number; y: number } | null = null;
 
   constructor() {
     this.ready = new Text({
@@ -32,18 +41,58 @@ export class Hud {
     this.prompt.anchor.set(0.5, 1);
     this.bossName = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 14, fill: 0xc58cff, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
     this.bossName.anchor.set(0.5, 0);
-    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt, this.bossName);
+    this.quest = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0xffe9a8, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.quest.anchor.set(1, 0);
+    this.dialogWho = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 13, fill: 0xffd84a } });
+    this.dialogText = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '600', fontSize: 14, fill: 0xffffff, wordWrap: true, wordWrapWidth: 520, lineHeight: 19 } });
+    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt, this.bossName, this.quest, this.dialogBg, this.dialogWho, this.dialogText);
   }
 
-  draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number, screenH: number) {
+  /** Someone said something to this player: show it in the dialog box. */
+  say(who: string, text: string, x: number, y: number) {
+    this.dialogWho.text = who;
+    this.dialogText.text = text;
+    this.dialog = { t: DIALOG_TIME, x, y };
+  }
+
+  draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number, screenH: number, dt = 0) {
     this.root.scale.set(uiScale);
     const g = this.g.clear();
     this.ready.visible = false;
-    this.region.visible = this.ing.visible = this.prompt.visible = this.bossName.visible = false;
+    this.region.visible = this.ing.visible = this.prompt.visible = this.bossName.visible = this.quest.visible = false;
+    this.dialogBg.clear();
+    this.dialogWho.visible = this.dialogText.visible = false;
     if (!p) return;
+    const vw = screenW / uiScale;
+    const vh = screenH / uiScale;
+
+    // The current quest, top right.
+    const ql = trackerLine(w, p);
+    if (ql) {
+      this.quest.visible = true;
+      this.quest.text = `◆ ${ql}`;
+      this.quest.position.set(vw - 16, 12);
+    }
+
+    // What someone just said, until you walk off or it times out.
+    const dl = this.dialog;
+    if (dl) {
+      dl.t -= dt;
+      if (dl.t <= 0 || Math.hypot(p.x - dl.x, p.y - dl.y) > DIALOG_RANGE) this.dialog = null;
+      else {
+        const bw = 560;
+        const bh = this.dialogText.height + 44;
+        const bx = vw / 2 - bw / 2;
+        const by = vh - 40 - bh;
+        this.dialogBg.roundRect(bx, by, bw, bh, 10).fill({ color: 0x14182c, alpha: 0.88 }).stroke({ width: 2, color: 0xffd84a, alpha: 0.7 });
+        this.dialogWho.visible = this.dialogText.visible = true;
+        this.dialogWho.position.set(bx + 20, by + 10);
+        this.dialogText.position.set(bx + 20, by + 30);
+      }
+    }
 
     // A boss nearby: its name, health and stagger.
-    const boss = w.ents.find((e) => e.kind === 'boss' && !e.gone && Math.abs(e.x - p.x) < 1400);
+    const boss = w.ents.find((e) => e.kind === 'boss' && !e.gone && Math.abs(e.x - p.x) < 1400 && Math.abs(e.y - p.y) < 800);
     if (boss) {
       const cx = screenW / uiScale / 2;
       const bw = 360;
@@ -83,6 +132,11 @@ export class Hud {
       this.region.visible = true;
       this.region.text = st.phase === 'calm' ? `${st.def.name} is calm · ${Math.ceil(st.calmT)} s` : `${st.def.name} · ${open} burrow${open === 1 ? '' : 's'} left`;
       this.region.style.fill = st.phase === 'calm' ? 0x5fd08a : 0xffffff;
+      this.region.position.set(screenW / uiScale / 2, 12);
+    } else if (town) {
+      this.region.visible = true;
+      this.region.text = town.name;
+      this.region.style.fill = 0xffffff;
       this.region.position.set(screenW / uiScale / 2, 12);
     }
     const ing = p.data.ing as number[];

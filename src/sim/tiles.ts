@@ -17,6 +17,8 @@ export const TILE_TYPES: Record<string, TileType> = {
   '#': { id: 1, name: 'dirt', solid: true },
   '^': { id: 2, name: 'spike', solid: true },
   '%': { id: 3, name: 'stone', solid: true },
+  '&': { id: 4, name: 'rock', solid: true }, // cave rock
+  '+': { id: 5, name: 'gate', solid: true }, // stays shut until a world flag opens it (see game/rooms.ts)
 };
 export const TILE_BY_ID: TileType[] = [];
 for (const t of Object.values(TILE_TYPES)) TILE_BY_ID[t.id] = t;
@@ -47,6 +49,26 @@ export interface LedgeSpec {
   style?: string;
 }
 
+/** Parses a level grid into rows. Only the line break right after the opening backtick is skipped: blank rows at the top are sky. */
+export const gridLines = (grid: string) => grid.replace(/^\n/, '').replace(/\s+$/, '').split('\n').map((l) => l.trimEnd());
+
+/**
+ * Joins several grids into one, each at its own cell offset. Cells no grid covers
+ * become `fill` (solid stone by default), so areas are walled off from each other.
+ */
+export function stitchGrids(parts: { grid: string; col: number; row: number }[], fill = '%'): string {
+  const sized = parts.map((p) => {
+    const lines = gridLines(p.grid);
+    return { ...p, lines, cols: Math.max(...lines.map((l) => l.length)) };
+  });
+  const cols = Math.max(...sized.map((p) => p.col + p.cols));
+  const rows = Math.max(...sized.map((p) => p.row + p.lines.length));
+  const out = Array.from({ length: rows }, () => Array<string>(cols).fill(fill));
+  for (const p of sized)
+    for (let r = 0; r < p.lines.length; r++) for (let c = 0; c < p.cols; c++) out[p.row + r][p.col + c] = p.lines[r][c] ?? '.';
+  return '\n' + out.map((r) => r.join('')).join('\n');
+}
+
 /** Characters that are neither tiles nor ledges become markers (things to place). */
 const isMarker = (ch: string) => ch !== '.' && ch !== '=' && !(ch in TILE_TYPES);
 
@@ -56,8 +78,15 @@ export class TileMap {
   readonly width: number;
   readonly height: number;
   readonly data: Uint8Array;
-  /** Ground-top runs and ledges, fixed for the life of the map. */
+  /**
+   * Ground-top runs and ledges. Ids never change (code may keep them); when tiles
+   * change, runs are reshaped in place, new ones are added at the end, and runs
+   * that disappear are left with zero width.
+   */
   readonly surfaces: Surface[] = [];
+  /** Bumped whenever tiles change; `changes` says which columns, so a renderer can redraw just those. */
+  version = 0;
+  readonly changes: { v: number; c0: number; c1: number }[] = [];
   readonly ledges: Surface[] = [];
   readonly markers: Marker[] = [];
   /** For each cell whose top is walkable ground, the surface it belongs to. */
@@ -65,7 +94,7 @@ export class TileMap {
 
   constructor(grid: string, extraLedges: LedgeSpec[] = []) {
     // Only the line break right after the opening backtick is skipped: blank rows at the top are sky.
-    const lines = grid.replace(/^\n/, '').replace(/\s+$/, '').split('\n').map((l) => l.trimEnd());
+    const lines = gridLines(grid);
     this.rows = lines.length;
     this.cols = Math.max(...lines.map((l) => l.length));
     this.width = this.cols * TS;
@@ -105,6 +134,55 @@ export class TileMap {
     }
     this.surfaces.push(...this.ledges);
     this.surfaces.forEach((s, i) => (s.id = i + 1));
+  }
+
+  /**
+   * Change tiles (0 = empty) and reshape the walkable runs around them. Used for
+   * gates that open, and anything else that changes the ground later.
+   */
+  setTiles(cells: [number, number][], id: number) {
+    if (!cells.length) return;
+    const rows = new Set<number>();
+    let c0 = Infinity;
+    let c1 = -Infinity;
+    for (const [c, r] of cells) {
+      if (c < 0 || c >= this.cols || r < 0 || r >= this.rows) continue;
+      this.data[r * this.cols + c] = id;
+      rows.add(r);
+      rows.add(r + 1); // the cell below may now have open air above it
+      c0 = Math.min(c0, c);
+      c1 = Math.max(c1, c);
+    }
+    for (const r of rows) if (r < this.rows) this.rebuildRow(r);
+    this.version++;
+    this.changes.push({ v: this.version, c0, c1 });
+  }
+
+  /** Recompute the ground-top runs of one row, keeping existing surface ids where it can. */
+  private rebuildRow(r: number) {
+    const old = this.surfaces.filter((s) => s.floor && s.y === r * TS && s.w > 0);
+    for (let c = 0; c < this.cols; c++) this.topAt[r * this.cols + c] = -1;
+    const runs: [number, number][] = [];
+    let start = -1;
+    for (let c = 0; c <= this.cols; c++) {
+      const top = c < this.cols && this.solid(c, r) && !this.solid(c, r - 1);
+      if (top && start < 0) start = c;
+      if (!top && start >= 0) {
+        runs.push([start, c]);
+        start = -1;
+      }
+    }
+    runs.forEach(([a, b], i) => {
+      let s = old[i];
+      if (!s) {
+        s = { id: this.surfaces.length + 1, x: 0, y: r * TS, w: 0, floor: true };
+        this.surfaces.push(s);
+      }
+      s.x = a * TS;
+      s.w = (b - a) * TS;
+      for (let k = a; k < b; k++) this.topAt[r * this.cols + k] = s.id - 1;
+    });
+    for (let i = runs.length; i < old.length; i++) old[i].w = 0;
   }
 
   /** The tile type id at a cell (0 = empty). Outside the map counts as plain ground, open above. */

@@ -873,8 +873,8 @@ describe('the overworld game', () => {
 
   it('builds the whole map from data: towns, regions, banks, adventurers, altar, scenery', () => {
     const { w, p } = fresh();
-    expect(zones(w).filter((z) => z.town).map((z) => z.name)).toEqual(['Dewdrop Village', 'Crossroads Camp', 'Lookout Outpost']);
-    expect((w.state.regions as unknown[]).length).toBe(5);
+    expect(zones(w).filter((z) => z.town).map((z) => z.name)).toEqual(['Dewdrop Village', 'Crossroads Camp', 'Lookout Outpost', 'Cave Mouth']);
+    expect((w.state.regions as unknown[]).length).toBe(8); // 5 outside, 3 in the cave
     const count = (k: string) => w.ents.filter((e) => e.kind === k).length;
     expect(count('bank')).toBe(3);
     expect(count('npc')).toBe(9);
@@ -1017,5 +1017,270 @@ describe('spikes', () => {
     for (let i = 0; i < 600 && spikeOut(9, 3, w.time) < 0.9; i++) run(w, 1);
     for (let i = 0; i < 40 && p.hp === 100; i++) w.step(new Map([[p.id, { ...emptyInput(), ax: 1 }]]));
     expect(p.hp).toBeLessThan(100);
+  });
+});
+
+describe('throwing into crowds', () => {
+  function throwInto(gap: number) {
+    const w = flatWorld();
+    const p = makePlayer(w, 200, 280);
+    p.data.inv = 99;
+    const a = makeZombie(w, 240, 280, false);
+    const b = makeZombie(w, 200 + gap, 280, false);
+    const c = makeZombie(w, 200 + gap + 45, 280, false);
+    for (const z of [a, b, c]) {
+      z.spawn = 0;
+      z.data.lungeCd = 99;
+      z.data.spd = 0;
+    }
+    run(w, 2);
+    run(w, 1, p.id, press('action'));
+    run(w, 20);
+    run(w, 1, p.id, press('action'));
+    run(w, 60);
+    return { b, c };
+  }
+  it('a thrown monster hits an enemy standing right in front of you', () => {
+    const { b } = throwInto(60);
+    expect(b.hp).toBeLessThan(b.maxHp);
+  });
+  it('and the enemy it hits flies on into the next one (chains)', () => {
+    for (const gap of [60, 110, 200]) {
+      const { b, c } = throwInto(gap);
+      expect(b.hp).toBeLessThan(b.maxHp);
+      expect(c.hp).toBeLessThan(c.maxHp);
+    }
+  });
+});
+
+import { surfaceUnder } from '../src/game/levelcheck';
+import { gates, hasFlag, roomAt, rooms, setFlag } from '../src/game/rooms';
+import { questDefs, trackerLine } from '../src/game/quests';
+import { boost } from '../src/game/gear';
+import { JUMP_HEIGHT } from '../src/game/player';
+
+describe('the cave and Elder Drip', () => {
+  const fresh = () => {
+    const { world: w, playerId } = createGame(31);
+    const p = w.get(playerId)!;
+    p.data.inv = 1e9; // nothing gets in the way of the walk-through
+    return { w, p };
+  };
+  const at = (p: ReturnType<typeof fresh>['p'], x: number, y: number) => {
+    Object.assign(p, { x, y, px: x, py: y, vx: 0, vy: 0, onGround: false });
+  };
+  const F = (w: World, p: { id: number }) => run(w, 3, p.id, press('use'));
+  const elder = (w: World) => w.ents.find((e) => e.kind === 'giver')!;
+  const door = (w: World, id: string) => w.ents.find((e) => e.kind === 'door' && e.data.id === id)!;
+  const stage = (w: World, p: { data: any }) => p.data.quests?.[questDefs(w)[0].id]?.stage ?? 0;
+  const goTalk = (w: World, p: any) => {
+    const e = elder(w);
+    at(p, e.x + 40, e.y);
+    run(w, 20);
+    F(w, p);
+  };
+  const killBy = (w: World, p: any, m: any) => {
+    strike(w, m, m.hp + 1, 0xffffff, 20, p.id);
+    run(w, 90);
+  };
+  /** Carry a relic from its pedestal, out the cave door and up to the Elder. */
+  const fetchRelic = (w: World, p: any, relic: string) => {
+    run(w, 5);
+    const r = w.ents.find((e) => e.kind === 'relic' && e.data.relic === relic && !e.gone)!;
+    expect(r).toBeTruthy();
+    at(p, r.x + 20, r.y);
+    run(w, 30);
+    F(w, p);
+    expect(p.data.chest).toBe(r.id);
+    const d = door(w, 'cave-mouth');
+    at(p, d.x, d.y);
+    run(w, 20);
+    F(w, p);
+    expect(roomAt(w, p.x, p.y)?.id).toBe('overworld');
+    goTalk(w, p);
+    expect(r.gone).toBe(true);
+  };
+
+  it('is a second room, joined to Dewdrop by a door that stays sealed until the quest opens it', () => {
+    const { w, p } = fresh();
+    expect(rooms(w).map((r) => `${r.id}:${r.style}`)).toEqual(['overworld:outdoor', 'cave:cave']);
+    const d = door(w, 'dewdrop-cave');
+    at(p, d.x, d.y);
+    run(w, 20);
+    F(w, p);
+    expect(roomAt(w, p.x, p.y)?.id).toBe('overworld'); // sealed
+    setFlag(w, 'cave-open');
+    F(w, p);
+    expect(roomAt(w, p.x, p.y)?.id).toBe('cave');
+    run(w, 30);
+    expect(p.onGround).toBe(true);
+  });
+
+  it('lets go of a grabbed monster when you go through a door', () => {
+    const { w, p } = fresh();
+    setFlag(w, 'cave-open');
+    const d = door(w, 'dewdrop-cave');
+    at(p, d.x, d.y);
+    run(w, 20);
+    const z = makeZombie(w, d.x + 30, d.y);
+    z.spawn = 0;
+    run(w, 1, p.id, press('action'));
+    run(w, 5);
+    expect(p.data.grab).toBe(z.id);
+    F(w, p);
+    expect(p.data.grab).toBe(0);
+    expect(z.heldBy).toBe(0);
+  });
+
+  it('opens a gate when its flag is set: the tiles go and the floor around them reshapes', () => {
+    const { w } = fresh();
+    const g = gates(w).find((q) => q.flag === 'gate-echo')!;
+    expect(g.cells.length).toBe(6);
+    const [c, r] = g.cells[0];
+    const before = surfaceUnder(w.map, c * 40 + 60, r * 40)!;
+    expect(before.w).toBeGreaterThan(1000);
+    setFlag(w, 'gate-echo');
+    run(w, 1);
+    expect(g.open).toBe(true);
+    expect(w.map.solid(c, r)).toBe(false);
+    expect(before.w).toBeLessThan(400); // the floor run now stops at the hole
+    expect(w.map.version).toBe(1);
+  });
+
+  it('plays the whole quest: bats, three relics, the Matriarch, wings and a gold key', () => {
+    const { w, p } = fresh();
+    expect(trackerLine(w, p)).toBe('Talk to Elder Drip in Dewdrop Village');
+
+    goTalk(w, p);
+    expect(stage(w, p)).toBe(1);
+    // Bats count only in Windy Peaks.
+    const elsewhere = makeBat(w, p.x, p.y - 200);
+    elsewhere.data.region = 'bramble-ridge';
+    killBy(w, p, elsewhere);
+    expect(trackerLine(w, p)).toBe('Defeat bats in Windy Peaks (0/4)');
+    for (let i = 0; i < 4; i++) {
+      const b = makeBat(w, p.x, p.y - 200);
+      b.data.region = 'windy-peaks';
+      killBy(w, p, b);
+    }
+    expect(trackerLine(w, p)).toBe('Defeat bats in Windy Peaks (4/4)');
+    goTalk(w, p);
+    expect(stage(w, p)).toBe(2);
+    expect(hasFlag(w, 'cave-open')).toBe(true);
+
+    // Down through the door; the Echo Crystal waits on its pedestal.
+    const d = door(w, 'dewdrop-cave');
+    at(p, d.x, d.y);
+    run(w, 20);
+    F(w, p);
+    expect(roomAt(w, p.x, p.y)?.id).toBe('cave');
+    fetchRelic(w, p, 'crystal');
+    expect(stage(w, p)).toBe(3);
+    expect(hasFlag(w, 'gate-echo')).toBe(true);
+    expect(p.data.keys).toEqual([1]);
+
+    fetchRelic(w, p, 'heart');
+    fetchRelic(w, p, 'feather');
+    expect(stage(w, p)).toBe(5);
+    expect(gates(w).every((g) => g.open)).toBe(true);
+    expect(p.data.keys).toEqual([1, 1, 1]);
+
+    // A relic lost on a knock-out reforms on its pedestal: covered by the relic tests below.
+    // The Matriarch wakes when you walk into her nest.
+    expect(w.ents.some((e) => e.kind === 'boss')).toBe(false);
+    const nest = (w.state.zones as any[]).find((z) => z.id === 'nest');
+    at(p, (nest.x0 + nest.x1) / 2, nest.y1 - 20);
+    run(w, 90);
+    const boss = w.ents.find((e) => e.kind === 'boss')!;
+    expect(boss).toBeTruthy();
+    expect(boss.data.type).toBe('matriarch');
+    boss.spawn = 0;
+    boss.data.hits[p.id] = 12;
+    killBy(w, p, boss);
+    expect(stage(w, p)).toBe(6);
+    expect(trackerLine(w, p)).toBe('Return to Elder Drip');
+
+    // Bat Wings appear in the nest: a capped jump boost.
+    const spot = w.state.spots.wings;
+    at(p, spot.x, spot.y);
+    run(w, 60);
+    expect((p.data.bag as { name: string }[]).map((i) => i.name)).toContain('Bat Wings');
+    expect(boost(p, 'jump')).toBe(25);
+    at(p, p.x, p.y);
+    run(w, 30);
+    const y0 = p.y;
+    run(w, 1, p.id, press('jump'));
+    let top = p.y;
+    for (let i = 0; i < 60; i++) {
+      run(w, 1);
+      top = Math.min(top, p.y);
+    }
+    expect(y0 - top).toBeGreaterThan(JUMP_HEIGHT + 15);
+
+    // Back up and report in.
+    const m = door(w, 'cave-mouth');
+    at(p, m.x, m.y);
+    run(w, 20);
+    F(w, p);
+    goTalk(w, p);
+    expect(stage(w, p)).toBe(7);
+    expect(trackerLine(w, p)).toBe('');
+    expect(p.data.bankKeys[2]).toBe(1); // the ring was full, so the gold key went to the bank
+  });
+
+  it("a relic lost on a knock-out waits 20 s, then reforms on its pedestal", () => {
+    const { w, p } = fresh();
+    p.data.quests = { [questDefs(w)[0].id]: { stage: 2, n: 0 } };
+    run(w, 5);
+    const r = w.ents.find((e) => e.kind === 'relic')!;
+    at(p, r.x + 20, r.y);
+    run(w, 30);
+    F(w, p);
+    expect(p.data.chest).toBe(r.id);
+    at(p, r.data.homeX + 600, r.data.homeY);
+    run(w, 30);
+    p.data.inv = 0;
+    hurtPlayer(w, p, 999, 1, 0, 0, 0.2);
+    expect(p.data.chest).toBe(0);
+    run(w, 60 * 21);
+    expect(r.gone).toBe(true);
+    const again = w.ents.find((e) => e.kind === 'relic' && !e.gone)!;
+    expect(again).toBeTruthy();
+    expect(Math.abs(again.x - r.data.homeX)).toBeLessThan(2);
+  });
+
+  it('the Matriarch leaves her nest if everyone walks away, and comes back when you return', () => {
+    const { w, p } = fresh();
+    p.data.quests = { [questDefs(w)[0].id]: { stage: 5, n: 0 } };
+    const nest = (w.state.zones as any[]).find((z) => z.id === 'nest');
+    at(p, (nest.x0 + nest.x1) / 2, nest.y1 - 20);
+    run(w, 90);
+    expect(w.ents.filter((e) => e.kind === 'boss').length).toBe(1);
+    const m = door(w, 'cave-mouth');
+    at(p, m.x, m.y);
+    run(w, 60 * 22);
+    expect(w.ents.filter((e) => e.kind === 'boss').length).toBe(0);
+    at(p, (nest.x0 + nest.x1) / 2, nest.y1 - 20);
+    run(w, 90);
+    expect(w.ents.filter((e) => e.kind === 'boss').length).toBe(1);
+  });
+
+  it('a brood bat splits into two bats when it dies', () => {
+    const { w, p } = fresh();
+    const b = makeBat(w, p.x, p.y - 200, 'brood');
+    expect(b.maxHp).toBeGreaterThan(80);
+    killBy(w, p, b);
+    expect(w.ents.filter((e) => e.kind === 'bat' && !e.gone && !e.data.brood).length).toBe(2);
+  });
+
+  it('every spot in the cave can be reached and left carrying a relic, once the gates are open', () => {
+    const { w, p } = fresh();
+    for (const f of ['cave-open', 'gate-echo', 'gate-depths', 'gate-roost']) setFlag(w, f);
+    run(w, 1);
+    const ds = ['dewdrop-cave', 'cave-mouth'].map((id) => door(w, id));
+    const { unreachable, trapped } = strandedSurfaces(w.map, surfaceUnder(w.map, p.x, p.y)!, undefined, undefined, [[{ x: ds[0].x, y: ds[0].y }, { x: ds[1].x, y: ds[1].y }]]);
+    const show = (l: typeof unreachable) => l.map((s) => `${s.floor ? 'ground' : s.style ?? 'ledge'} x${Math.round(s.x)}-${Math.round(s.x + s.w)} y${s.y}`);
+    expect(show(unreachable)).toEqual([]);
+    expect(show(trapped)).toEqual([]);
   });
 });

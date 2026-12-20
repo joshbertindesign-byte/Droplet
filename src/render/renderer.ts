@@ -1,4 +1,4 @@
-import { Application, Container } from 'pixi.js';
+import { Application, Container, Graphics } from 'pixi.js';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import type { Art } from './art';
@@ -8,6 +8,8 @@ import { Hud } from './hud';
 import { Spikes, Sky, Terrain } from './scene';
 import { BACK_KINDS, makeView, type View } from './views';
 import './worldviews';
+import './questviews';
+import { roomAt } from '../game/rooms';
 import { SkillPanel } from './skillpanel';
 import { ListMenu } from './listmenu';
 
@@ -32,16 +34,29 @@ export class Renderer {
   private camY = 0;
   private camReady = false;
   private T = 0;
+  private fade = new Graphics();
+  private fadeT = 0;
 
   constructor(app: Application, private world: World, private art: Art, private playerId: number) {
     this.app = app;
     this.terrain = new Terrain(world.map);
     this.spikes = new Spikes(world.map);
     this.cam.addChild(this.terrain.root, this.spikes.g, this.fx.under, this.entLayer, this.fx.over, this.debug.world);
-    app.stage.addChild(this.sky.root, this.cam, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
+    app.stage.addChild(this.sky.root, this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
   }
 
   event(ev: SimEvent) {
+    if (ev.t === 'say') {
+      if (ev.player === this.playerId) this.hud.say(ev.who, ev.text, ev.x, ev.y);
+      return;
+    }
+    if (ev.t === 'travel') {
+      if (ev.player === this.playerId) {
+        this.fadeT = 0.5;
+        this.camReady = false; // jump straight to the new room
+      }
+      return;
+    }
     this.fx.add(ev);
   }
 
@@ -55,13 +70,17 @@ export class Renderer {
     const viewH = sh / k;
     this.T += dt;
 
-    // Camera: follow the player, stay inside the map.
+    // Camera: follow the player, stay inside the room they're in.
     const p = w.get(this.playerId);
+    const room = p ? roomAt(w, p.x, p.y) : undefined;
+    const R = room ?? { x0: 0, y0: 0, x1: w.map.width, y1: w.map.height, style: 'outdoor' };
     if (p) {
       const px = p.px + (p.x - p.px) * alpha;
       const py = p.py + (p.y - p.py) * alpha;
-      const clampX = (x: number) => (w.map.width <= viewW ? (w.map.width - viewW) / 2 : Math.max(0, Math.min(w.map.width - viewW, x)));
-      const clampY = (y: number) => (w.map.height <= viewH ? w.map.height - viewH : Math.max(0, Math.min(w.map.height - viewH, y)));
+      const rw = R.x1 - R.x0;
+      const rh = R.y1 - R.y0;
+      const clampX = (x: number) => (rw <= viewW ? R.x0 + (rw - viewW) / 2 : Math.max(R.x0, Math.min(R.x1 - viewW, x)));
+      const clampY = (y: number) => (rh <= viewH ? R.y1 - viewH : Math.max(R.y0, Math.min(R.y1 - viewH, y)));
       const tx = clampX(px - viewW * 0.5);
       const ty = clampY(py - viewH * 0.58);
       if (!this.camReady) {
@@ -80,7 +99,8 @@ export class Renderer {
     const sy = shake ? (Math.random() - 0.5) * shake : 0;
     this.cam.scale.set(k);
     this.cam.position.set(Math.round((-this.camX + sx) * k), Math.round((-this.camY + sy) * k));
-    this.sky.draw(this.camX, this.camY, viewW, viewH, k, w.map.height, this.T);
+    this.sky.draw(this.camX - R.x0, this.camY - R.y0, viewW, viewH, k, R.y1 - R.y0, this.T, R.style);
+    this.terrain.refresh();
     this.terrain.cull(this.camX, this.camX + viewW);
     this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
 
@@ -95,7 +115,7 @@ export class Renderer {
         v = undefined;
       }
       if (!v) {
-        v = makeView(e, this.art, w);
+        v = makeView(e, this.art, w, this.playerId);
         this.views.set(e.id, v);
         if (BACK_KINDS.has(e.kind)) this.entLayer.addChildAt(v.root, 0);
         else this.entLayer.addChild(v.root);
@@ -115,7 +135,10 @@ export class Renderer {
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh);
+    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh, dt);
+    this.fadeT = Math.max(0, this.fadeT - dt);
+    this.fade.clear();
+    if (this.fadeT > 0) this.fade.rect(0, 0, sw, sh).fill({ color: 0x0b0d18, alpha: Math.min(1, this.fadeT / 0.3) });
     this.skills.draw(p, sw, sh);
     this.menu.draw(p, sw, sh);
     this.debug.draw(w, this.playerId, dt, simMs, sw);

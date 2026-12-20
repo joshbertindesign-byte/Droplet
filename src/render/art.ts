@@ -58,6 +58,7 @@ export const TINTS: Record<string, [string, string, string]> = {
   purple: ['#b49cf0', '#4e3e8a', '#ece4ff'],
   orange: ['#f0b76a', '#8a5a2e', '#ffefd6'],
   teal: ['#58d6c8', '#2f6a6a', '#dcfff7'],
+  elder: ['#b9c6d8', '#93a2b8', '#eef2f8'],
 };
 
 export async function loadArt(): Promise<Art> {

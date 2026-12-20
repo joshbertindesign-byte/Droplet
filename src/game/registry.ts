@@ -29,6 +29,9 @@ export interface RegionInfo {
   roosts: { x: number; y: number }[];
 }
 
+/** Summons a boss over a floor at height `floorY`, free to fly between x0 and x1. */
+export type BossMaker = (w: World, x: number, floorY: number, arena: { x0: number; x1: number }) => Entity;
+
 export interface Feature {
   name: string;
   /** Per-kind behaviour (runs every tick for each entity of that kind). */
@@ -51,6 +54,12 @@ export interface Feature {
   use?: { priority: number; act: (w: World, p: Entity, down: boolean) => boolean; prompt: (w: World, p: Entity) => string };
   /** Menu commands sent by a client, by verb: "bank:take:2" calls commands.bank(w, p, ['take', '2']). */
   commands?: Record<string, (w: World, p: Entity, args: string[]) => void>;
+  /** Called when anything with health is destroyed (quests count kills here). */
+  onKill?: ((w: World, e: Entity) => void)[];
+  /** Called just before a player goes through a door (let go of things that can't come along). */
+  onTravel?: ((w: World, p: Entity) => void)[];
+  /** Bosses that can be summoned by name (by an altar, or a quest in a boss's lair). */
+  bosses?: Record<string, BossMaker>;
   /** Anything else to set up on a new world. */
   install?: (w: World) => void;
 }
@@ -64,6 +73,9 @@ export const ON_DESTROY: Record<string, (w: World, e: Entity) => void> = {};
 export const ON_SEAL: ((w: World, burrow: Entity) => void)[] = [];
 export const USE_ACTIONS: NonNullable<Feature['use']>[] = [];
 export const COMMANDS: Record<string, (w: World, p: Entity, args: string[]) => void> = {};
+export const ON_KILL: ((w: World, e: Entity) => void)[] = [];
+export const ON_TRAVEL: ((w: World, p: Entity) => void)[] = [];
+export const BOSSES: Record<string, BossMaker> = {};
 
 /** Run a menu command for a player (inside the simulation, so it works the same online). */
 export function runCommand(w: World, p: Entity, cmd: string) {
@@ -85,6 +97,9 @@ export function register(f: Feature) {
   Object.assign(COMMANDS, f.commands);
   Object.assign(ON_DESTROY, f.onDestroy);
   ON_SEAL.push(...(f.onSeal ?? []));
+  ON_KILL.push(...(f.onKill ?? []));
+  ON_TRAVEL.push(...(f.onTravel ?? []));
+  Object.assign(BOSSES, f.bosses);
 }
 
 /** Put every registered feature's behaviours and systems into a world. */

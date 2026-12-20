@@ -5,9 +5,14 @@ import type { Behavior, World } from '../sim/world';
 import { COLORS } from './combat';
 import { CLASSES } from './player';
 import { USE_ACTIONS } from './registry';
+import { wear } from './gear';
 
 /**
  * Chests, keys and barrels.
+ *
+ * Carrying works the same for anything with data.carriable (summoning tokens,
+ * quest relics): data.label names it in prompts, data.hint is said on pick-up,
+ * data.lostTime is how long it waits after a knock-out (default 5 minutes).
  *
  * Chests are personal field objects. F picks your chest up (no class actions and
  * slower while you carry it) and F sets it down. ↓+F opens it with a key of its
@@ -46,7 +51,7 @@ export function makeChest(w: World, x: number, y: number, tier: number, owner: n
 
 /** Monsters (or a hit while carried) damage a chest; at zero it drops a tier. */
 export function chestHit(w: World, c: Entity, dmg: number) {
-  if (c.kind === 'token') return; // tokens can't be damaged
+  if (c.kind !== 'chest') return; // only chests can be damaged
   const d = c.data;
   d.hp -= dmg;
   d.flash = 0.12;
@@ -70,7 +75,7 @@ export function nearChest(w: World, p: Entity): Entity | undefined {
   let best: Entity | undefined;
   let bd = 75;
   for (const c of w.ents) {
-    if (c.gone || c.heldBy || !((c.kind === 'chest' && c.data.owner === p.id) || c.kind === 'token')) continue;
+    if (c.gone || c.heldBy || !((c.kind === 'chest' && c.data.owner === p.id) || c.data.carriable)) continue;
     const dist = Math.hypot(c.x - p.x, c.y - p.y);
     if (dist < bd) {
       bd = dist;
@@ -98,10 +103,10 @@ export function usePrompt(w: World, p: Entity): string {
     if (s) return s;
   }
   const carried = w.get(p.data.chest);
-  if (carried) return carried.kind === 'token' ? 'F set the token down · carry it to the altar' : 'F set the chest down';
+  if (carried) return carried.kind === 'chest' ? 'F set the chest down' : `F set ${carried.data.label ?? 'it'} down`;
   const c = nearChest(w, p);
   if (!c) return '';
-  if (c.kind === 'token') return 'F pick up the summoning token';
+  if (c.kind !== 'chest') return `F pick up ${c.data.label ?? 'it'}`;
   const k = fittingKey(p, c.data.tier);
   const open = k >= 0 ? `↓+F open with ${TIER_NAMES[p.data.keys[k]]} key` : `needs a ${TIER_NAMES[c.data.tier]} key to open`;
   return `F pick up · ${open}`;
@@ -132,7 +137,7 @@ export function useAction(w: World, p: Entity, inp: Input) {
   d.chest = c.id;
   c.heldBy = p.id;
   c.data.lost = 0;
-  say(w, p, c.kind === 'token' ? 'carrying a token: take it to the altar' : 'carrying: no skills', c.kind === 'token' ? 0xc58cff : COLORS.gold, 15);
+  say(w, p, c.kind === 'chest' ? 'carrying: no skills' : (c.data.hint ?? 'carrying: no skills'), c.data.color ?? COLORS.gold, 15);
 }
 
 // ---------------------------------------------------------------- opening
@@ -143,6 +148,8 @@ export interface Item {
   type: ItemType;
   cls: string; // class it belongs to, or 'any'
   name: string;
+  /** Equipment: mild boosts it gives while worn, e.g. { jump: 25 } (see game/gear.ts). */
+  boosts?: Record<string, number>;
 }
 const WEAPON: Record<string, string> = { lucha: 'belt', pirate: 'cannon', bee: 'hive' };
 
@@ -188,6 +195,7 @@ export const itemBehavior: Behavior = {
     if (p && p.data.dead <= 0 && q.data.t > 0.35 && Math.abs(p.x - q.x) < 30 && Math.abs(p.y - 20 - (q.y - 6)) < 44) {
       q.gone = true;
       (p.data.bag ??= []).push(q.data.item);
+      if (q.data.item.boosts) wear(p, q.data.item);
       w.emit({ t: 'float', x: p.x, y: p.y - 120, text: `${q.data.item.name}!`, color: COLORS.gold, size: 22 });
     }
   },
@@ -206,12 +214,12 @@ export const chestBehavior: Behavior = {
       d.lost -= dt;
       if (d.lost <= 0) {
         c.gone = true;
-        w.emit({ t: 'float', x: c.x, y: c.y - 50, text: 'chest lost', color: COLORS.red, size: 16 });
+        w.emit({ t: 'float', x: c.x, y: c.y - 50, text: `${c.kind === 'chest' ? 'chest' : c.data.label ?? 'it'} lost`, color: COLORS.red, size: 16 });
         return;
       }
     }
     // Monsters attack chests they bump into.
-    if (c.kind === 'token') return;
+    if (c.kind !== 'chest') return;
     for (const m of w.ents) {
       if (m.kind !== 'zombie' || m.hp <= 0 || m.heldBy || m.stun > 0 || m.spawn > 0 || m.flying > 0 || (m.data.chestUntil ?? 0) > w.time) continue;
       if (Math.abs(m.x - c.x) < 26 * m.size + 12 && Math.abs(m.y - c.y) < 44) {
@@ -243,12 +251,14 @@ export function carrierHurt(w: World, p: Entity, dmg: number) {
   if (c.gone || p.hp > 0) return;
   p.data.chest = 0;
   c.heldBy = 0;
-  c.data.lost = LOST_TIME;
+  c.data.lost = c.data.lostTime ?? LOST_TIME;
   c.x = p.x;
   c.y = p.y - 10;
   c.vx = 0;
   c.vy = -200;
-  w.emit({ t: 'float', x: p.x, y: p.y - 120, text: 'chest dropped: 5 min to get it back', color: 0xff9a8a, size: 16 });
+  const secs = c.data.lost;
+  const name = c.kind === 'chest' ? 'chest' : c.data.label ?? 'it';
+  w.emit({ t: 'float', x: p.x, y: p.y - 120, text: `${name} dropped: ${secs >= 60 ? `${Math.round(secs / 60)} min` : `${secs} s`} to get it back`, color: 0xff9a8a, size: 16 });
 }
 
 // ---------------------------------------------------------------- barrels and keys
@@ -279,20 +289,25 @@ export const barrelBehavior: Behavior = {
   },
 };
 
+/** Put a key on a player's ring, or in their bank if the ring is full. */
+export function giveKey(w: World, p: Entity, tier: number) {
+  const keys: number[] = p.data.keys;
+  if (keys.length < KEY_RING) {
+    keys.push(tier);
+    say(w, p, `${TIER_NAMES[tier]} key`, COLORS.gold, 20);
+  } else {
+    (p.data.bankKeys as number[])[tier]++;
+    say(w, p, `key ring full: ${TIER_NAMES[tier]} key sent to the bank`, COLORS.gold, 15);
+  }
+}
+
 export const keyBehavior: Behavior = {
   update(w, k, dt) {
     k.data.t -= dt;
     const p = w.get(k.data.owner);
     if (p && p.data.dead <= 0 && Math.abs(p.x - k.x) < 34 && Math.abs(p.y - 28 - (k.y - 10)) < 52) {
       k.gone = true;
-      const keys: number[] = p.data.keys;
-      if (keys.length < KEY_RING) {
-        keys.push(k.data.tier);
-        say(w, p, `${TIER_NAMES[k.data.tier]} key`, COLORS.gold, 20);
-      } else {
-        (p.data.bankKeys as number[])[k.data.tier]++;
-        say(w, p, `key ring full: ${TIER_NAMES[k.data.tier]} key sent to the bank`, COLORS.gold, 15);
-      }
+      giveKey(w, p, k.data.tier);
       return;
     }
     if (k.data.t <= 0) {
