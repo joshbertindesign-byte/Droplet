@@ -362,7 +362,12 @@ export function makeBat(w: World, x: number, y: number, kind: BatKind | boolean 
 
 export const batBehavior: Behavior = {
   update(w, m, dt) {
-    if (m.heldBy || m.spawn > 0) return;
+    // Coming out of a burrow: wait, then fly off (untouchable until then, like every monster).
+    if (m.spawn > 0) {
+      m.spawn = Math.max(0, m.spawn - dt);
+      return;
+    }
+    if (m.heldBy) return;
     const d = m.data;
     if (m.stun > 0 || m.flying > 0 || m.corpse > 0 || m.hp <= 0) {
       w.move(m);
