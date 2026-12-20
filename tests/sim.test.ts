@@ -269,6 +269,8 @@ describe('pirate', () => {
     run(w, 1, p.id, press('swap'));
     expect(p.data.cls).toBe('pirate');
     run(w, 1, p.id, press('swap'));
+    expect(p.data.cls).toBe('bee');
+    run(w, 1, p.id, press('swap'));
     expect(p.data.cls).toBe('lucha');
   });
 });
@@ -283,5 +285,112 @@ describe('pirate edge cases', () => {
     run(w, 30);
     expect(b.x).toBeGreaterThan(300);
     expect(b.y).toBeLessThanOrEqual(280);
+  });
+});
+
+import { beeBehavior, beesOf, hiveBehavior, HIVE_LEAVE, keeperTarget } from '../src/game/beekeeper';
+
+function beeWorld() {
+  const w = pirateWorld();
+  w.setBehavior('hive', hiveBehavior);
+  w.setBehavior('bee', beeBehavior);
+  return w;
+}
+const step = (w: World, id: number, inp: Partial<Input> = {}, pressed: Partial<Input['pressed']> = {}) =>
+  w.step(new Map([[id, { ...emptyInput(), ...inp, pressed: { ...emptyInput().pressed, ...pressed } }]]));
+
+describe('beekeeper', () => {
+  function keeper() {
+    const w = beeWorld();
+    const p = makePlayer(w, 300, 280, 'bee');
+    p.data.inv = 0;
+    run(w, 2);
+    return { w, p };
+  }
+
+  it('places a hive, takes a bee, sets it down to patrol', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    expect(w.ents.some((e) => e.kind === 'hive')).toBe(true);
+    step(w, p.id, {}, { action: true });
+    const b = w.get(p.data.carry)!;
+    expect(b.kind).toBe('bee');
+    expect(b.heldBy).toBe(p.id);
+    step(w, p.id, {}, { action: true });
+    expect(b.heldBy).toBe(0);
+    expect(b.data.mode).toBe('plat');
+    const x0 = b.x;
+    run(w, 30);
+    expect(b.x).not.toBe(x0);
+  });
+
+  it('a set-down bee stings and blocks a zombie walking into it', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, { down: true }, { action: true }); // stays still
+    const b = beesOf(w, p)[0];
+    expect(b.vx).toBe(0);
+    const z = makeZombie(w, b.x + 50, 280, false);
+    z.spawn = 0;
+    z.data.lungeCd = 99;
+    z.vx = -200;
+    run(w, 30);
+    expect(z.hp).toBeLessThan(z.maxHp);
+    expect(b.data.hp).toBeLessThan(100);
+  });
+
+  it('a thrown bee stings what it passes, then lands and patrols', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    const z = makeZombie(w, 420, 280, false);
+    z.spawn = 0;
+    z.data.lungeCd = 99;
+    for (let i = 0; i < 10; i++) step(w, p.id, { ax: 1 });
+    step(w, p.id, { ax: 1 }, { action: true });
+    const b = beesOf(w, p)[0];
+    expect(b.data.mode).toBe('thrown');
+    run(w, 60);
+    expect(z.hp).toBeLessThan(z.maxHp);
+    expect(['plat', 'air', 'home']).toContain(b.data.mode);
+  });
+
+  it('anyone can stand on a bee', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, { down: true }, { action: true });
+    const b = beesOf(w, p)[0];
+    const z = makeZombie(w, b.x, 100, false);
+    z.spawn = 0;
+    run(w, 30);
+    expect(z.ground?.ent === b.id || z.hp < z.maxHp).toBe(true); // it lands on top (and gets stung)
+  });
+
+  it('S calls bees home; leaving the ring packs the hive up', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    run(w, 5);
+    p.x = 100; // away from the hive, still inside the ring
+    step(w, p.id, {}, { sig: true });
+    expect(beesOf(w, p)[0].data.mode).toBe('home');
+    run(w, 120);
+    expect(beesOf(w, p).length).toBe(0);
+    expect(keeperTarget(w, p).act).toBe('none');
+    p.x = 1100;
+    run(w, Math.ceil(HIVE_LEAVE * 60) + 5);
+    expect(w.ents.some((e) => e.kind === 'hive')).toBe(false);
+  });
+
+  it('switching class away packs the hive and bees', () => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { swap: true });
+    run(w, 2);
+    expect(w.ents.filter((e) => e.kind === 'hive' || e.kind === 'bee').length).toBe(0);
   });
 });

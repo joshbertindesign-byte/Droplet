@@ -1,6 +1,8 @@
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
+import type { World } from '../sim/world';
+import { beesOf, HIVE_LEAVE, HIVE_RX, HIVE_RY, hiveOf, inRing, keeperTarget, setSpot } from '../game/beekeeper';
 import { aimAngle, ballSpec, CHARGE_MAX, predictBall } from '../game/pirate';
 import { ART, OUTLINE, SC, type Art } from './art';
 
@@ -213,10 +215,12 @@ export class CrateView implements View {
   }
 }
 
-export function makeView(e: Entity, art: Art, map: TileMap): View {
-  if (e.kind === 'player') return e.data.cls === 'pirate' ? new PirateView(art, map) : new LuchadorView(art);
+export function makeView(e: Entity, art: Art, w: World): View {
+  if (e.kind === 'player') return e.data.cls === 'pirate' ? new PirateView(art, w.map) : e.data.cls === 'bee' ? new KeeperView(art, w) : new LuchadorView(art);
   if (e.kind === 'zombie') return new ZombieView(art);
   if (e.kind === 'ball') return new BallView();
+  if (e.kind === 'bee') return new BeeView();
+  if (e.kind === 'hive') return new HiveView(w);
   return new CrateView();
 }
 
@@ -328,3 +332,202 @@ export class BallView implements View {
     }
   }
 }
+
+// ---------------------------------------------------------------- beekeeper
+
+const YELLOW = 0xffd84a;
+const BAD = 0xff6b6b;
+
+/** A dashed ellipse (Pixi has no dashed lines). */
+function dashedEllipse(g: Graphics, x: number, y: number, rx: number, ry: number, dash: number) {
+  const n = Math.max(12, Math.round((Math.PI * (rx + ry)) / dash));
+  for (let i = 0; i < n; i += 2) {
+    const a0 = (i / n) * Math.PI * 2;
+    const a1 = ((i + 1) / n) * Math.PI * 2;
+    g.moveTo(x + Math.cos(a0) * rx, y + Math.sin(a0) * ry).lineTo(x + Math.cos(a1) * rx, y + Math.sin(a1) * ry);
+  }
+}
+
+/** A short arrow. dir is a unit vector. */
+function arrow(g: Graphics, x: number, y: number, dx: number, dy: number, len: number, color: number) {
+  const L = Math.hypot(dx, dy) || 1;
+  dx /= L;
+  dy /= L;
+  const ex = x + dx * len;
+  const ey = y + dy * len;
+  g.moveTo(x, y).lineTo(ex, ey).stroke({ width: 4, color, cap: 'round' });
+  g.moveTo(ex, ey)
+    .lineTo(ex - dx * 10 - dy * 7, ey - dy * 10 + dx * 7)
+    .lineTo(ex - dx * 10 + dy * 7, ey - dy * 10 - dx * 7)
+    .closePath()
+    .fill(color);
+}
+
+/** A bee, drawn at its feet (x, y), facing d. */
+function drawBee(g: Graphics, flash: boolean) {
+  g.clear();
+  g.moveTo(-30, -4).lineTo(-46, 1).lineTo(-30, 6).closePath().fill(DARK);
+  g.ellipse(0, 0, 33, 21).fill(flash ? 0xffffff : YELLOW);
+  if (!flash) for (const sx of [-22, -8]) g.rect(sx, -19, 8, 38).fill(0x2b2f4a);
+  g.ellipse(0, 0, 33, 21).stroke({ width: 3, color: DARK });
+  g.ellipse(18, -5, 5, 6.5).fill(DARK);
+  g.circle(19.5, -7, 2).fill(0xffffff);
+  g.moveTo(14, 7).quadraticCurveTo(19, 11, 25, 6).stroke({ width: 2.5, color: DARK, cap: 'round' });
+  g.moveTo(22, -17).quadraticCurveTo(28, -32, 36, -30).stroke({ width: 2.5, color: DARK, cap: 'round' });
+  g.circle(36, -30, 3).fill(DARK);
+}
+
+export class BeeView implements View {
+  root = new Container();
+  private body = new Container();
+  private wings = new Graphics();
+  private g = new Graphics();
+  private bar = new Graphics();
+  private flashing: boolean | null = null;
+
+  constructor() {
+    this.body.addChild(this.wings, this.g);
+    this.root.addChild(this.body, this.bar);
+  }
+
+  sync(b: Entity, x: number, y: number) {
+    const d = b.data;
+    const flash = d.flash > 0;
+    if (flash !== this.flashing) {
+      this.flashing = flash;
+      drawBee(this.g, flash);
+    }
+    const bob = d.mode === 'air' ? Math.sin(d.t * 6) * 2 : d.mode === 'held' ? Math.sin(d.t * 8) * 2 : 0;
+    this.body.position.set(x, y - 22 + bob);
+    this.body.scale.set(d.dir || 1, 1);
+    this.root.alpha = d.mode === 'home' ? 0.55 : 1;
+    const f = 8 + 12 * Math.abs(Math.sin(d.t * 34));
+    const wg = this.wings.clear();
+    wg.ellipse(-8, -24, 20, f).fill({ color: 0xe9f0ff, alpha: 0.8 }).stroke({ width: 2, color: DARK });
+    wg.ellipse(10, -24, 17, f * 0.85).fill({ color: 0xe9f0ff, alpha: 0.8 }).stroke({ width: 2, color: DARK });
+    const bar = this.bar.clear();
+    if (d.mode !== 'home' && !b.heldBy) {
+      bar.rect(x - 26, y - 64, 52, 7).fill(DARK);
+      bar.rect(x - 24, y - 62, 48 * Math.max(0, d.hp / 100), 3).fill(d.hp > 35 ? YELLOW : BAD);
+    }
+  }
+}
+
+export class HiveView implements View {
+  root = new Container();
+  private ring = new Graphics();
+  private hive = new Graphics();
+  private pips = new Graphics();
+  private warn = new Graphics();
+  private label: Text;
+  private placed = false;
+
+  constructor(private w: World) {
+    this.label = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0xff9a8a, stroke: { color: DARK, width: 3.5, join: 'round' } } });
+    this.label.anchor.set(0.5, 1);
+    this.root.addChild(this.ring, this.hive, this.pips, this.warn, this.label);
+  }
+
+  sync(h: Entity, x: number, y: number, T: number) {
+    if (!this.placed) {
+      this.placed = true;
+      const g = this.hive;
+      for (let i = 0; i < 4; i++) g.ellipse(0, -8 - i * 13, 30 - i * 5, 9).fill(i % 2 ? 0xd9a441 : 0xe8b955).stroke({ width: 3, color: DARK });
+      g.moveTo(-9, -56).arc(0, -56, 9, Math.PI, 0).closePath().fill(0xe8b955).stroke({ width: 3, color: DARK });
+      g.ellipse(0, -10, 7, 6).fill(0x3a2a14);
+    }
+    this.hive.position.set(x, y);
+    const away = h.data.away as number;
+    const r = this.ring.clear();
+    r.ellipse(x, y, HIVE_RX, HIVE_RY).fill({ color: YELLOW, alpha: 0.05 });
+    dashedEllipse(r, x, y, HIVE_RX, HIVE_RY, 8);
+    r.stroke({ width: 2, color: YELLOW, alpha: away > 0 ? 0.55 + 0.35 * Math.sin(T * 14) : 0.28 });
+
+    const p = this.w.get(h.data.owner);
+    const pg = this.pips.clear();
+    if (p) {
+      const out = new Set(beesOf(this.w, p).map((b) => b.data.slot));
+      (p.data.slots as { down: number }[]).forEach((s, i) => {
+        pg.circle(x - 12 + i * 12, y - 72, 4).fill(!out.has(i) && s.down <= 0 ? YELLOW : 0x5a5f78).stroke({ width: 1.5, color: DARK });
+      });
+    }
+    const wg = this.warn.clear();
+    this.label.visible = away > 0;
+    if (away > 0) {
+      const k = away / HIVE_LEAVE;
+      wg.moveTo(x, y - 74).arc(x, y - 34, 40, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).stroke({ width: 5, color: BAD });
+      this.label.text = `packing up in ${Math.max(0, HIVE_LEAVE - away).toFixed(1)} s`;
+      this.label.position.set(x, y - 84);
+    }
+  }
+}
+
+export class KeeperView implements View {
+  root = new Container();
+  cls = 'bee';
+  private ghost = new Graphics();
+  private outer = new Container();
+  private inner = new Container();
+  private trail = new Graphics();
+  private label: Text;
+
+  constructor(art: Art, private w: World) {
+    this.inner.addChild(dropletSprite(art.hero), dropletSprite(art.face));
+    this.outer.addChild(this.inner);
+    this.label = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 12, fill: YELLOW, stroke: { color: DARK, width: 3.5, join: 'round' } } });
+    this.label.anchor.set(0.5, 1);
+    this.root.addChild(this.trail, this.ghost, this.outer, this.label);
+  }
+
+  sync(p: Entity, x: number, y: number, T: number) {
+    const d = p.data;
+    syncDroplet(this.outer, this.inner, p, x, y, T);
+    const tr = this.trail.clear();
+    if (d.dead <= 0 && d.dash > 0) {
+      for (const o of [-48, -30, -12]) tr.moveTo(x - d.dashDir * 20, y + o).lineTo(x - d.dashDir * 70, y + o);
+      tr.stroke({ width: 5, color: 0xc9ecff, alpha: 0.5, cap: 'round' });
+    }
+
+    // Show what A would do right now.
+    const g = this.ghost.clear();
+    this.label.visible = false;
+    if (d.dead > 0) return;
+    const t = keeperTarget(this.w, p);
+    const hive = hiveOf(this.w, p);
+    if (t.act === 'hive' && p.ground) {
+      dashedEllipse(g, x, p.ground.y, HIVE_RX, HIVE_RY, 5);
+      g.stroke({ width: 2, color: YELLOW, alpha: 0.45 });
+    }
+    if (t.act === 'grab') {
+      const b = this.w.get(t.bee!);
+      if (b) {
+        dashedEllipse(g, b.x, b.y - 22, 42, 30, 5);
+        g.stroke({ width: 2.5, color: YELLOW });
+      }
+    }
+    if (t.act === 'set' || t.act === 'still' || t.act === 'fly') {
+      const s = setSpot(p);
+      const col = inRing(hive, s.x, s.y - 22) ? YELLOW : BAD;
+      dashedEllipse(g, s.x, s.y - 22, 33, 21, 5);
+      g.stroke({ width: 2, color: col, alpha: 0.9 });
+      if (t.act === 'still') g.rect(s.x - 8, s.y - 30, 6, 16).rect(s.x + 2, s.y - 30, 6, 16).fill(col).stroke({ width: 2, color: DARK });
+      else arrow(g, s.x + p.face * 40, s.y - 22, p.face, 0, 18, col);
+    }
+    if (t.act === 'swoop') {
+      const dir = Math.sign(d.inAx) || p.face;
+      arrow(g, x + dir * 30, y - 30, dir, 1, 30, inRing(hive, x + dir * 200, y) ? YELLOW : BAD);
+    }
+    if (t.act === 'throw' || t.act === 'toss') {
+      const dir = Math.sign(p.vx) || p.face;
+      if (t.act === 'toss') arrow(g, x, y - 100, 0, -1, 20, inRing(hive, x, y - 190) ? YELLOW : BAD);
+      else arrow(g, x + dir * 60, y - 40, dir, 0, 20, inRing(hive, x + dir * 120, y - 40) ? YELLOW : BAD);
+    }
+    if (t.label) {
+      this.label.visible = true;
+      this.label.text = 'A: ' + t.label;
+      this.label.style.fill = t.act === 'none' ? 0xc9d1e8 : YELLOW;
+      this.label.position.set(x, y - (d.carry ? 118 : 86));
+    }
+  }
+}
+

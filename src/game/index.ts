@@ -4,12 +4,14 @@ import { collisions } from './combat';
 import { TEST_FIELD } from './level';
 import { luchador } from './luchador';
 import { ballBehavior, canStandOn, pirate } from './pirate';
+import { beeBehavior, beekeeper, hiveBehavior } from './beekeeper';
 import { CLASSES, makePlayer, playerBehavior } from './player';
 import { makeCrate } from './props';
 import { makeZombie, zombieBehavior, zombieSpawner } from './zombie';
 
 CLASSES.lucha = luchador;
 CLASSES.pirate = pirate;
+CLASSES.bee = beekeeper;
 
 export interface Game {
   world: World;
@@ -22,6 +24,8 @@ export function createGame(seed = 1, grid = TEST_FIELD): Game {
   world.setBehavior('player', playerBehavior);
   world.setBehavior('zombie', zombieBehavior);
   world.setBehavior('ball', ballBehavior);
+  world.setBehavior('hive', hiveBehavior);
+  world.setBehavior('bee', beeBehavior);
   world.standRule = canStandOn;
   world.addSystem(collisions);
   world.addSystem(zombieSpawner(7));

@@ -17,9 +17,11 @@ export interface Flags {
   heavy?: boolean;
   /** Ignores gravity and tile collision (held objects, ghosts). Set by the engine. */
   noPhysics?: boolean;
+  /** Not shoved by blasts or flying objects (it moves itself, like a bee). */
+  noPush?: boolean;
 }
 
-export type Kind = 'player' | 'zombie' | 'crate' | 'ball';
+export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee';
 
 export interface Entity {
   id: number;

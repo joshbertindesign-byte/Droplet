@@ -73,6 +73,10 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       reloadMax: 1,
       kick: 0,
       aim: 0.7,
+      // beekeeper
+      hive: 0,
+      carry: 0,
+      slots: [0, 1, 2].map(() => ({ hp: 100, down: 0 })),
       heat: 0,
       heatT: 0,
       swing: -1,

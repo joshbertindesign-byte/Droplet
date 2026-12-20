@@ -2,6 +2,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { MAX_BALLS } from '../game/pirate';
+import { beesOf } from '../game/beekeeper';
 import { OUTLINE } from './art';
 
 /** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
@@ -40,6 +41,18 @@ export class Hud {
         if (i < MAX_BALLS - out) g.circle(x, 37, 6).fill(0x2f3448).stroke({ width: 2, color: OUTLINE });
         else g.circle(x, 37, 6).fill({ color: OUTLINE, alpha: 0.3 }).stroke({ width: 2, color: OUTLINE });
       }
+      return;
+    }
+
+    if (p.data.cls === 'bee') {
+      // One pip per bee: full in the hive, hollow when out, red while it recovers.
+      const out = new Set(beesOf(w, p).map((b) => b.data.slot));
+      (p.data.slots as { hp: number; down: number }[]).forEach((s, i) => {
+        const x = 26 + i * 22;
+        if (s.down > 0) g.circle(x, 40, 7).fill(0xff6b6b).stroke({ width: 2, color: OUTLINE });
+        else if (out.has(i)) g.circle(x, 40, 7).fill({ color: OUTLINE, alpha: 0.3 }).stroke({ width: 2, color: 0xffd84a });
+        else g.circle(x, 40, 7).fill(0xffd84a).stroke({ width: 2, color: OUTLINE });
+      });
       return;
     }
 
