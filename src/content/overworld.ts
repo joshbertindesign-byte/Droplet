@@ -212,6 +212,8 @@ export const OVERWORLD: Area = {
     {"kind":"decor","t":"house","x":2300,"y":1360,"w":210,"col":"#f8edc2","rc":"#c9893a"},
     {"kind":"bank","x":2665,"y":1360},
     {"kind":"door","id":"dewdrop-cave","to":"cave-mouth","x":2575,"y":1360,"needs":"cave-open","sealed":"Sealed. Elder Drip might know something.","label":"enter the cave"},
+    {"kind":"golem","zone":"stone-hollow","name":"Stone Golem","x":6080,"y":1520},
+    {"kind":"golem","zone":"old-quarry","name":"Quarry Golem","power":1.6,"size":1.2,"x":8160,"y":1520},
     {"kind":"giver","id":"elder","name":"Elder Drip","x":1905,"y":1360,"face":-1,"idle":"Thank you again, little drop. The caves are quieter now."},
     {"kind":"bank","x":5010,"y":960},
     {"kind":"bank","x":7500,"y":720},

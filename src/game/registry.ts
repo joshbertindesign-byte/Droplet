@@ -29,6 +29,13 @@ export interface RegionInfo {
   roosts: { x: number; y: number }[];
 }
 
+/**
+ * A special monster's own brain, run in place of a zombie's walk while it's on its
+ * feet. Return true if it decided what to do this tick (false: walk as usual).
+ * A zombie uses one when its data.ai names it.
+ */
+export type MonsterAI = (w: World, m: Entity, dt: number) => boolean;
+
 /** Summons a boss over a floor at height `floorY`, free to fly between x0 and x1. */
 export type BossMaker = (w: World, x: number, floorY: number, arena: { x0: number; x1: number }) => Entity;
 
@@ -58,6 +65,8 @@ export interface Feature {
   onKill?: ((w: World, e: Entity) => void)[];
   /** Called just before a player goes through a door (let go of things that can't come along). */
   onTravel?: ((w: World, p: Entity) => void)[];
+  /** Monster brains by name (see MonsterAI): the brute's grab-and-throw, the shieldbearer's shield. */
+  ai?: Record<string, MonsterAI>;
   /** Bosses that can be summoned by name (by an altar, or a quest in a boss's lair). */
   bosses?: Record<string, BossMaker>;
   /** Anything else to set up on a new world. */
@@ -76,6 +85,7 @@ export const COMMANDS: Record<string, (w: World, p: Entity, args: string[]) => v
 export const ON_KILL: ((w: World, e: Entity) => void)[] = [];
 export const ON_TRAVEL: ((w: World, p: Entity) => void)[] = [];
 export const BOSSES: Record<string, BossMaker> = {};
+export const MONSTER_AI: Record<string, MonsterAI> = {};
 
 /** Run a menu command for a player (inside the simulation, so it works the same online). */
 export function runCommand(w: World, p: Entity, cmd: string) {
@@ -100,6 +110,7 @@ export function register(f: Feature) {
   ON_KILL.push(...(f.onKill ?? []));
   ON_TRAVEL.push(...(f.onTravel ?? []));
   Object.assign(BOSSES, f.bosses);
+  Object.assign(MONSTER_AI, f.ai);
 }
 
 /** Put every registered feature's behaviours and systems into a world. */

@@ -92,7 +92,7 @@ export class Hud {
     }
 
     // A boss nearby: its name, health and stagger.
-    const boss = w.ents.find((e) => e.kind === 'boss' && !e.gone && Math.abs(e.x - p.x) < 1400 && Math.abs(e.y - p.y) < 800);
+    const boss = w.ents.find((e) => e.flags.boss && !e.gone && Math.abs(e.x - p.x) < 1400 && Math.abs(e.y - p.y) < 800);
     if (boss) {
       const cx = screenW / uiScale / 2;
       const bw = 360;

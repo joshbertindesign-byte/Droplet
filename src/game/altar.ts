@@ -181,6 +181,7 @@ export const bossBehavior: Behavior = {
       d.state = 'down';
       d.bt = 5;
       d.stag = 0;
+      d.slammed = false;
       m.vy = 0;
       w.emit({ t: 'float', x: m.x, y: m.y - 160, text: 'She is down! Hit her now!', color: COLORS.gold, size: 22 });
       w.emit({ t: 'shake', s: 0.3 });
