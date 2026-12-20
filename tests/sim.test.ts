@@ -1745,6 +1745,28 @@ describe('the pirate Gunner path', () => {
     expect(maxBalls(p)).toBe(3); // shadows don't count toward the limit
   });
 
+  it('grape shot is never red hot and gets no shadows', () => {
+    const old = GUNNER.hotChance;
+    GUNNER.hotChance = 1;
+    try {
+      const { w, p } = setup(['hotshot', 'deck', 'grape', 'through', 'shadow']);
+      shoot(w, p, 5);
+      run(w, 30);
+      const b = balls(w);
+      expect(b.length).toBe(GUNNER.grapeCount);
+      expect(b.some((q) => q.data.hot || q.data.shadow)).toBe(false);
+      // A normal ball still gets both.
+      run(w, 200);
+      shoot(w, p, 40);
+      run(w, 30);
+      const n = balls(w).filter((q) => !q.data.grape);
+      expect(n.some((q) => q.data.hot)).toBe(true);
+      expect(n.some((q) => q.data.shadow)).toBe(true);
+    } finally {
+      GUNNER.hotChance = old;
+    }
+  });
+
   it('Crack-Shot: the cannon reloads much faster', () => {
     const plain = setup();
     shoot(plain.w, plain.p, 60);
@@ -1759,6 +1781,6 @@ describe('the pirate Gunner path', () => {
       shoot(w, p, i % 2 ? 5 : 40);
       run(w, 25);
     }
-    expect(balls(w).length).toBeGreaterThan(10);
+    expect(balls(w).length).toBeGreaterThan(6);
   });
 });

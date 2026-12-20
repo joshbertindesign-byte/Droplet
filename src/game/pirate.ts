@@ -17,13 +17,13 @@ import { hasSkill, type PlayerClass } from './player';
  * ball takes the "roll" skill.
  *
  * Gunner path skills (each builds on the last; none takes away what already happens):
- *   hotshot   some balls come out red hot and hit harder
+ *   hotshot   some balls come out red hot and hit harder (never grape shot)
  *   deck      one more ball on the field
  *   grape     the smallest charge (a quick tap) fires a fan of small grape shot
  *             instead of one small ball: weaker hits, more knock-back
  *   through   start a charge holding ↓ while on a platform or in the air: the shot
  *             goes straight down, through platforms, to the ground below
- *   shadow    a shadow ball trails behind every shot: weaker, less knock-back
+ *   shadow    a shadow ball trails behind every ball: weaker, less knock-back (not grape shot)
  *   crack     the cannon reloads much faster
  */
 export const GUNNER = {
@@ -140,11 +140,12 @@ function fire(w: World, p: Entity) {
       shots.push({ k: 0, r: 8, life: 1.2, x: s.x, y: p.y - 30, vx: Math.cos(a) * v * p.face, vy: -Math.sin(a) * v });
     }
   } else shots.push(s);
-  const hot = hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
+  // Grape shot stays plain: never red hot, and no shadows (together they shredded everything).
+  const hot = !grape && hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
   for (const shot of shots) {
     spawnBall(w, p, shot, { grape, hot, through: down });
     // A shadow ball follows the same path a moment later.
-    if (hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: shot, grape, through: down });
+    if (!grape && hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: shot, through: down });
   }
   if (hot) w.emit({ t: 'float', x: p.x + p.face * 50, y: p.y - 80, text: 'hot shot!', color: 0xff6b3d, size: 16 });
   // Oldest ball goes when there are too many.
@@ -195,7 +196,7 @@ export const pirate: PlayerClass = {
     // Shadow balls waiting to follow their shot.
     if (d.shadows?.length) {
       for (const q of d.shadows) q.t -= dt;
-      for (const q of d.shadows.filter((q: { t: number }) => q.t <= 0)) spawnBall(w, p, q.spec, { shadow: true, grape: q.grape, through: q.through });
+      for (const q of d.shadows.filter((q: { t: number }) => q.t <= 0)) spawnBall(w, p, q.spec, { shadow: true, through: q.through });
       d.shadows = d.shadows.filter((q: { t: number }) => q.t > 0);
     }
     d.kick = Math.max(0, d.kick - dt);

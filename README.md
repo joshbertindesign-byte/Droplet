@@ -252,15 +252,17 @@ on each other, and no skill ever takes away something you could already do.
 Points are free for testing (K).
 
 **Pirate, Gunner path** (real, in order; tuning numbers in `GUNNER`, `game/pirate.ts`):
-1. **Hot-Shot**: a quarter of your shots come out red hot and hit 1.5× harder.
+1. **Hot-Shot**: a quarter of your cannonballs come out red hot and hit 1.5× harder.
 2. **Deck Storage**: 4 balls on the field instead of 3.
 3. **Grape Shot**: a quick tap fires a fan of 5 small shot (weaker, more
    knock-back). Longer charges fire balls as before.
 4. **Through the Deck**: hold ↓ as you start charging, standing on a platform or
    in the air, and the shot fires straight down through platforms to the ground.
    On solid ground ↓ still fires the low skimming shot.
-5. **Shadow Shell**: a shadow ball follows every shot along the same path
+5. **Shadow Shell**: a shadow ball follows every cannonball along the same path
    (half the hit, less knock-back; it doesn't count toward your balls).
+
+Grape shot is never red hot and gets no shadows: with both it shredded everything.
 6. **Crack-Shot**: the cannon reloads in about a third of the time.
 
 The pirate's "Roll me down" (riding rolling balls) sits in Path B; the rest of

@@ -68,11 +68,11 @@ export const SKILL_TREES: Record<string, SkillPath[]> = {
       name: 'Gunner',
       rowGate: 0,
       skills: [
-        { id: 'hotshot', name: 'Hot-Shot', desc: 'Some of your shots come out red hot and hit harder.', ranks: 1, row: 0, col: 0.5, real: true },
+        { id: 'hotshot', name: 'Hot-Shot', desc: 'Some of your cannonballs come out red hot and hit harder. Grape shot is never red hot.', ranks: 1, row: 0, col: 0.5, real: true },
         { id: 'deck', name: 'Deck Storage', desc: 'One more cannonball on the field at once.', ranks: 1, row: 1, col: 0.5, requires: ['hotshot'], real: true },
         { id: 'grape', name: 'Grape Shot', desc: 'A quick tap fires a fan of small grape shot instead of one small ball: weaker hits, more knock-back. Longer charges fire balls as usual.', ranks: 1, row: 2, col: 0.5, requires: ['deck'], real: true },
         { id: 'through', name: 'Through the Deck', desc: 'Hold ↓ as you start charging, on a platform or in the air: the shot fires straight down through platforms.', ranks: 1, row: 3, col: 0.5, requires: ['grape'], real: true },
-        { id: 'shadow', name: 'Shadow Shell', desc: 'A shadow ball trails behind every shot: weaker hits, less knock-back.', ranks: 1, row: 4, col: 0.5, requires: ['through'], real: true },
+        { id: 'shadow', name: 'Shadow Shell', desc: 'A shadow ball trails behind every cannonball: weaker hits, less knock-back. Grape shot gets no shadows.', ranks: 1, row: 4, col: 0.5, requires: ['through'], real: true },
         { id: 'crack', name: 'Crack-Shot', desc: 'The cannon reloads much faster.', ranks: 1, row: 5, col: 0.5, requires: ['shadow'], real: true },
       ],
     },
