@@ -130,7 +130,7 @@ describe('luchador', () => {
 
 describe('the whole game', () => {
   function randomRun(seed: number, ticks: number) {
-    const { world, playerId } = createGame(seed);
+    const { world, playerId } = createGame(seed, TEST_AREA);
     const r = new Rng(seed * 31);
     let inp = emptyInput();
     for (let i = 0; i < ticks; i++) {
@@ -166,7 +166,7 @@ describe('the whole game', () => {
   });
 
   it('steps fast enough to leave room for drawing', () => {
-    const { world } = createGame(5);
+    const { world } = createGame(5, TEST_AREA);
     const t0 = performance.now();
     for (let i = 0; i < 3000; i++) {
       world.step();
@@ -500,7 +500,7 @@ describe('burrows', () => {
   });
 
   it('the full game places burrows and starts a new cycle after a calm spell', () => {
-    const { world } = createGame(9);
+    const { world } = createGame(9, TEST_AREA);
     run(world, 2);
     expect(burrowsIn(world, 'meadow').length).toBeGreaterThanOrEqual(3);
   });
@@ -802,7 +802,7 @@ describe('altar edge cases', () => {
 });
 
 import { strandedSurfaces } from '../src/game/levelcheck';
-import { TEST_FIELD } from '../src/game/level';
+import { TEST_AREA, TEST_FIELD } from '../src/content/testField';
 
 describe('level layout', () => {
   it('every spot in the test field can be reached and left on foot, even carrying a chest', () => {
@@ -818,7 +818,7 @@ describe('level layout', () => {
 
 describe('level layout, played', () => {
   function climb(startX: number, dir: 1 | -1, carryChest: boolean, ticks = 60 * 20) {
-    const { world: w, playerId } = createGame(4);
+    const { world: w, playerId } = createGame(4, TEST_AREA);
     for (const e of w.ents) if (e.kind === 'burrow' || e.kind === 'barrel') e.gone = true;
     w.state.regions = [];
     const p = w.get(playerId)!;
@@ -842,5 +842,180 @@ describe('level layout, played', () => {
   it('carrying a chest, you can climb out of the low middle both ways', () => {
     expect(climb(2700, -1, true).x).toBeLessThan(1500);
     expect(climb(2700, 1, true).x).toBeGreaterThan(3500);
+  });
+});
+
+import { OVERWORLD } from '../src/content/overworld';
+
+describe('the overworld', () => {
+  it('every spot can be reached and left on foot, even carrying a chest', () => {
+    const map = new TileMap(OVERWORLD.grid, OVERWORLD.ledges);
+    const st = OVERWORLD.start!;
+    const s0 = map.surfaces.find((s) => s.floor && st.x >= s.x && st.x <= s.x + s.w && s.y === st.y)!;
+    expect(s0).toBeTruthy();
+    const { unreachable, trapped } = strandedSurfaces(map, s0);
+    const show = (l: typeof unreachable) => l.map((s) => `${s.floor ? 'ground' : s.style ?? 'ledge'} x${Math.round(s.x)}-${Math.round(s.x + s.w)} y${s.y}`);
+    expect(show(unreachable)).toEqual([]);
+    expect(show(trapped)).toEqual([]);
+  });
+});
+
+import { BANK_SIZE, bankOf } from '../src/game/bank';
+import { spikeOut } from '../src/game/spikes';
+import { townAt, zones } from '../src/game/towns';
+
+describe('the overworld game', () => {
+  const fresh = () => {
+    const g = createGame(21);
+    run(g.world, 2);
+    return { w: g.world, p: g.world.get(g.playerId)! };
+  };
+
+  it('builds the whole map from data: towns, regions, banks, adventurers, altar, scenery', () => {
+    const { w, p } = fresh();
+    expect(zones(w).filter((z) => z.town).map((z) => z.name)).toEqual(['Dewdrop Village', 'Crossroads Camp', 'Lookout Outpost']);
+    expect((w.state.regions as unknown[]).length).toBe(5);
+    const count = (k: string) => w.ents.filter((e) => e.kind === k).length;
+    expect(count('bank')).toBe(3);
+    expect(count('npc')).toBe(9);
+    expect(count('altar')).toBe(1);
+    expect(count('decor')).toBeGreaterThan(20);
+    expect(townAt(w, p.x, p.y - 10)?.name).toBe('Dewdrop Village');
+  });
+
+  it('runs two minutes of random play across the map without breaking', () => {
+    const { world, playerId } = createGame(5);
+    const r = new Rng(77);
+    let inp = emptyInput();
+    for (let i = 0; i < 60 * 120; i++) {
+      if (i % 15 === 0) {
+        inp = emptyInput();
+        inp.ax = r.pick([-1, 1, 1]);
+        for (const k of ['jump', 'action', 'sig', 'dash', 'use'] as const) inp.pressed[k] = r.chance(0.3);
+        inp.pressed.swap = r.chance(0.02);
+        inp.action = r.chance(0.4);
+        inp.down = r.chance(0.1);
+        world.step(new Map([[playerId, inp]]));
+      } else world.step(new Map([[playerId, { ...inp, pressed: emptyInput().pressed }]]));
+      world.events.length = 0;
+    }
+    for (const e of world.ents) for (const v of [e.x, e.y, e.vx, e.vy]) expect(Number.isFinite(v)).toBe(true);
+  });
+
+  it("monsters won't walk into a town", () => {
+    const { w, p } = fresh();
+    p.x = 3000; // out of the way
+    const z = makeZombie(w, 1460, 1360, false);
+    z.spawn = 0;
+    z.data.dir = 1;
+    z.face = 1;
+    run(w, 60 * 10);
+    expect(townAt(w, z.x, z.y - 10)).toBeUndefined();
+  });
+
+  it('you respawn at the last town you stood in', () => {
+    const { w, p } = fresh();
+    p.x = p.px = 4500;
+    p.y = p.py = 900;
+    run(w, 90);
+    expect(townAt(w, p.x, p.y - 10)?.name).toBe('Crossroads Camp');
+    p.data.inv = 0;
+    p.hp = 1;
+    hurtPlayer(w, p, 10, 1, 0, 0, 0);
+    run(w, 120);
+    expect(townAt(w, p.x, p.y - 10)?.name).toBe('Crossroads Camp');
+  });
+
+  it('the bank: carry a chest to a counter to bank it, then take it out or swap keys', () => {
+    const { w, p } = fresh();
+    const counter = w.ents.find((e) => e.kind === 'bank' && townAt(w, e.x, e.y - 10)?.name === 'Dewdrop Village')!;
+    p.x = p.px = counter.x - 20;
+    p.y = p.py = counter.y;
+    for (const e of w.ents) if (e.kind === 'npc') e.gone = true;
+    const c = makeChest(w, p.x, p.y, 2, p.id);
+    p.data.chest = c.id;
+    c.heldBy = p.id;
+    run(w, 2);
+    run(w, 1, p.id, press('use'));
+    expect(bankOf(p).chests).toEqual([2]);
+    expect(w.ents.includes(c)).toBe(false);
+    // take it back out
+    w.step(new Map([[p.id, { ...emptyInput(), cmds: ['bank:take:0'] }]]));
+    expect(bankOf(p).chests).toEqual([]);
+    expect(w.ents.some((e) => e.kind === 'chest' && e.data.tier === 2)).toBe(true);
+    // keys between ring and bank
+    p.data.keys = [0, 1];
+    w.step(new Map([[p.id, { ...emptyInput(), cmds: ['bank:keyIn:1'] }]]));
+    expect(p.data.keys).toEqual([0]);
+    expect(p.data.bankKeys[1]).toBe(1);
+    w.step(new Map([[p.id, { ...emptyInput(), cmds: ['bank:keyOut:1'] }]]));
+    expect(p.data.keys).toEqual([0, 1]);
+  });
+
+  it(`the bank holds ${BANK_SIZE} chests, and the same bank is in every town`, () => {
+    const { w, p } = fresh();
+    bankOf(p).chests = [0, 0, 0, 0, 0];
+    const counters = w.ents.filter((e) => e.kind === 'bank');
+    const far = counters.find((e) => townAt(w, e.x, e.y - 10)?.name === 'Lookout Outpost')!;
+    p.x = p.px = far.x - 20;
+    p.y = p.py = far.y;
+    const c = makeChest(w, p.x, p.y, 1, p.id);
+    p.data.chest = c.id;
+    c.heldBy = p.id;
+    run(w, 2);
+    run(w, 1, p.id, press('use'));
+    expect(bankOf(p).chests.length).toBe(BANK_SIZE);
+    expect(p.data.chest).toBe(c.id); // still carrying it
+  });
+
+  it("monster types that aren't ported yet fall back to zombies instead of breaking", () => {
+    const { w } = fresh();
+    const hollow = (w.state.regions as { def: { id: string; types: string[] } }[]).find((r) => r.def.id === 'stone-hollow')!;
+    expect(hollow.def.types).toContain('brute');
+    const b = w.ents.find((e) => e.kind === 'burrow' && e.data.region === 'stone-hollow');
+    if (b) {
+      b.data.type = 'brute';
+      b.data.state = 'open';
+      b.data.spawnT = 0;
+      const p = w.ents.find((e) => e.kind === 'player')!;
+      p.x = b.x;
+      p.y = b.y;
+      p.data.inv = 1e9;
+      run(w, 5);
+      expect(w.ents.some((e) => e.kind === 'zombie' && e.data.burrow === b.id)).toBe(true);
+    }
+  });
+
+  it('adventurers stay in their town', () => {
+    const { w } = fresh();
+    run(w, 60 * 30);
+    for (const n of w.ents.filter((e) => e.kind === 'npc')) expect(townAt(w, n.x, n.y - 10)?.id ?? '(outside) ' + n.data.name).toBe(n.data.zone);
+  });
+});
+
+describe('spikes', () => {
+  it('thorns come out about half the time, each tile on its own timer', () => {
+    let out = 0;
+    for (let t = 0; t < 60; t += 0.05) if (spikeOut(3, 5, t) > 0.7) out++;
+    expect(out / (60 / 0.05)).toBeGreaterThan(0.4);
+    expect(out / (60 / 0.05)).toBeLessThan(0.6);
+    expect(spikeOut(3, 5, 2.5)).not.toBe(spikeOut(4, 5, 2.5));
+  });
+
+  it('touching an extended spike wall hurts; a monster thrown into one takes extra damage', () => {
+    const grid = `
+..........
+..........
+.........^
+.........^
+##########
+`;
+    const { world: w, playerId } = createGame(3, { id: 't', name: 't', grid, start: { x: 300, y: 160 } });
+    const p = w.get(playerId)!;
+    p.data.inv = 0;
+    // walk into the wall at a moment the bottom tile's thorns are out (give up after 10 s)
+    for (let i = 0; i < 600 && spikeOut(9, 3, w.time) < 0.9; i++) run(w, 1);
+    for (let i = 0; i < 40 && p.hp === 100; i++) w.step(new Map([[p.id, { ...emptyInput(), ax: 1 }]]));
+    expect(p.hp).toBeLessThan(100);
   });
 });

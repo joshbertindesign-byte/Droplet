@@ -5,9 +5,11 @@ import type { Art } from './art';
 import { DebugOverlay } from './debug';
 import { Fx } from './fx';
 import { Hud } from './hud';
-import { drawTerrain, Sky } from './scene';
-import { makeView, type View } from './views';
+import { Spikes, Sky, Terrain } from './scene';
+import { BACK_KINDS, makeView, type View } from './views';
+import './worldviews';
 import { SkillPanel } from './skillpanel';
+import { ListMenu } from './listmenu';
 
 /** The game always shows at least this much of the world; extra screen shows extra world. */
 const MIN_VIEW_W = 960;
@@ -17,7 +19,10 @@ export class Renderer {
   readonly app: Application;
   readonly debug = new DebugOverlay();
   readonly skills = new SkillPanel();
+  readonly menu = new ListMenu();
   private sky = new Sky();
+  private terrain: Terrain;
+  private spikes: Spikes;
   private cam = new Container();
   private entLayer = new Container();
   private fx = new Fx();
@@ -30,8 +35,10 @@ export class Renderer {
 
   constructor(app: Application, private world: World, private art: Art, private playerId: number) {
     this.app = app;
-    this.cam.addChild(drawTerrain(world.map), this.fx.under, this.entLayer, this.fx.over, this.debug.world);
-    app.stage.addChild(this.sky.root, this.cam, this.hud.root, this.skills.root, this.debug.screen);
+    this.terrain = new Terrain(world.map);
+    this.spikes = new Spikes(world.map);
+    this.cam.addChild(this.terrain.root, this.spikes.g, this.fx.under, this.entLayer, this.fx.over, this.debug.world);
+    app.stage.addChild(this.sky.root, this.cam, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
   }
 
   event(ev: SimEvent) {
@@ -74,6 +81,8 @@ export class Renderer {
     this.cam.scale.set(k);
     this.cam.position.set(Math.round((-this.camX + sx) * k), Math.round((-this.camY + sy) * k));
     this.sky.draw(this.camX, this.camY, viewW, viewH, k, w.map.height, this.T);
+    this.terrain.cull(this.camX, this.camX + viewW);
+    this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
 
     // Entities: create views for new ones, drop views for removed ones.
     const seen = new Set<number>();
@@ -88,10 +97,13 @@ export class Renderer {
       if (!v) {
         v = makeView(e, this.art, w);
         this.views.set(e.id, v);
-        if (e.kind === 'hive' || e.kind === 'burrow' || e.kind === 'altar') this.entLayer.addChildAt(v.root, 0);
+        if (BACK_KINDS.has(e.kind)) this.entLayer.addChildAt(v.root, 0);
         else this.entLayer.addChild(v.root);
       }
-      v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
+      // Only draw what's near the screen.
+      const near = e.x > this.camX - 400 && e.x < this.camX + viewW + 400 && e.y > this.camY - 400 && e.y < this.camY + viewH + 500;
+      v.root.visible = near;
+      if (near) v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
     }
     for (const [id, v] of this.views)
       if (!seen.has(id)) {
@@ -105,6 +117,7 @@ export class Renderer {
 
     this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh);
     this.skills.draw(p, sw, sh);
+    this.menu.draw(p, sw, sh);
     this.debug.draw(w, this.playerId, dt, simMs, sw);
   }
 }

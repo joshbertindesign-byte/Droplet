@@ -4,6 +4,8 @@
 // Each character is one 40-pixel tile. Rows can be different lengths.
 // Monsters come out of burrows, which appear on their own inside a region.
 
+import type { Area } from './types';
+
 export const TEST_FIELD = `
 ................................................................................................
 ................................................................................................
@@ -25,9 +27,10 @@ export const TEST_FIELD = `
 ################################################################################################
 `;
 
-import type { RegionDef } from './regions';
-
-/** The test field is one region, the whole map. */
-export const TEST_REGIONS = (width: number, height: number): RegionDef[] => [
-  { id: 'meadow', name: 'Test Meadow', x0: 0, x1: width, y0: 0, y1: height, types: ['zombie', 'big'], base: 3 },
-];
+/** The small test field: one region covering the whole map. */
+export const TEST_AREA: Area = {
+  id: 'test',
+  name: 'Test field',
+  grid: TEST_FIELD,
+  zones: [{ id: 'meadow', name: 'Test Meadow', x0: 0, x1: 96 * 40, y0: 0, y1: 18 * 40, types: ['zombie', 'big'], base: 3, toughness: 1 }],
+};

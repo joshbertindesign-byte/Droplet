@@ -1,67 +1,50 @@
+import type { Area } from '../content/types';
+import { OVERWORLD } from '../content/overworld';
 import { TileMap } from '../sim/tiles';
 import { World } from '../sim/world';
-import { collisions, ON_DESTROY } from './combat';
-import { TEST_FIELD, TEST_REGIONS } from './level';
-import { addRegion, burrowBehavior, ON_SEAL, pickupBehavior, regionSystem, sackBehavior } from './regions';
-import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, itemBehavior, keyBehavior } from './loot';
-import { altarBehavior, batBehavior, bossBehavior, bossDefeated, makeAltar, maybeDropToken, rockBehavior } from './altar';
-import { luchador } from './luchador';
-import { ballBehavior, canStandOn, pirate } from './pirate';
-import { beeBehavior, beekeeper, hiveBehavior } from './beekeeper';
-import { CLASSES, makePlayer, playerBehavior } from './player';
-import { makeCrate } from './props';
-import { makeZombie, zombieBehavior } from './zombie';
+import { ALL_FEATURES } from './features';
+import { canStandOn } from './pirate';
+import { makePlayer } from './player';
+import { addRegion } from './regions';
+import { installFeatures, MARKERS, spawn } from './registry';
+import { zones } from './towns';
 
-CLASSES.lucha = luchador;
-CLASSES.pirate = pirate;
-CLASSES.bee = beekeeper;
-ON_DESTROY.barrel = barrelBroken;
-ON_DESTROY.boss = bossDefeated;
-ON_SEAL.push(maybeDropToken);
+export { ALL_FEATURES };
 
 export interface Game {
   world: World;
   playerId: number;
 }
 
-/** Builds a world from a level grid, with the game's rules plugged in. */
-export function createGame(seed = 1, grid = TEST_FIELD): Game {
-  const world = new World(new TileMap(grid), seed);
-  world.setBehavior('player', playerBehavior);
-  world.setBehavior('zombie', zombieBehavior);
-  world.setBehavior('ball', ballBehavior);
-  world.setBehavior('hive', hiveBehavior);
-  world.setBehavior('bee', beeBehavior);
+/**
+ * Builds a world from an area (map, zones and objects, all data), with every
+ * registered feature plugged in.
+ */
+export function createGame(seed = 1, area: Area = OVERWORLD): Game {
+  const world = new World(new TileMap(area.grid, area.ledges), seed);
+  installFeatures(world);
   world.standRule = canStandOn;
-  world.setBehavior('burrow', burrowBehavior);
-  world.setBehavior('sack', sackBehavior);
-  world.setBehavior('pickup', pickupBehavior);
-  world.setBehavior('chest', chestBehavior);
-  world.setBehavior('item', itemBehavior);
-  world.setBehavior('barrel', barrelBehavior);
-  world.setBehavior('key', keyBehavior);
-  world.setBehavior('token', chestBehavior);
-  world.setBehavior('altar', altarBehavior);
-  world.setBehavior('boss', bossBehavior);
-  world.setBehavior('bat', batBehavior);
-  world.setBehavior('rock', rockBehavior);
-  world.addSystem(collisions);
-  world.addSystem(regionSystem);
-  world.addSystem(barrelSystem());
-  for (const r of TEST_REGIONS(world.map.width, world.map.height)) addRegion(world, r);
 
-  let playerId = 0;
-  for (const m of world.map.markers) {
-    if (m.ch === 'P') {
-      const p = makePlayer(world, m.x, m.y);
-      p.onGround = true;
-      playerId = p.id;
-    } else if (m.ch === 'z') {
-      const z = makeZombie(world, m.x, m.y, false);
-      z.spawn = 0;
-    } else if (m.ch === 'c') makeCrate(world, m.x, m.y);
-    else if (m.ch === 'A') makeAltar(world, m.x, m.y);
+  // Zones: towns are remembered; regions get burrows.
+  for (const z of area.zones ?? []) {
+    zones(world).push(z);
+    if (z.town) continue;
+    const roosts = world.map.ledges
+      .filter((l) => l.style === 'island' && l.x >= z.x0 - 40 && l.x < z.x1 && l.y > z.y0 - 40 && l.y < z.y1)
+      .map((l) => ({ x: l.x + l.w / 2, y: l.y + 36 }));
+    if (!roosts.length) for (let x = z.x0 + 120; x < z.x1 - 120; x += 260) roosts.push({ x, y: z.y0 + 40 });
+    addRegion(world, { id: z.id, name: z.name, x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, types: z.types ?? ['zombie'], base: z.base ?? 2, toughness: z.toughness ?? 1, roosts });
   }
-  if (!playerId) playerId = makePlayer(world, 80, 0).id;
-  return { world, playerId };
+
+  // Things placed by the grid's marker characters, then by the area's object list.
+  let start = area.start;
+  for (const m of world.map.markers) {
+    if (m.ch === 'P') start ??= { x: m.x, y: m.y };
+    else if (MARKERS[m.ch]) spawn(world, { kind: MARKERS[m.ch], x: m.x, y: m.y });
+  }
+  for (const o of area.objects ?? []) spawn(world, o);
+
+  const p = makePlayer(world, start?.x ?? 80, start?.y ?? 0);
+  p.onGround = true;
+  return { world, playerId: p.id };
 }

@@ -4,6 +4,7 @@ import { createGame } from './game';
 import { loadArt } from './render/art';
 import { Renderer } from './render/renderer';
 import { World } from './sim/world';
+import { MENUS } from './render/menus';
 
 async function boot() {
   const app = new Application();
@@ -21,6 +22,20 @@ async function boot() {
   const renderer = new Renderer(app, world, art, playerId);
   const input = new InputSource(window);
   input.onDebug = () => renderer.debug.toggle();
+  // Menus the game asks for (the bank): opened for this player only.
+  const menu = renderer.menu;
+  menu.send = (cmd) => input.queue(cmd);
+  const openMenu = (name: string) => {
+    const spec = MENUS[name];
+    if (!spec) return;
+    menu.show(spec);
+    input.startMenu((k) => {
+      const p = world.get(playerId);
+      if (p) menu.key(p, k);
+      if (!menu.open) input.menu = null;
+    });
+  };
+
   // Skill screen: K or the gamepad Start button.
   const panel = renderer.skills;
   panel.send = (cmd) => input.queue(cmd);
@@ -51,7 +66,9 @@ async function boot() {
       world.step(new Map([[playerId, input.take()]]));
       for (const ev of world.events) {
         if (ev.t === 'hitstop') hitstop = Math.max(hitstop, ev.s);
-        else renderer.event(ev);
+        else if (ev.t === 'menu') {
+          if (ev.player === playerId) openMenu(ev.menu);
+        } else renderer.event(ev);
       }
       world.events.length = 0;
       acc -= STEP;

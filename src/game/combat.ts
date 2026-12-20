@@ -1,6 +1,7 @@
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
+import { SPIKE } from '../sim/tiles';
 import { credit, hurtPlayer, power } from './player';
 
 export const COLORS = {
@@ -130,9 +131,10 @@ export function collisions(w: World, dt: number) {
     const k = thrower ? power(thrower) : 1;
     const alive = e.flags.hittable && e.hp > 0;
 
-    // Smacked into a wall.
+    // Smacked into a wall (thorns hurt a lot more).
     if (e.flying > 0 && e.wallHit > 300) {
-      if (alive) strike(w, e, pct(e, 0.15 * k), COLORS.grey, 18);
+      const spiked = e.wallTile === SPIKE;
+      if (alive) strike(w, e, pct(e, (spiked ? 0.35 : 0.15) * k), spiked ? 0xff8a5c : COLORS.grey, spiked ? 24 : 18);
       if (thrower) credit(thrower, 7);
       w.emit({ t: 'splat', x: e.x, y: e.y - 28, color: splatColor(e), n: 5 });
       w.emit({ t: 'hitstop', s: 0.04 });
@@ -195,8 +197,9 @@ function splatColor(e: Entity) {
   return e.flags.heavy ? COLORS.bigSlime : COLORS.slime;
 }
 
-/** What happens when a kind of thing is destroyed, beyond the splash (e.g. a barrel drops a key). */
-export const ON_DESTROY: Partial<Record<Entity['kind'], (w: World, e: Entity) => void>> = {};
+// What happens when a kind of thing is destroyed (e.g. a barrel drops its key) is in registry.ts.
+import { ON_DESTROY } from './registry';
+export { ON_DESTROY };
 
 function burst(w: World, e: Entity) {
   if (e.gone) return;

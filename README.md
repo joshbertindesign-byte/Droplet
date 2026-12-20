@@ -34,15 +34,62 @@ Then open the address it prints (usually http://localhost:5173).
 
 ```
 src/
-  sim/     The simulation. One physics engine every object lives in, stepped at a
-           fixed 60 Hz. No drawing, no DOM, no Math.random: it can run in a browser,
-           in tests, or later on a server for online play.
-  game/    The rules: classes, monsters, combat, the level.
-  render/  PixiJS drawing. Reads the simulation, never changes it.
-  client/  Keyboard and gamepad, turned into one input record per tick.
-  assets/  Art.
-tests/     Headless tests of the simulation.
+  sim/      The engine. One physics engine every object lives in, stepped at a
+            fixed 60 Hz. No drawing, no DOM, no Math.random: it can run in a browser,
+            in tests, or later on a server for online play.
+  game/     The rules, as Features (see below): classes, monsters, burrows, loot,
+            the altar, towns, the bank...
+  content/  The world, as data: maps, zones, and what's placed where.
+  render/   PixiJS drawing. Reads the simulation, never changes it.
+  client/   Keyboard and gamepad, turned into one input record per tick.
+  assets/   Art.
+tests/      Headless tests of the simulation and the maps.
 ```
+
+## Adding to the game
+
+The engine is built to grow without rewiring. There are three places things go:
+
+**Content (`src/content/`)** is the world as data. An `Area` is a tile grid plus
+ledges (planks, islands, roofs), zones (towns and monster regions), and a list of
+objects to place (`{ kind, x, y, ...settings }`). The overworld is
+`src/content/overworld.ts`; `src/content/types.ts` says what every field means.
+Adding a town, a region or a building is editing data.
+
+**Features (`src/game/registry.ts`, listed in `src/game/features.ts`)** are the
+rules. Each part of the game is one Feature object that says what it adds:
+
+| A Feature can add | For example |
+| --- | --- |
+| `behaviors` | how a kind of thing acts each tick (`zombie`, `bee`, `npc`) |
+| `systems` | world-wide rules (collisions, regions, spikes) |
+| `spawners` + `markers` | objects that level data can place, and grid characters for them |
+| `classes` | player classes |
+| `monsters` | monster types regions can use, by name |
+| `use` | what F does near something (bank, altar) |
+| `commands` | menu actions sent to the game (`bank:take:0`, `learn:roll`) |
+| `onDestroy`, `onSeal` | hooks (a barrel drops its key; a sealed burrow may drop a token) |
+
+Write a Feature in its own file, add it to the list in `features.ts`, and it's in.
+Features find each other's things by name at run time, so they don't need to
+import each other. A region can already list monster types that don't exist yet
+(`brute`, `shield`): until someone registers them, zombies stand in.
+
+**Looks (`src/render/`)**: each kind of thing registers a view by name in `VIEWS`
+(`views.ts`); scenery types are a table in `worldviews.ts` (`DECOR`), tile looks
+are in `scene.ts` (`TILE_LOOKS`), and menus the game can open are in `menus.ts`.
+Anything without a view shows as a labelled pink box, so nothing new is invisible.
+
+## The overworld
+
+`src/content/overworld.ts` is the toy's map: Sunny Meadow, Dewdrop Village,
+Bramble Ridge, Crossroads Camp, Stone Hollow, Windy Peaks, Lookout Outpost and the
+Old Quarry. Towns are safe: monsters turn back at the edge, nothing spawns inside,
+and you respawn at the last town you stood in. Each town has a bank counter (the
+same bank everywhere): F while carrying a chest banks it (5 chests), F otherwise
+opens the bank to take chests out or move keys between your ring and the bank.
+Other adventurers wander the towns and chat. Spike walls push their thorns out on a
+timer; touching them hurts, and a monster thrown into them takes far more damage.
 
 ## Adding something to the field
 
@@ -55,16 +102,21 @@ can do comes from its flags, not its type:
 | `hittable` | Takes damage from blows, flying objects and blasts |
 | `standable` | Others can stand on its top |
 | `heavy` | Thrown slower, pushed less |
+| `plug` | Plugs a burrow when resting on it |
+| `noPush` | Moves itself; blasts and flying things don't shove it |
+| `boss` | Knocks fill a stagger bar instead of moving it |
 
 `src/game/props.ts` makes a crate with no code of its own: just flags. It can
 already be grabbed, thrown, stood on, knocked around by blasts, and it hurts
 monsters it flies into. New objects (bees, cannonballs, chests, shields) start
 the same way and only add behaviour where they really differ.
 
-Levels are text grids in `src/game/level.ts`: `#` ground, `=` ledge, `P` start,
-`z` zombie, `c` crate. Keep every rise to at most 2 tiles (80 px): a jump
-rises about 3 tiles, but only just, and less while carrying a chest. A test
-(`src/game/levelcheck.ts`) fails if any spot can't be reached and left again.
+Maps are text grids (`src/content/`): `#` dirt, `%` stone, `^` spikes, `=` ledge,
+`P` start, `z` zombie, `c` crate, `A` boss altar. A jump rises about 3 tiles (125 px), but only 110 px
+while carrying a chest. So every spot must be reachable with steps of up to 120 px,
+and from every spot you must be able to get home carrying a chest, which means a
+way back with steps of 80 px (2 tiles) or less. A test (`src/game/levelcheck.ts`)
+fails and names the spot if a level breaks either rule.
 
 ## Burrows and regions
 

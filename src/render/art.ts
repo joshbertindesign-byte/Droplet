@@ -46,7 +46,19 @@ export interface Art {
   bigZombie: Texture;
   corpse: Texture;
   white: Texture;
+  /** Other adventurers, by tint name. */
+  tints: Record<string, Texture>;
 }
+
+/** Body colours for other adventurers: body, shadow, highlight. */
+export const TINTS: Record<string, [string, string, string]> = {
+  blue: ['#5694df', '#593e8a', '#b0ffe9'],
+  pink: ['#f08fb6', '#8a3e6a', '#ffe0ec'],
+  green: ['#7fd18a', '#2f6a3e', '#dcf7df'],
+  purple: ['#b49cf0', '#4e3e8a', '#ece4ff'],
+  orange: ['#f0b76a', '#8a5a2e', '#ffefd6'],
+  teal: ['#58d6c8', '#2f6a6a', '#dcfff7'],
+};
 
 export async function loadArt(): Promise<Art> {
   const [hero, face, zombie, bigZombie, corpse, white] = await Promise.all([
@@ -57,5 +69,8 @@ export async function loadArt(): Promise<Art> {
     raster(tint('#aab4a0', '#55604c', '#e4e8dc')),
     raster(tint('#ffffff', '#ffffff', '#ffffff').replaceAll('#000000', '#ffffff')),
   ]);
-  return { hero, face, zombie, bigZombie, corpse, white };
+  const tintNames = Object.keys(TINTS);
+  const tintTex = await Promise.all(tintNames.map((n) => raster(tint(...TINTS[n]), 256)));
+  const tints = Object.fromEntries(tintNames.map((n, i) => [n, tintTex[i]]));
+  return { hero, face, zombie, bigZombie, corpse, white, tints };
 }

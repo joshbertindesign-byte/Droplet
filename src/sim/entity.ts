@@ -25,7 +25,11 @@ export interface Flags {
   boss?: boolean;
 }
 
-export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee' | 'burrow' | 'sack' | 'pickup' | 'chest' | 'barrel' | 'key' | 'item' | 'bat' | 'boss' | 'rock' | 'altar' | 'token';
+/**
+ * What an entity is ('player', 'zombie', 'crate', ...). Any string: a new kind just
+ * needs a behaviour and a view registered for it (see game/registry.ts).
+ */
+export type Kind = string;
 
 export interface Entity {
   id: number;
@@ -51,8 +55,9 @@ export interface Entity {
   // Contact state, refreshed by the physics step.
   onGround: boolean;
   ground: Surface | null;
-  /** Speed at which it hit a wall this step (0 if none). */
+  /** Speed at which it hit a wall this step (0 if none), and the wall's tile type. */
   wallHit: number;
+  wallTile: number;
   /** Downward speed at which it landed this step (0 if none). */
   impact: number;
   /** Time left during which one-way ledges are ignored (drop-through). */
@@ -108,6 +113,7 @@ export function makeEntity(id: number, kind: Kind, x: number, y: number, init: P
     onGround: false,
     ground: null,
     wallHit: 0,
+    wallTile: 0,
     impact: 0,
     dropT: 0,
     dropFrom: null,

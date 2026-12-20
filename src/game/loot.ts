@@ -4,7 +4,7 @@ import { clamp } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { COLORS } from './combat';
 import { CLASSES } from './player';
-import { altarPrompt, altarUse } from './altar';
+import { USE_ACTIONS } from './registry';
 
 /**
  * Chests, keys and barrels.
@@ -93,8 +93,10 @@ const fittingKey = (p: Entity, tier: number) => {
 /** What F would do here, for the on-screen prompt. */
 export function usePrompt(w: World, p: Entity): string {
   if (p.data.dead > 0) return '';
-  const altar = altarPrompt(w, p);
-  if (altar) return altar;
+  for (const u of USE_ACTIONS) {
+    const s = u.prompt(w, p);
+    if (s) return s;
+  }
   const carried = w.get(p.data.chest);
   if (carried) return carried.kind === 'token' ? 'F set the token down · carry it to the altar' : 'F set the chest down';
   const c = nearChest(w, p);
@@ -108,7 +110,8 @@ export function usePrompt(w: World, p: Entity): string {
 /** F: pick up / set down / (with ↓) open. Later also doors, altars and people. */
 export function useAction(w: World, p: Entity, inp: Input) {
   const d = p.data;
-  if (altarUse(w, p)) return;
+  // Banks, altars and anything else that registered an F action come first.
+  for (const u of USE_ACTIONS) if (u.act(w, p, inp.down)) return;
   const carried = w.get(d.chest);
   if (carried) {
     d.chest = 0;
@@ -314,10 +317,14 @@ export function barrelSystem() {
         continue;
       }
       timers.set(p.id, mine < 6 ? 0 : 20);
-      const floors = w.map.surfaces.filter((s) => s.w >= 80);
+      // Barrels only appear out in regions (never in towns).
+      const regs = (w.state.regions ?? []) as { def: { x0: number; x1: number; y0: number; y1: number } }[];
+      const inRegion = (x: number, y: number) => !regs.length || regs.some((r) => x >= r.def.x0 && x < r.def.x1 && y >= r.def.y0 && y <= r.def.y1);
+      const floors = w.map.surfaces.filter((s) => s.w >= 80 && inRegion(s.x + s.w / 2, s.y));
       for (let tries = 0; tries < 20; tries++) {
         const s = w.rng.pick(floors);
         const x = w.rng.range(s.x + 24, s.x + s.w - 24);
+        if (!inRegion(x, s.y)) continue;
         if (Math.abs(x - p.x) < 300 && Math.abs(s.y - p.y) < 200) continue;
         if (w.ents.some((e) => (e.kind === 'barrel' || e.kind === 'burrow') && Math.abs(e.x - x) < 80 && e.y === s.y)) continue;
         makeBarrel(w, x, s.y, p.id);

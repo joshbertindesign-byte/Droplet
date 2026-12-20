@@ -17,6 +17,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
   const prevY = e.y;
   const wasGround = e.onGround;
   e.wallHit = 0;
+  e.wallTile = 0;
   e.impact = 0;
 
   // Horizontal: stop at the first solid column in the way.
@@ -29,6 +30,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
       if (map.solid(c, r)) {
         e.x = c * TS - R - 0.01;
         e.wallHit = Math.abs(e.vx);
+        e.wallTile = map.tile(c, r);
         e.vx *= -e.bounce;
         break;
       }
@@ -37,6 +39,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
       if (map.solid(c, r)) {
         e.x = (c + 1) * TS + R + 0.01;
         e.wallHit = Math.max(e.wallHit, Math.abs(e.vx));
+        e.wallTile = map.tile(c, r);
         e.vx *= -e.bounce;
         break;
       }

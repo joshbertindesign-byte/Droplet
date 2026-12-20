@@ -1,6 +1,7 @@
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { COLORS } from './combat';
+import type { Feature } from './registry';
 
 /**
  * Skill trees: three paths per class. Skills change how class abilities work,
@@ -104,7 +105,7 @@ function canForget(p: Entity, id: string): boolean {
   return path.skills.every((s) => !after[s.id] || (spentBelow(after, path, s.row) >= s.row * ROW_GATE && (s.requires ?? []).every((q) => (after[q] ?? 0) > 0)));
 }
 
-/** Commands from the skill screen. Runs inside the simulation, so it works the same online. */
+/** Commands from the skill screen ("learn:<id>", "forget:<id>"). Runs inside the simulation, so it works the same online. */
 export function runSkillCommand(w: World, p: Entity, cmd: string) {
   const [verb, id] = cmd.split(':');
   const f = findSkill(id);
@@ -122,3 +123,11 @@ export function runSkillCommand(w: World, p: Entity, cmd: string) {
     say(`${f.skill.name} ${r}/${f.skill.ranks}`);
   }
 }
+
+export const skillsFeature: Feature = {
+  name: 'skills',
+  commands: {
+    learn: (w, p, [id]) => runSkillCommand(w, p, `learn:${id}`),
+    forget: (w, p, [id]) => runSkillCommand(w, p, `forget:${id}`),
+  },
+};

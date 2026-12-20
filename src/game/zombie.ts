@@ -3,6 +3,7 @@ import { sign } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { hurtPlayer } from './player';
 import { defendBurrow } from './regions';
+import { monsterBlocked, wayOutOfTown } from './towns';
 
 /** Zombie droplets: shamble along their platform, chase you if you're on it, wind up and lunge. */
 export function makeZombie(w: World, x: number, y: number, big = w.rng.chance(0.2)): Entity {
@@ -22,6 +23,8 @@ export function makeZombie(w: World, x: number, y: number, big = w.rng.chance(0.
     data: { state: 'walk', st: 0, dir: 0, spd: big ? 30 : w.rng.range(42, 68), lungeCd: w.rng.range(1, 3) },
   });
 }
+
+const townAtP = (w: World, p: Entity) => !!wayOutOfTown(w, { ...p, y: p.y } as Entity);
 
 export const zombieBehavior: Behavior = {
   update(w, m, dt) {
@@ -80,7 +83,7 @@ function walk(w: World, m: Entity) {
   // Chase the nearest live player standing on the same platform.
   let target: Entity | null = null;
   for (const p of w.ents) {
-    if (p.kind !== 'player' || p.data.dead > 0 || !p.onGround || !p.ground) continue;
+    if (p.kind !== 'player' || p.data.dead > 0 || !p.onGround || !p.ground || townAtP(w, p)) continue;
     const same = p.ground === pl || (p.ground.ent !== undefined && p.ground.ent === pl.ent) || p.ground.id === pl.id;
     if (same && Math.abs(p.x - m.x) < 420 && Math.abs(p.y - m.y) < 70 && (!target || Math.abs(p.x - m.x) < Math.abs(target.x - m.x))) target = p;
   }
@@ -88,6 +91,10 @@ function walk(w: World, m: Entity) {
   let dir = target ? (Math.abs(dx) > 6 ? sign(dx) : 0) : d.dir || m.face;
   const nx = m.x + dir * 12;
   if (nx < pl.x + 30 || nx > pl.x + pl.w - 30) dir = target ? 0 : -dir;
+  // Towns are safe: turn back at the edge, and walk out if somehow inside.
+  const out = wayOutOfTown(w, m);
+  if (out) dir = out;
+  else if (monsterBlocked(w, m, dir)) dir = target ? 0 : -dir;
   if (!target) d.dir = dir;
   if (dir) m.face = dir as 1 | -1;
   m.vx = dir * d.spd * (target ? 1 : 0.5) * (0.6 + 0.4 * Math.abs(Math.sin(m.age * 4)));
