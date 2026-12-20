@@ -84,9 +84,10 @@ export class Renderer {
         v = undefined;
       }
       if (!v) {
-        v = makeView(e, this.art, w.map);
+        v = makeView(e, this.art, w);
         this.views.set(e.id, v);
-        this.entLayer.addChild(v.root);
+        if (e.kind === 'hive') this.entLayer.addChildAt(v.root, 0);
+        else this.entLayer.addChild(v.root);
       }
       v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
     }

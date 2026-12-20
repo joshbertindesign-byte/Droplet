@@ -25,7 +25,7 @@ Then open the address it prints (usually http://localhost:5173).
 | S | Y | Signature move |
 | D or Shift | B | Dash |
 | F | RB | Use |
-| C | LB | Switch class (luchador / pirate) |
+| C | LB | Switch class (luchador / pirate / beekeeper) |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
@@ -71,6 +71,12 @@ Levels are text grids in `src/game/level.ts`: `#` ground, `=` ledge, `P` start,
   Hold ↑ for a high lob or ↓ for a low skim as you release. Balls bounce, roll and
   bowl monsters over; a slow ball is a wall and anyone can stand on it. Riding a
   rolling ball needs the `roll` skill (given to everyone for now, until skill trees exist).
+- **Beekeeper** (`src/game/beekeeper.ts`): A places the hive, which claims a ring of
+  ground. A at the hive takes a bee out; A again releases it: set down to patrol,
+  ↓ to stay still, while moving to throw, ↑ to toss up, ↓+direction to swoop down
+  through your platform. Bees sting and block monsters and anyone can stand on
+  them. S calls the bees home (or picks the hive up when you're next to it). Leave
+  the ring for 3 s and the hive packs up. A hint above you shows what A will do.
 
 ## Art
 

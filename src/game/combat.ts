@@ -46,7 +46,7 @@ function passCredit(from: Entity, to: Entity) {
 }
 
 /** Is this something a flying object can smack into? Players are never hit by thrown things. */
-const bumpable = (o: Entity) => o.kind !== 'player' && !o.heldBy && o.spawn <= 0 && !o.gone && (o.flags.hittable || o.flags.standable);
+const bumpable = (o: Entity) => o.kind !== 'player' && !o.heldBy && o.spawn <= 0 && !o.gone && !o.flags.noPush && (o.flags.hittable || o.flags.standable);
 
 /**
  * A radial shockwave: damages hittable things, and pushes everything that isn't a
@@ -61,7 +61,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
   w.emit({ t: 'hitstop', s: 0.06 });
   w.emit({ t: 'splat', x, y: y - 2, color: COLORS.stone, n: 12 });
   for (const m of w.ents) {
-    if (m.id === opts.skip || m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone) continue;
+    if (m.id === opts.skip || m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || m.flags.noPush) continue;
     if (Math.hypot(m.x - x, m.y - y) > R) continue;
     const dir = sign(m.x - x) || (by ? by.face : 1);
     if (m.flags.hittable && m.hp > 0) {
@@ -86,7 +86,7 @@ export function explode(w: World, x: number, y: number, skip: number) {
   w.emit({ t: 'shake', s: 0.22 });
   w.emit({ t: 'hitstop', s: 0.05 });
   for (const o of w.ents) {
-    if (o.id === skip || o.heldBy || o.spawn > 0 || o.gone) continue;
+    if (o.id === skip || o.heldBy || o.spawn > 0 || o.gone || o.flags.noPush) continue;
     if (Math.hypot(o.x - x, o.y - 25 - y) > (o.kind === 'player' ? R * 0.8 : R)) continue;
     const dir = sign(o.x - x) || 1;
     if (o.kind === 'player') {
