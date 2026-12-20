@@ -4,9 +4,12 @@ import { COLORS } from './combat';
 import type { Feature } from './registry';
 
 /**
- * Skill trees: three paths per class. Skills change how class abilities work,
- * never damage or stats. Any path can be used at the same time and every skill can
- * eventually be earned; the paths are meant to work better together.
+ * Skill trees: three paths per class. Skills change how class abilities work. A
+ * skill may raise a number when it comes from a physical change you can see (a
+ * red-hot ball, a faster-loading cannon), since each is taken once, but a path
+ * should never be a series of stat boosts. Any path can be used at the same time
+ * and every skill can eventually be earned; skills within a path build on each
+ * other, so specialising pays off. No skill takes away what already happens.
  *
  * Each path has rows. A row opens once you've spent enough points in that path
  * (ROW_GATE per row), and some skills need one above them first. Ranks let a skill
