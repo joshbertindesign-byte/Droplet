@@ -3,6 +3,7 @@ import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
+import { TerrainCards } from './terrain';
 import { VIEWS3D, type View3D, type View3DContext } from './views3d';
 
 /** The Watershed lights: a soft sky fill and two warm suns. */
@@ -30,21 +31,32 @@ export class Scene3D {
   private scene = new Scene();
   private camera = new OrthographicCamera(0, 960, 0, -540, 1, 3000);
   private sky = new Sky3D();
+  /** Terrain baked into flat cards (see terrain.ts). */
+  private terrain: TerrainCards;
   private pool = new Map<string, { count: number; objects: Object3D[] }>();
   private views = new Map<number, { view: View3D; key: string; frame: number }>();
   private ghosts: View3D[] = [];
   /** Why entities left since the last frame ('defeat', 'opened'), from display events. */
   readonly departed = new Map<number, string>();
   private frame = 0;
+  /** Render resolution (pixels per CSS pixel), set by the adaptive quality. */
+  scale = 1;
+  /** Bake terrain into cards (?bake=0 in the address turns it off, for comparison). */
+  bake = new URLSearchParams(location.search).get('bake') !== '0';
+  private bakedThisFrame = 0;
   private T = 0;
 
   constructor(private ctx: View3DContext) {
-    this.gl = new WebGLRenderer({ antialias: true });
+    // Antialiasing stays on: at 1× resolution it's what keeps model edges smooth,
+    // and phone GPUs (tile-based) do it cheaply. Resolution is the big cost.
+    this.gl = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.gl.info.autoReset = false;
     this.gl.outputColorSpace = SRGBColorSpace;
     this.gl.autoClear = false;
     this.gl.setClearColor(0x9fd8f5);
     this.canvas = this.gl.domElement;
     lighting(this.scene);
+    this.terrain = new TerrainCards(this.gl, this.scene, lighting);
     this.camera.position.z = 1500;
   }
 
@@ -72,18 +84,32 @@ export class Scene3D {
   begin(map: TileMap, camX: number, camY: number, viewW: number, viewH: number, room: { x0: number; y0: number; y1: number; style?: string }, T: number, screenW: number, screenH: number) {
     this.frame++;
     this.T = T;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    if (this.gl.getPixelRatio() !== ratio) this.gl.setPixelRatio(ratio);
+    if (this.gl.getPixelRatio() !== this.scale) this.gl.setPixelRatio(this.scale);
+    this.gl.info.reset();
     const size = this.gl.getSize(new Vector2());
     if (size.x !== screenW || size.y !== screenH) this.gl.setSize(screenW, screenH);
     for (const row of this.pool.values()) {
       row.count = 0;
       for (const o of row.objects) o.visible = false;
     }
+    // Snap the camera to whole render pixels so the terrain cards land texel for pixel.
+    const density = (screenW * this.scale) / viewW;
+    camX = this.terrain.snap(camX, density);
+    camY = this.terrain.snap(camY, density);
     Object.assign(this.camera, { left: camX, right: camX + viewW, top: -camY, bottom: -camY - viewH });
     this.camera.updateProjectionMatrix();
     this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, T, room.style ?? 'outdoor');
-    ground(map, this.place, camX, camY, viewW, viewH);
+    // Terrain: baked cards, plus live tiles for any block not baked yet.
+    if (this.bake) {
+      const missing = this.terrain.update(map, camX, camY, viewW, viewH, density);
+      for (const r of missing) ground(map, this.place, r.x, r.y, r.w, r.h);
+    } else {
+      this.terrain.hide();
+      ground(map, this.place, camX, camY, viewW, viewH);
+    }
+    this.bakedThisFrame = this.terrain.baked;
+    // Count only this frame's drawing (not the baking) in the stats.
+    this.gl.info.reset();
   }
 
   /** Place one entity's model, after its 2D view has synced. */
@@ -107,6 +133,12 @@ export class Scene3D {
     slot.frame = this.frame;
     slot.view.obj.visible = true;
     slot.view.sync(e, v2d, x, y, T, dt);
+  }
+
+  /** Draw calls and triangles in the last frame (sky and world), and the canvas size. */
+  stats() {
+    const i = this.gl.info.render;
+    return { calls: i.calls, triangles: i.triangles, scale: this.scale, width: this.canvas.width, height: this.canvas.height, baked: this.bakedThisFrame };
   }
 
   /** A named point on an entity's model (see View3D.anchor), in world pixels. */

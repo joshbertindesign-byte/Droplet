@@ -31,6 +31,10 @@ Then open the address it prints (usually http://localhost:5173).
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
+**Testing speed:** add `?perf` to the address for a frame-rate and draw-call readout
+(`?perf=0` hides it). `?res=1.5` pins the render resolution; `?bake=0` turns off the baked
+terrain. See ART.md, Performance.
+
 **On a phone or tablet** (landscape), on-screen controls appear by themselves. The left
 thumb is a stick that appears wherever you touch the left side: left and right move,
 up and down aim and do the ↑/↓ moves (↓ + Use opens a chest). The right thumb has

@@ -6,6 +6,8 @@ import { DebugOverlay } from './debug';
 import { Fx } from './fx';
 import { Hud } from './hud';
 import { Scene3D } from '../render3d/scene3d';
+import { AdaptiveQuality } from './quality';
+import { PerfReadout } from './perf';
 import { Deck, keyringFor } from './uiart';
 import { Spikes } from './scene';
 import { BACK_KINDS, makeView, type View } from './views';
@@ -26,6 +28,9 @@ const RING_H = 0.24 * 2.7 * 25;
 export class Renderer {
   readonly app: Application;
   readonly debug = new DebugOverlay();
+  /** Render resolution that adapts to how fast the device draws. */
+  readonly quality: AdaptiveQuality;
+  private perf = new PerfReadout();
   readonly skills = new SkillPanel();
   readonly menu = new ListMenu();
   /** The world in 3D: sky, terrain and every model, on its own canvas under this one. */
@@ -54,8 +59,20 @@ export class Renderer {
     this.app = app;
     this.spikes = new Spikes(world.map);
     this.scene3d = new Scene3D({ w: world, me: playerId });
+    // ?res=1.5 in the address pins the resolution; otherwise it adapts.
+    const fixed = Number(new URLSearchParams(location.search).get('res')) || undefined;
+    const dpr = window.devicePixelRatio || 1;
+    this.quality = new AdaptiveQuality(dpr, fixed);
+    const apply = (s: number) => {
+      this.scene3d.scale = s;
+      // The overlay (HUD text, menus) stays crisp: never below 1.5× where the screen allows.
+      const res = Math.min(2, dpr, Math.max(s, 1.5));
+      if (app.renderer.resolution !== res) app.renderer.resize(app.screen.width, app.screen.height, res);
+    };
+    this.quality.onChange = apply;
+    apply(this.quality.scale);
     this.cam.addChild(this.spikes.g, this.fx.under, this.entLayer, this.rings.root, this.fx.over, this.debug.world);
-    app.stage.addChild(this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
+    app.stage.addChild(this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen, this.perf.root);
   }
 
   event(ev: SimEvent) {
@@ -171,5 +188,7 @@ export class Renderer {
     this.skills.draw(p, sw, sh);
     this.menu.draw(p, sw, sh);
     this.debug.draw(w, this.playerId, dt, simMs, sw);
+    this.quality.frame(dt);
+    this.perf.frame(dt, simMs, this.scene3d.stats(), this.debug.visible, 62 * Math.min(3, k) + 6);
   }
 }

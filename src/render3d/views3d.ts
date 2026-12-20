@@ -1,4 +1,5 @@
-import { Box3, type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { Box3, BufferAttribute, type BufferGeometry, type Camera, CircleGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
@@ -6,7 +7,6 @@ import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, MODELS } from './models';
-import { bindTree } from '../../assets/droplet-models/World/wind.js';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -585,26 +585,71 @@ const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Loo
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
 /**
- * The Rainwood: a modelled tree whose 29 leaf cards turn to face the camera and
- * sway in the wind (assets/droplet-models/World/wind.js). Ground pivot, uniform
- * positive scale, no mirroring or trunk sway (the leaves move instead).
+ * The Rainwood: a modelled tree with 29 leaf cards that sway in the wind.
+ *
+ * The model's helper (assets/droplet-models/World/wind.js) turns each card to
+ * face the camera and rocks it a little each frame: 30 draws per tree. Our
+ * camera never turns, and the cards already face it at rest, so the turning
+ * does nothing here. All that moves is the sway, which is the same small
+ * rotation of each card about the tree's base with its own phase. So the cards
+ * are merged into one mesh and the sway runs on the graphics card, giving the
+ * same picture in 2 draws per tree (trunk and leaves).
  */
+const wind = { value: 0 };
+let rainwood: Group | undefined;
+function rainwoodTemplate(): Group {
+  if (rainwood) return rainwood;
+  const src = MODELS.Rainwood.scene;
+  src.updateMatrixWorld(true);
+  const out = new Group();
+  const cards: BufferGeometry[] = [];
+  let cardMat: Material | undefined;
+  let i = 0;
+  src.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    if (m.userData.billboard) {
+      // The helper's phase for this card (cards in the same order it finds them).
+      g.setAttribute('aPhase', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(i++ * 0.83), 1));
+      cards.push(g);
+      cardMat = m.material as Material;
+    } else out.add(new Mesh(g, m.material));
+  });
+  if (cards.length && cardMat) {
+    const mat = cardMat.clone();
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWind = wind;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nuniform float uWind;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float wa = 0.024 * sin(uWind * 1.62 + aPhase);
+           float wc = cos(wa), ws = sin(wa);
+           transformed.xy = vec2(wc * transformed.x - ws * transformed.y, ws * transformed.x + wc * transformed.y);`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'rainwood-wind';
+    out.add(new Mesh(mergeGeometries(cards), mat));
+  }
+  rainwood = out;
+  return out;
+}
+
 class TreeView implements View3D {
   obj = new Group();
-  private wind: (camera: Camera, seconds?: number, wind?: number) => void;
   constructor() {
-    const tree = prop('Rainwood');
-    this.obj.add(tree);
-    this.wind = bindTree(tree);
+    // A copy shares the template's geometry and materials (and its wind).
+    this.obj.add(rainwoodTemplate().clone());
   }
   sync(e: Entity, v: any, x: number, y: number) {
     hide(v.g);
     this.obj.position.set(x, -y, -480 - (e.x % 7));
     this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
   }
-  beforeRender(camera: Camera, T: number) {
-    this.obj.updateMatrixWorld(true);
-    this.wind(camera, T);
+  beforeRender(_camera: Camera, T: number) {
+    wind.value = T;
   }
   dispose() {
     this.obj.removeFromParent();

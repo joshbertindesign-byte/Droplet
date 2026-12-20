@@ -19,6 +19,16 @@ Two canvases, one over the other:
 | basin/ground.js, village.js, creatures.js | Watershed models still used: terrain and ledges, all scenery, and small props without a rig (crates, chests, keys, relics, pickups, grape and spiked balls). |
 | render/uiart.ts | The handoff's UI art (`assets/droplet-motion/UI`, `Keyring`): nine-slice panels (18-unit border, 2× art), skill-node states, bars and icons (4× art). Live text is drawn separately. `render/enamel.ts` remains as a fallback for labels with no icon. |
 
+## Performance
+
+Measured on an emulated phone (844×390 screen, 3× density) in Dewdrop Village: 458 draw calls per frame on a 1688×780 canvas before, 86 draw calls on an 844×390 canvas now (a quarter of the pixels). Stone Hollow went from 223 to 50 and the cave from 81 to 28.
+
+- **Adaptive resolution** (`render/quality.ts`): the 3D starts at 1× and steps up toward the screen's density (max 2×) while frames stay steady, stepping back down (and staying down) if they run long. It never drops below 1× on its own. The HUD and menus stay at 1.5× or more so text is crisp. `?res=1.5` pins a resolution (`?res=0.75` for a weak graphics chip).
+- **Terrain as baked cards** (`render3d/terrain.ts`): the camera never turns and terrain only changes when a gate or door changes tiles, so blocks of terrain (10 tiles a side) are rendered once into images and shown as flat cards between the scenery and everything else. Blocks a gate changes are redrawn; a block that isn't ready yet draws its tiles live, so nothing pops in. `?bake=0` turns it off for comparison (the pictures match pixel for pixel below the grass line).
+- **Rainwood trees** are one trunk and one leaf mesh each; the leaves' sway runs in the shader (same motion as wind.js, which turned 29 cards to a camera that never turns).
+- **The game loop** runs at most 4 simulation steps per frame, so one slow frame can't snowball.
+- **Readout**: `?perf` in the address shows frame rate, frame time, simulation cost, draw calls, triangles and resolution under the HUD (`?perf=0` hides it again; it also shows with the debug overlay).
+
 ## Which clip plays
 
 Simulation timing is the authority: clips follow what the sim is doing and never delay it.
