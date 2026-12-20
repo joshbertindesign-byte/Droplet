@@ -11,6 +11,7 @@ import './worldviews';
 import './questviews';
 import './monsterviews';
 import { roomAt } from '../game/rooms';
+import './gearmenus';
 import { SkillPanel } from './skillpanel';
 import { ListMenu } from './listmenu';
 

@@ -1507,3 +1507,121 @@ describe('brutes, shieldbearers and golems', () => {
   }
 });
 import { MONSTERS } from '../src/game/registry';
+
+import { canAfford, craft, recipesFor } from '../src/game/crafting';
+import { boost as gearBoost, equipOf, makeGear, wear } from '../src/game/gear';
+import { gainXp, LEVELS, levelGate, levelOf } from '../src/game/levels';
+import { chestTier, DROP_CHANCE, dropChestOnKill } from '../src/game/loot';
+import { GEAR_TIERS } from '../src/content/gear';
+
+describe('adventurer level, gear, crafting and chest drops', () => {
+  const town = () => {
+    const { world: w, playerId } = createGame(14);
+    const p = w.get(playerId)!;
+    p.data.inv = 1e9;
+    return { w, p };
+  };
+
+  it('XP builds adventurer levels; kills, bosses, quests and new places all give some', () => {
+    const { w, p } = town();
+    expect(levelOf(p)).toBe(1);
+    gainXp(w, p, LEVELS.xpToNext(1) + 5);
+    expect(levelOf(p)).toBe(2);
+    expect(p.data.xp).toBe(5);
+    // A kill, by toughness.
+    const before = p.data.xp;
+    const z = makeZombie(w, p.x + 300, p.y);
+    z.data.toughness = 3;
+    strike(w, z, 999, 0xffffff, 20, p.id);
+    run(w, 3);
+    expect(p.data.xp - before).toBe(LEVELS.xp.kill(3));
+    // Somewhere new.
+    const x0 = p.data.xp;
+    Object.assign(p, { x: 600, px: 600, y: 1360, py: 1360 }); // Sunny Meadow
+    run(w, 40);
+    expect(p.data.xp - x0).toBe(LEVELS.xp.discover);
+  });
+
+  it('the level gate is built but not enforced: wearing and crafting still work, and the gate reports it', () => {
+    const { p } = town();
+    const grand = makeGear(2, 'back', 'any');
+    expect(grand.level).toBe(GEAR_TIERS[2].level);
+    expect(levelGate(p, grand.level)).toEqual({ met: false, allowed: true });
+    expect(wear(p, grand)).toBe(null);
+    LEVELS.enforceGates = true;
+    try {
+      expect(levelGate(p, grand.level)).toEqual({ met: false, allowed: false });
+      expect(wear(p, makeGear(2, 'feet', 'any'))).toMatch(/level/);
+    } finally {
+      LEVELS.enforceGates = false;
+    }
+  });
+
+  it('adventure gear boosts any class, class gear only its own, and every boost is capped', () => {
+    const { p } = town();
+    wear(p, makeGear(0, 'back', 'any'));
+    expect(gearBoost(p, 'jump')).toBe(8);
+    wear(p, makeGear(2, 'back', 'any')); // replaces the plain cape
+    expect(gearBoost(p, 'jump')).toBe(22);
+    wear(p, { type: 'hat', cls: 'pirate', slot: 'hat', level: 1, name: 'test hat', boosts: { jump: 30 } });
+    expect(gearBoost(p, 'jump')).toBe(22); // a pirate hat does nothing for a luchador
+    p.data.cls = 'pirate';
+    expect(gearBoost(p, 'jump')).toBe(40); // capped
+    expect(Object.keys(equipOf(p))).toEqual(['back', 'pirate:hat']);
+  });
+
+  it('crafting at a workbench turns ingredients into adventure gear or class gear', () => {
+    const { w, p } = town();
+    const bench = w.ents.find((e) => e.kind === 'bench')!;
+    const r = recipesFor(p);
+    expect(r.filter((q) => q.cls === 'any').length).toBe(9); // 3 slots × 3 tiers
+    expect(r.filter((q) => q.cls === 'lucha').length).toBe(18); // hat + 5 belt slots, × 3 tiers
+    p.data.ing = [20, 0, 0];
+    expect(craft(w, p, 0, 'feet', 'any')).toBe(false); // not at the bench
+    Object.assign(p, { x: bench.x, px: bench.x, y: bench.y, py: bench.y });
+    expect(craft(w, p, 0, 'feet', 'any')).toBe(true);
+    expect(p.data.ing).toEqual([8, 0, 0]);
+    expect(canAfford(p, GEAR_TIERS[0].cost)).toBe(false);
+    expect(craft(w, p, 0, 'buckle', 'lucha')).toBe(false); // not enough left
+    p.data.ing = [100, 100, 100];
+    // Through the command, as the menu sends it: a belt attachment for the luchador.
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['craft:1:buckle'] });
+    const names = (p.data.bag as { name: string; cls: string; slot: string }[]).map((i) => `${i.name}/${i.cls}/${i.slot}`);
+    expect(names).toEqual(['Plain boots/any/feet', 'Fine buckle/lucha/buckle']);
+    // And wear it from the bag.
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['gear:wear:1'] });
+    expect(equipOf(p)['lucha:buckle']?.name).toBe('Fine buckle');
+    // F at the bench opens the crafting menu for this player.
+    run(w, 1, p.id, press('use'));
+    expect(w.events.some((e) => e.t === 'menu' && e.menu === 'craft' && e.player === p.id)).toBe(true);
+  });
+
+  it('defeated monsters sometimes drop a chest for each player who hit them, better from tougher monsters', () => {
+    const { w, p } = town();
+    let drops = 0;
+    for (let i = 0; i < 400; i++) {
+      const z = makeZombie(w, p.x + 300, p.y, false);
+      z.data.hitBy = [p.id];
+      const n = w.ents.filter((e) => e.kind === 'chest').length;
+      dropChestOnKill(w, z);
+      drops += w.ents.filter((e) => e.kind === 'chest').length - n;
+      z.gone = true;
+      for (const c of w.ents) if (c.kind === 'chest') c.gone = true;
+      run(w, 1);
+    }
+    expect(drops / 400).toBeGreaterThan(DROP_CHANCE.normal * 0.6);
+    expect(drops / 400).toBeLessThan(DROP_CHANCE.normal * 1.5);
+    // Nobody hit it: nothing drops.
+    const z = makeZombie(w, p.x + 300, p.y, false);
+    for (let i = 0; i < 50; i++) dropChestOnKill(w, z);
+    expect(w.ents.some((e) => e.kind === 'chest' && !e.gone)).toBe(false);
+    const avg = (t: number) => Array.from({ length: 100 }, (_, i) => chestTier(t, i / 100)).reduce((a: number, b) => a + b, 0);
+    expect(avg(5)).toBeGreaterThan(avg(1));
+  });
+
+  it('every town has a workbench', () => {
+    const { w } = town();
+    const towns = (w.state.zones as any[]).filter((z) => z.town);
+    for (const t of towns) expect(w.ents.some((b) => b.kind === 'bench' && b.x >= t.x0 && b.x < t.x1 && b.y >= t.y0 && b.y <= t.y1 + 40)).toBe(true);
+  });
+});

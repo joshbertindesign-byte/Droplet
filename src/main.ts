@@ -36,6 +36,9 @@ async function boot() {
     });
   };
 
+  // Gear screen: I or the gamepad right trigger.
+  input.onGear = () => openMenu('gear');
+
   // Skill screen: K or the gamepad Start button.
   const panel = renderer.skills;
   panel.send = (cmd) => input.queue(cmd);

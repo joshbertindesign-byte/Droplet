@@ -93,6 +93,8 @@ function popBall(w: World, b: Entity) {
 
 export const pirate: PlayerClass = {
   name: 'Pirate',
+  // Cannon attachments (slots are placeholders): gold wheels go in 'wheels'.
+  weapon: { name: 'cannon', slots: ['wheels', 'barrel', 'fuse', 'carriage', 'flag'] },
 
   act(w, p, inp) {
     const d = p.data;

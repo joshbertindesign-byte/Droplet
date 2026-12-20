@@ -83,6 +83,8 @@ function slamHeld(w: World, p: Entity, m: Entity, share: number) {
 
 export const luchador: PlayerClass = {
   name: 'Luchador',
+  // Belt attachments change how thrown monsters behave (slots are placeholders).
+  weapon: { name: 'belt', slots: ['buckle', 'strap', 'studs', 'tassels', 'patch'] },
 
   act(w, p, inp) {
     const d = p.data;

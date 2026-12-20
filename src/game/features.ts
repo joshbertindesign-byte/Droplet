@@ -1,7 +1,7 @@
 import { altarBehavior, altarPrompt, altarUse, batBehavior, bossBehavior, bossDefeated, makeAltar, makeBat, maybeDropToken, rockBehavior, summonMatriarch } from './altar';
 import { beeBehavior, beekeeper, hiveBehavior, packHive } from './beekeeper';
 import { collisions } from './combat';
-import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, itemBehavior, keyBehavior, makeChest } from './loot';
+import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, dropChestOnKill, itemBehavior, keyBehavior, makeChest } from './loot';
 import { luchador } from './luchador';
 import { ballBehavior, pirate } from './pirate';
 import { dropHeld, playerBehavior } from './player';
@@ -20,6 +20,9 @@ import { questsFeature } from './quests';
 import { bruteFeature } from './brute';
 import { shieldFeature } from './shield';
 import { golemFeature } from './golem';
+import { gearFeature } from './gear';
+import { levelsFeature } from './levels';
+import { craftingFeature } from './crafting';
 
 /**
  * Every part of the game, as a list. To add something new (a class, a monster,
@@ -113,6 +116,7 @@ export const loot: Feature = {
   behaviors: { chest: chestBehavior, item: itemBehavior, barrel: barrelBehavior, key: keyBehavior },
   systems: [barrelSystem],
   onDestroy: { barrel: barrelBroken },
+  onKill: [dropChestOnKill],
   spawners: { chest: (w, s) => makeChest(w, s.x, s.y, num(s.tier), num(s.owner)) },
 };
 
@@ -127,5 +131,5 @@ export const altar: Feature = {
   use: { priority: 50, act: (w, p) => altarUse(w, p), prompt: altarPrompt },
 };
 
-export const ALL_FEATURES: Feature[] = [core, classes, monsters, props, burrows, loot, altar, townsFeature, bankFeature, decorFeature, npcFeature, spikesFeature, skillsFeature, roomsFeature, questsFeature, bruteFeature, shieldFeature, golemFeature];
+export const ALL_FEATURES: Feature[] = [core, classes, monsters, props, burrows, loot, altar, townsFeature, bankFeature, decorFeature, npcFeature, spikesFeature, skillsFeature, roomsFeature, questsFeature, bruteFeature, shieldFeature, golemFeature, gearFeature, levelsFeature, craftingFeature];
 for (const f of ALL_FEATURES) register(f);

@@ -8,6 +8,7 @@ import { zoneAt } from '../game/towns';
 import { KEY_RING, TIER_COLORS, usePrompt } from '../game/loot';
 import { OUTLINE } from './art';
 import { trackerLine } from '../game/quests';
+import { LEVELS, levelOf } from '../game/levels';
 
 const DIALOG_TIME = 10;
 const DIALOG_RANGE = 240;
@@ -22,6 +23,7 @@ export class Hud {
   private prompt: Text;
   private bossName: Text;
   private quest: Text;
+  private level: Text;
   private dialogBg = new Graphics();
   private dialogWho: Text;
   private dialogText: Text;
@@ -43,9 +45,11 @@ export class Hud {
     this.bossName.anchor.set(0.5, 0);
     this.quest = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0xffe9a8, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
     this.quest.anchor.set(1, 0);
+    this.level = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 12, fill: 0x8fe9ff, stroke: { color: OUTLINE, width: 3.5, join: 'round' } } });
+    this.level.position.set(310, 12);
     this.dialogWho = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 13, fill: 0xffd84a } });
     this.dialogText = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '600', fontSize: 14, fill: 0xffffff, wordWrap: true, wordWrapWidth: 520, lineHeight: 19 } });
-    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt, this.bossName, this.quest, this.dialogBg, this.dialogWho, this.dialogText);
+    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt, this.bossName, this.quest, this.level, this.dialogBg, this.dialogWho, this.dialogText);
   }
 
   /** Someone said something to this player: show it in the dialog box. */
@@ -65,6 +69,12 @@ export class Hud {
     if (!p) return;
     const vw = screenW / uiScale;
     const vh = screenH / uiScale;
+
+    // Adventurer level, with a thin bar to the next one.
+    const lv = levelOf(p);
+    this.level.text = `Lv ${lv}`;
+    g.roundRect(310, 30, 44, 5, 2.5).fill({ color: OUTLINE, alpha: 0.6 });
+    g.roundRect(310, 30, 44 * Math.min(1, (p.data.xp ?? 0) / LEVELS.xpToNext(lv)), 5, 2.5).fill(0x8fe9ff);
 
     // The current quest, top right.
     const ql = trackerLine(w, p);
