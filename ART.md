@@ -1,0 +1,40 @@
+# Art: the 3D world
+
+Run `npm ci` and `npm run dev` with Node 24; `npm run build` for production. The game needs WebGL 2. The simulation is unchanged by any of this: collision, timing, drops, recipes and controls all stay in `src/sim` and `src/game`, and the 3D layer only reads them.
+
+## How it's drawn
+
+Two canvases, one over the other:
+
+- **Three.js, underneath** (`src/render3d`): the sky, terrain and every model. Its camera is orthographic and measured in simulation pixels (flat side view), so a model stands exactly where its entity is. Three's y points up, the simulation's down: a model at world (x, y) sits at Three (x, -y).
+- **Pixi, on top, transparent** (`src/render`): HUD, menus, names, health bars, attack warnings, aiming guides and effects. Each 2D entity view still syncs every frame (it works out squash, lean, recoil and so on); the 3D view then follows it and hides the 2D body it replaces.
+
+| File | What it does |
+| --- | --- |
+| render3d/models.ts | Finds every GLB in `assets/droplet-motion/{Rigs,Enemies,Props}` and loads them; clip lengths and looping come from `motions.json`. |
+| render3d/rig.ts | One rigged model: a skeleton clone, its own materials, one animation mixer. `play` crossfades, one-shots hold their last frame, `hold` poses a clip at a time (the pirate's charge), `glow` flashes, `hue` tints adventurers. |
+| render3d/views3d.ts | `VIEWS3D`: a 3D view per entity kind, an open table like the other registries. Each view picks its clip from simulation state (see below). Defeated monsters play Defeat after the entity is gone. |
+| render3d/scene3d.ts | The WebGL canvas, camera, Watershed lighting, pooled terrain, and the view lifecycle. |
+| render3d/sky3d.ts | The painted backdrops: air, clouds, mountains and river hills at 0.012, 0.047, 0.109 and 0.235 × camera travel, or the cave painting underground. |
+| basin/ground.js, village.js, creatures.js | Watershed models still used: terrain and ledges, all scenery, and small props without a rig (crates, chests, keys, relics, pickups, grape and spiked balls). |
+| render/uiart.ts | The handoff's UI art (`assets/droplet-motion/UI`, `Keyring`): nine-slice panels (18-unit border, 2× art), skill-node states, bars and icons (4× art). Live text is drawn separately. `render/enamel.ts` remains as a fallback for labels with no icon. |
+
+## Which clip plays
+
+Simulation timing is the authority: clips follow what the sim is doing and never delay it.
+
+- **Droplets:** Knockout when down, Hurt when hit. One-shots for moments: luchador Throw / TossUp / Chop / Slam / Signature, pirate Fire / Lob / Skim / FireDown (Through the Deck), beekeeper PlaceHive / LiftHive / Grab / SetBee / Release / SendDown / Throw / TossUp, Land on hard landings. Holds: Grab / Carry, Dive, Charge (posed by charge time), Recall (Call of Iron), Ride (on a ball), Dash. Then Jump / Fall / Run / Idle. Elder Drip waves when you walk up.
+- **Zombies:** Held, Thrown, WindUp, Lunge, Recover, Hit, Walk, Idle; brute Lift and Hurl; shieldbearer Guard, Plant, Retrieve. A limp body swaps to the corpse model.
+- **Golems:** Hop, Down, WindUp, Slam, Walk, Idle.
+- **Bats:** Held, Thrown, Hang, Unfold then Swoop, Rise, Hover. **Matriarch:** Down, Summon, WindUp, Swoop, CarryRock (with the boulder), DropRock, Hover. **Bees:** Held, Thrown, Swoop, Patrol, Still, Hover.
+- **Props:** the cannon follows the 2D cannon's aim and recoil; balls scale with radius and spin, red for hot, faded for shadow.
+
+The keyring hangs at each player's `KeyringSocket`, projected to the screen, at 24% of body height, showing their keys in order (W wood, S silver, G gold).
+
+## Adding art
+
+A new monster: put its GLB in `assets/droplet-motion/Enemies`, its clips in `motions.json`, and register `VIEWS3D.<kind>` in `views3d.ts` (copy a nearby view). A new still prop: add it to `creatures.js` or as a GLB in `Props` and register a `still(...)` view. Anything without a 3D view keeps its 2D drawing.
+
+## Limits
+
+Run `npm test` for the simulation and the Watershed mesh checks. `Viewer.html` and the `.blend` sources in the handoff are not bundled. The build is about 18 MB, mostly the four character rigs.

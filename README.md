@@ -41,7 +41,9 @@ src/
   game/     The rules, as Features (see below): classes, monsters, burrows, loot,
             the altar, towns, the bank...
   content/  The world, as data: maps, zones, and what's placed where.
-  render/   PixiJS drawing. Reads the simulation, never changes it.
+  render3d/ Three.js: the world in 3D (sky, terrain, rigged models), under the Pixi
+            layer. Reads the simulation, never changes it. See ART.md.
+  render/   PixiJS on top: HUD, menus, labels, warnings, effects. Reads only.
   client/   Keyboard and gamepad, turned into one input record per tick.
   assets/   Art.
 tests/      Headless tests of the simulation and the maps.
@@ -286,5 +288,9 @@ how quickly rolling balls slow down, and the top speed of a ridden ball.
 The pirate's third path and the other classes are still placeholders.
 
 ## Art
+
+The world is drawn in 3D from the motion handoff in `assets/droplet-motion`; see
+`ART.md` for how models, clips and UI art are wired in and how to add more.
+
 
 The droplet art in `src/assets/` is © Josh Bertin, all rights reserved.

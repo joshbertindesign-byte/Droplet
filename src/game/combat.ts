@@ -209,6 +209,7 @@ export { ON_DESTROY };
 function burst(w: World, e: Entity) {
   if (e.gone) return;
   e.gone = true;
+  if (e.hp <= 0 && e.kind !== 'player') w.emit({ t: 'defeat', id: e.id });
   if (e.maxHp > 0 && e.kind !== 'player') for (const k of ON_KILL) k(w, e);
   const special = ON_DESTROY[e.kind];
   if (special) return special(w, e);

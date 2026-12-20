@@ -5,7 +5,9 @@ import type { Art } from './art';
 import { DebugOverlay } from './debug';
 import { Fx } from './fx';
 import { Hud } from './hud';
-import { Spikes, Sky, Terrain } from './scene';
+import { Scene3D } from '../render3d/scene3d';
+import { Deck, keyringFor } from './uiart';
+import { Spikes } from './scene';
 import { BACK_KINDS, makeView, type View } from './views';
 import './worldviews';
 import './questviews';
@@ -18,17 +20,21 @@ import { ListMenu } from './listmenu';
 /** The game always shows at least this much of the world; extra screen shows extra world. */
 const MIN_VIEW_W = 960;
 const MIN_VIEW_H = 540;
+/** Keyring height on a droplet: 24% of the bare body (about 2.7 rig units at 25 px each), per the art handoff. */
+const RING_H = 0.24 * 2.7 * 25;
 
 export class Renderer {
   readonly app: Application;
   readonly debug = new DebugOverlay();
   readonly skills = new SkillPanel();
   readonly menu = new ListMenu();
-  private sky = new Sky();
-  private terrain: Terrain;
+  /** The world in 3D: sky, terrain and every model, on its own canvas under this one. */
+  readonly scene3d: Scene3D;
   private spikes: Spikes;
   private cam = new Container();
   private entLayer = new Container();
+  /** Keyrings hang at each droplet's KeyringSocket, drawn over the 3D world. */
+  private rings = new Deck();
   private fx = new Fx();
   private hud = new Hud();
   private views = new Map<number, View>();
@@ -39,15 +45,24 @@ export class Renderer {
   private fade = new Graphics();
   private fadeT = 0;
 
-  constructor(app: Application, private world: World, private art: Art, private playerId: number) {
+  constructor(
+    app: Application,
+    private world: World,
+    private art: Art,
+    private playerId: number,
+  ) {
     this.app = app;
-    this.terrain = new Terrain(world.map);
     this.spikes = new Spikes(world.map);
-    this.cam.addChild(this.terrain.root, this.spikes.g, this.fx.under, this.entLayer, this.fx.over, this.debug.world);
-    app.stage.addChild(this.sky.root, this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
+    this.scene3d = new Scene3D({ w: world, me: playerId });
+    this.cam.addChild(this.spikes.g, this.fx.under, this.entLayer, this.rings.root, this.fx.over, this.debug.world);
+    app.stage.addChild(this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
   }
 
   event(ev: SimEvent) {
+    if (ev.t === 'defeat') {
+      this.scene3d.defeated.add(ev.id);
+      return;
+    }
     if (ev.t === 'say') {
       if (ev.player === this.playerId) this.hud.say(ev.who, ev.text, ev.x, ev.y);
       return;
@@ -101,9 +116,8 @@ export class Renderer {
     const sy = shake ? (Math.random() - 0.5) * shake : 0;
     this.cam.scale.set(k);
     this.cam.position.set(Math.round((-this.camX + sx) * k), Math.round((-this.camY + sy) * k));
-    this.sky.draw(this.camX - R.x0, this.camY - R.y0, viewW, viewH, k, R.y1 - R.y0, this.T, R.style);
-    this.terrain.refresh();
-    this.terrain.cull(this.camX, this.camX + viewW);
+    // The 3D camera sees exactly what the Pixi layer sees (shake and pixel rounding included).
+    this.scene3d.begin(w.map, -this.cam.position.x / k, -this.cam.position.y / k, viewW, viewH, R, this.T, sw, sh);
     this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
 
     // Entities: create views for new ones, drop views for removed ones.
@@ -125,7 +139,12 @@ export class Renderer {
       // Only draw what's near the screen.
       const near = e.x > this.camX - 400 && e.x < this.camX + viewW + 400 && e.y > this.camY - 400 && e.y < this.camY + viewH + 500;
       v.root.visible = near;
-      if (near) v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
+      if (near) {
+        const x = e.px + (e.x - e.px) * alpha;
+        const y = e.py + (e.y - e.py) * alpha;
+        v.sync(e, x, y, this.T);
+        this.scene3d.sync(e, v, x, y, this.T, dt);
+      }
     }
     for (const [id, v] of this.views)
       if (!seen.has(id)) {
@@ -133,11 +152,19 @@ export class Renderer {
         v.root.destroy({ children: true });
         this.views.delete(id);
       }
+    this.rings.begin();
+    for (const e of w.ents) {
+      if (e.kind !== 'player' || e.data.dead > 0) continue;
+      const a = this.scene3d.anchor(e.id, 'keyring');
+      if (a) this.rings.image(keyringFor(e.data.keys ?? []), a.x, a.y, RING_H, 2, 0.5, 0);
+    }
+    this.rings.end();
     // Player on top.
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh, dt);
+    this.scene3d.end(seen, dt);
+    this.hud.draw(w, p, Math.min(3, k), this.T, sw, sh, dt);
     this.fadeT = Math.max(0, this.fadeT - dt);
     this.fade.clear();
     if (this.fadeT > 0) this.fade.rect(0, 0, sw, sh).fill({ color: 0x0b0d18, alpha: Math.min(1, this.fadeT / 0.3) });

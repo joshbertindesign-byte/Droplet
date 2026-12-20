@@ -1,3 +1,5 @@
+import { pearl, icon } from './enamel';
+import { Deck } from './uiart';
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
@@ -16,6 +18,9 @@ const DIALOG_RANGE = 240;
 /** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
 export class Hud {
   root = new Container();
+  /** UI art under and over the live drawing (bars, pearls). */
+  private under = new Deck();
+  private over = new Deck();
   private g = new Graphics();
   private ready: Text;
   private region: Text;
@@ -32,24 +37,113 @@ export class Hud {
   constructor() {
     this.ready = new Text({
       text: 'SIGNATURE READY',
-      style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 11, fill: 0xffd84a, stroke: { color: OUTLINE, width: 3, join: 'round' }, letterSpacing: 1 },
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '900',
+        fontSize: 9,
+        fill: 0xffd84a,
+        stroke: { color: OUTLINE, width: 3, join: 'round' },
+        letterSpacing: 1,
+      },
     });
-    this.ready.position.set(232, 27);
-    this.region = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0xffffff, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.ready.position.set(232, 32);
+    this.region = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '700',
+        fontSize: 13,
+        fill: 0xffffff,
+        stroke: { color: OUTLINE, width: 4, join: 'round' },
+      },
+    });
     this.region.anchor.set(0.5, 0);
-    this.ing = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 12, fill: 0xffffff, stroke: { color: OUTLINE, width: 3, join: 'round' } } });
+    this.ing = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '700',
+        fontSize: 12,
+        fill: 0xffffff,
+        stroke: { color: OUTLINE, width: 3, join: 'round' },
+      },
+    });
     this.ing.position.set(18, 54);
-    this.prompt = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 14, fill: 0xffd84a, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.prompt = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '700',
+        fontSize: 14,
+        fill: 0xffd84a,
+        stroke: { color: OUTLINE, width: 4, join: 'round' },
+      },
+    });
     this.prompt.anchor.set(0.5, 1);
-    this.bossName = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 14, fill: 0xc58cff, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.bossName = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '900',
+        fontSize: 14,
+        fill: 0xc58cff,
+        stroke: { color: OUTLINE, width: 4, join: 'round' },
+      },
+    });
     this.bossName.anchor.set(0.5, 0);
-    this.quest = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0xffe9a8, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.quest = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '700',
+        fontSize: 13,
+        fill: 0xffe9a8,
+        stroke: { color: OUTLINE, width: 4, join: 'round' },
+      },
+    });
     this.quest.anchor.set(1, 0);
-    this.level = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 12, fill: 0x8fe9ff, stroke: { color: OUTLINE, width: 3.5, join: 'round' } } });
+    this.level = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '900',
+        fontSize: 12,
+        fill: 0x8fe9ff,
+        stroke: { color: OUTLINE, width: 3.5, join: 'round' },
+      },
+    });
     this.level.position.set(310, 12);
-    this.dialogWho = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 13, fill: 0xffd84a } });
-    this.dialogText = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '600', fontSize: 14, fill: 0xffffff, wordWrap: true, wordWrapWidth: 520, lineHeight: 19 } });
-    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt, this.bossName, this.quest, this.level, this.dialogBg, this.dialogWho, this.dialogText);
+    this.dialogWho = new Text({
+      text: '',
+      style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 13, fill: 0xffd84a },
+    });
+    this.dialogText = new Text({
+      text: '',
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontWeight: '600',
+        fontSize: 14,
+        fill: 0xffffff,
+        wordWrap: true,
+        wordWrapWidth: 520,
+        lineHeight: 19,
+      },
+    });
+    this.root.addChild(
+      this.under.root,
+      this.g,
+      this.over.root,
+      this.ready,
+      this.region,
+      this.ing,
+      this.prompt,
+      this.bossName,
+      this.quest,
+      this.level,
+      this.dialogBg,
+      this.dialogWho,
+      this.dialogText,
+    );
   }
 
   /** Someone said something to this player: show it in the dialog box. */
@@ -66,21 +160,34 @@ export class Hud {
     this.region.visible = this.ing.visible = this.prompt.visible = this.bossName.visible = this.quest.visible = false;
     this.dialogBg.clear();
     this.dialogWho.visible = this.dialogText.visible = false;
-    if (!p) return;
+    this.under.begin();
+    this.over.begin();
+    if (!p) {
+      this.under.end();
+      this.over.end();
+      return;
+    }
     const vw = screenW / uiScale;
     const vh = screenH / uiScale;
+    // The HUD plate: troughs for the two bars and three key slots are part of the art.
+    this.under.image('hud', 3, 2, undefined, 2, 0, 0);
+    g.roundRect(vw / 2 - 105, 7, 210, 24, 12).fill({ color: 0x102d44, alpha: 0.83 });
+
 
     // Adventurer level, with a thin bar to the next one.
     const lv = levelOf(p);
     this.level.text = `Lv ${lv}`;
-    g.roundRect(310, 30, 44, 5, 2.5).fill({ color: OUTLINE, alpha: 0.6 });
+    g.roundRect(310, 30, 44, 5, 2.5).fill(0x36657a);
     g.roundRect(310, 30, 44 * Math.min(1, (p.data.xp ?? 0) / LEVELS.xpToNext(lv)), 5, 2.5).fill(0x8fe9ff);
 
     // The current quest, top right.
     const ql = trackerLine(w, p);
     if (ql) {
       this.quest.visible = true;
-      this.quest.text = `◆ ${ql}`;
+      this.quest.text = ql;
+      const qw = this.quest.width;
+      g.roundRect(vw - qw - 52, 7, qw + 46, 25, 12).fill({ color: 0x102d44, alpha: 0.9 });
+      if (!this.over.icon('ear', vw - qw - 33, 19)) icon(g, 'ear', vw - qw - 33, 19);
       this.quest.position.set(vw - 16, 12);
     }
 
@@ -94,7 +201,10 @@ export class Hud {
         const bh = this.dialogText.height + 44;
         const bx = vw / 2 - bw / 2;
         const by = vh - 40 - bh;
-        this.dialogBg.roundRect(bx, by, bw, bh, 10).fill({ color: 0x14182c, alpha: 0.88 }).stroke({ width: 2, color: 0xffd84a, alpha: 0.7 });
+        this.dialogBg
+          .roundRect(bx, by, bw, bh, 10)
+          .fill({ color: 0x14182c, alpha: 0.88 })
+          .stroke({ width: 2, color: 0xffd84a, alpha: 0.7 });
         this.dialogWho.visible = this.dialogText.visible = true;
         this.dialogWho.position.set(bx + 20, by + 10);
         this.dialogText.position.set(bx + 20, by + 30);
@@ -119,14 +229,14 @@ export class Hud {
     if (pr) {
       this.prompt.visible = true;
       this.prompt.text = pr;
+      g.roundRect(vw / 2 - this.prompt.width / 2 - 14, vh - 39, this.prompt.width + 28, 29, 14).fill({ color: 0x102d44, alpha: 0.94 });
       this.prompt.position.set(screenW / uiScale / 2, screenH / uiScale - 16);
     }
     // Key ring, top right of the bars.
     const keys = p.data.keys as number[];
     for (let i = 0; i < KEY_RING; i++) {
       const x = 240 + i * 20;
-      if (i < keys.length) g.circle(x, 21, 6).fill(TIER_COLORS[keys[i]]).stroke({ width: 2, color: OUTLINE });
-      else g.circle(x, 21, 6).fill({ color: OUTLINE, alpha: 0.25 }).stroke({ width: 2, color: OUTLINE, alpha: 0.6 });
+      if (i < keys.length) pearl(g, x, 20, 7, TIER_COLORS[keys[i]]);
     }
 
     // Which region you're in and how many burrows are still open.
@@ -140,7 +250,10 @@ export class Hud {
     } else if (st) {
       const open = burrowsIn(w, st.def.id).filter((b) => b.data.state !== 'sealed').length;
       this.region.visible = true;
-      this.region.text = st.phase === 'calm' ? `${st.def.name} is calm · ${Math.ceil(st.calmT)} s` : `${st.def.name} · ${open} burrow${open === 1 ? '' : 's'} left`;
+      this.region.text =
+        st.phase === 'calm'
+          ? `${st.def.name} is calm · ${Math.ceil(st.calmT)} s`
+          : `${st.def.name} · ${open} burrow${open === 1 ? '' : 's'} left`;
       this.region.style.fill = st.phase === 'calm' ? 0x5fd08a : 0xffffff;
       this.region.position.set(screenW / uiScale / 2, 12);
     } else if (town) {
@@ -161,20 +274,25 @@ export class Hud {
       this.ing.text = parts.join('   ');
     }
     const hp = Math.max(0, p.hp / p.maxHp);
-    g.roundRect(16, 14, 208, 14, 7).fill({ color: OUTLINE, alpha: 0.75 });
-    g.roundRect(18, 16, 204 * hp, 10, 5).fill(hp < 0.3 ? 0xff6b6b : 0x3fa3f0);
+    // Health: the bar art, turning red when low.
+    if (hp < 0.3) g.roundRect(18, 16, 204 * hp, 10, 5).fill(0xff6b6b);
+    else this.under.panel('health', 18, 16, 204 * hp, 10, 5);
+    // The luchador's heat bar (the class panels below return early, so all art is placed here).
+    const cls = p.data.cls;
+    if (cls !== 'pirate' && cls !== 'bee' && p.data.heat > 0) this.under.panel('heat', 18, 34, (204 * p.data.heat) / 100, 8, 4);
+    this.under.end();
+    this.over.end();
 
     if (p.data.cls === 'pirate') {
       // Reload bar, then one pip per ball you can fire before the oldest is retired.
       const d = p.data;
       const ready = d.reload > 0 ? 1 - d.reload / d.reloadMax : 1;
-      g.roundRect(16, 32, 208, 10, 5).fill({ color: OUTLINE, alpha: 0.75 });
-      g.roundRect(18, 34, 204 * ready, 6, 3).fill(ready >= 1 ? 0xe9ecf7 : 0x8a93b3);
+      g.roundRect(18, 35, 204 * ready, 6, 3).fill(ready >= 1 ? 0xe9ecf7 : 0x8a93b3);
       const out = w.ents.filter((e) => countsAsBall(e) && e.data.owner === p.id).length;
       const max = maxBalls(p);
       for (let i = 0; i < max; i++) {
         const x = 236 + i * 18;
-        if (i < max - out) g.circle(x, 37, 6).fill(0x2f3448).stroke({ width: 2, color: OUTLINE });
+        if (i < max - out) pearl(g, x, 37, 6, 0x7f89b4);
         else g.circle(x, 37, 6).fill({ color: OUTLINE, alpha: 0.3 }).stroke({ width: 2, color: OUTLINE });
       }
       return;
@@ -187,15 +305,16 @@ export class Hud {
         const x = 26 + i * 22;
         if (s.down > 0) g.circle(x, 40, 7).fill(0xff6b6b).stroke({ width: 2, color: OUTLINE });
         else if (out.has(i)) g.circle(x, 40, 7).fill({ color: OUTLINE, alpha: 0.3 }).stroke({ width: 2, color: 0xffd84a });
-        else g.circle(x, 40, 7).fill(0xffd84a).stroke({ width: 2, color: OUTLINE });
+        else {
+          pearl(g, x, 38, 8, 0xffc334);
+          g.roundRect(x - 2, 32, 4, 12, 2).fill(OUTLINE);
+        }
       });
       return;
     }
 
     const heat = p.data.heat / 100;
-    g.roundRect(16, 32, 208, 10, 5).fill({ color: OUTLINE, alpha: 0.75 });
-    if (heat > 0) g.roundRect(18, 34, 204 * heat, 6, 3).fill(heat >= 0.5 ? 0xff7a2e : 0xffab4a);
-    g.rect(16 + 104, 32, 2, 10).fill({ color: 0xffffff, alpha: 0.5 });
+    g.rect(16 + 104, 33, 2, 10).fill({ color: 0xffffff, alpha: 0.5 });
     this.ready.visible = heat >= 0.5;
     this.ready.alpha = 0.75 + 0.25 * Math.sin(T * 6);
   }

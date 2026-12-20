@@ -1,3 +1,6 @@
+import { loadSky } from './render3d/sky3d';
+import { loadModels } from './render3d/models';
+import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
 import { createGame } from './game';
@@ -10,16 +13,18 @@ async function boot() {
   const app = new Application();
   await app.init({
     resizeTo: window,
-    background: '#9fd8f5',
+    backgroundAlpha: 0,
     antialias: true,
     autoDensity: true,
     resolution: Math.min(2, window.devicePixelRatio || 1),
   });
   document.body.appendChild(app.canvas);
 
-  const art = await loadArt();
+  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(), loadUiArt()]);
   const { world, playerId } = createGame(Date.now() >>> 0);
   const renderer = new Renderer(app, world, art, playerId);
+  // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
+  document.body.insertBefore(renderer.scene3d.canvas, app.canvas);
   const input = new InputSource(window);
   input.onDebug = () => renderer.debug.toggle();
   // Menus the game asks for (the bank): opened for this player only.

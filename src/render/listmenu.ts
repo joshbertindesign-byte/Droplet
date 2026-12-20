@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
-import { OUTLINE } from './art';
+import { icon } from './enamel';
+import { Deck } from './uiart';
 
 /**
  * A simple list menu for anything that needs one (the bank now; shops, quest logs
@@ -26,6 +27,8 @@ export interface MenuRow {
 export interface MenuSpec {
   title: string;
   note?: string;
+  /** Panel art from the UI handoff ('bank', 'gear', 'craft'); a menu without its own uses 'dialog'. */
+  art?: string;
   rows: (p: Entity) => MenuRow[];
 }
 
@@ -36,7 +39,10 @@ export class ListMenu {
   root = new Container();
   open = false;
   private spec: MenuSpec | null = null;
+  private dim = new Graphics();
+  private under = new Deck();
   private g = new Graphics();
+  private over = new Deck();
   private texts: Text[] = [];
   private used = 0;
   private sel = 0;
@@ -44,7 +50,7 @@ export class ListMenu {
   send: (cmd: string) => void = () => {};
 
   constructor() {
-    this.root.addChild(this.g);
+    this.root.addChild(this.dim, this.under.root, this.g, this.over.root);
     this.root.visible = false;
   }
 
@@ -99,7 +105,7 @@ export class ListMenu {
     this.used = 0;
     const rows = this.spec.rows(p);
     if (rows[this.sel]?.heading || this.sel >= rows.length) this.sel = rows.findIndex((r) => !r.heading);
-    const k = Math.max(1, Math.min(2.2, Math.min(screenW / 900, screenH / 560)));
+    const k = Math.max(0.25, Math.min(2.2, Math.min(screenW / 900, screenH / 580)));
     this.root.scale.set(k);
     const W = screenW / k;
     const H = screenH / k;
@@ -110,32 +116,39 @@ export class ListMenu {
     if (this.sel > this.top + fit - 2) this.top = Math.min(Math.max(0, rows.length - fit), this.sel - fit + 2);
     this.top = Math.max(0, Math.min(this.top, Math.max(0, rows.length - fit)));
     const shown = rows.slice(this.top, this.top + fit);
-    const pw = 520;
+    const pw = 620;
     const ph = 96 + shown.length * RH;
     const ox = (W - pw) / 2;
     const oy = Math.max(10, (H - ph) / 2);
     const g = this.g.clear();
-    g.rect(0, 0, W, H).fill({ color: DARK, alpha: 0.5 });
-    g.roundRect(ox, oy, pw, ph, 14).fill({ color: 0x1f2440, alpha: 0.96 }).stroke({ width: 3, color: OUTLINE });
+    this.dim.clear().rect(0, 0, W, H).fill({ color: DARK, alpha: 0.5 });
+    this.under.begin();
+    this.over.begin();
+    // The panel art carries its own header rule.
+    this.under.panel(this.spec.art ?? 'dialog', ox, oy, pw, ph);
+    if (!this.spec.art) g.roundRect(ox + 20, oy + 58, pw - 40, 2, 1).fill(0x28667b);
     this.text(this.spec.title, ox + 22, oy + 26, 20, 0xffffff);
-    if (this.spec.note) this.text(this.spec.note, ox + 22, oy + 48, 11, 0x8a93b3, 0, false);
+    if (this.spec.note) this.text(this.spec.note, ox + 22, oy + 48, 11, 0xabc9cf, 0, false);
     shown.forEach((r, j) => {
       const i = this.top + j;
       const y = oy + 80 + j * RH;
       if (r.heading) {
-        this.text(r.label, ox + 22, y, 12, 0xc9d1e8);
+        this.text(r.label, ox + 22, y, 12, 0x70e7ce);
         return;
       }
-      if (i === this.sel) g.roundRect(ox + 14, y - 13, pw - 28, 27, 6).fill({ color: 0x2c3356 }).stroke({ width: 2, color: 0x7cc9f7 });
+      if (i === this.sel) this.under.panel('selected', ox + 14, y - 14, pw - 28, 28, 8);
+      if (!this.over.icon(r.label, ox + 33, y)) icon(g, r.label, ox + 33, y);
       const ly = r.detail ? y - 5 : y;
-      this.text(r.label, ox + 32, ly, 13, r.dim ? 0x8a93b3 : 0xffffff, 0, false);
-      if (r.detail) this.text(r.detail, ox + 32, y + 8, 10, 0x8a93b3, 0, false);
-      if (r.action) this.text(r.action, ox + pw - 26, y, 12, r.cmd ? 0xffd84a : 0x5a5f78, 1);
+      this.text(r.label, ox + 53, ly, 13, r.dim ? 0xabc9cf : 0xffffff, 0, false);
+      if (r.detail) this.text(r.detail, ox + 53, y + 8, 10, 0xabc9cf, 0, false);
+      if (r.action) this.text(r.action, ox + pw - 26, y, 12, r.cmd ? 0xffd84a : 0x799aaa, 1);
       if (r.warn) this.text(r.warn, ox + pw - 120, y, 11, 0xff9a8a, 1);
     });
-    if (this.top > 0) this.text('▲ more', ox + pw / 2, oy + 62, 10, 0x8a93b3, 0.5, false);
-    if (this.top + fit < rows.length) this.text('▼ more', ox + pw / 2, oy + ph - 30, 10, 0x8a93b3, 0.5, false);
-    this.text('↑↓ move · A choose · K close', ox + pw - 22, oy + ph - 14, 11, 0x8a93b3, 1, false);
+    if (this.top > 0) this.text('▲ more', ox + pw / 2, oy + 62, 10, 0xabc9cf, 0.5, false);
+    if (this.top + fit < rows.length) this.text('▼ more', ox + pw / 2, oy + ph - 30, 10, 0xabc9cf, 0.5, false);
+    this.text('↑↓ move · A choose · K close', ox + pw - 22, oy + ph - 14, 11, 0xabc9cf, 1, false);
+    this.under.end();
+    this.over.end();
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;
   }
 }

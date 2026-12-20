@@ -6,6 +6,7 @@ import type { MenuSpec } from './listmenu';
 export const MENUS: Record<string, MenuSpec> = {
   bank: {
     title: 'Bank',
+    art: 'bank',
     note: 'The same bank in every town.',
     rows: (p) => {
       const chests = bankOf(p).chests;
