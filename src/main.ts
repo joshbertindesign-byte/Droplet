@@ -1,3 +1,5 @@
+import { loadSky } from './basin/sky.js';
+import { loadHero } from './basin/ripple.js';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
 import { createGame } from './game';
@@ -17,7 +19,7 @@ async function boot() {
   });
   document.body.appendChild(app.canvas);
 
-  const art = await loadArt();
+  const [art] = await Promise.all([loadArt(), loadSky(), loadHero()]);
   const { world, playerId } = createGame(Date.now() >>> 0);
   const renderer = new Renderer(app, world, art, playerId);
   const input = new InputSource(window);

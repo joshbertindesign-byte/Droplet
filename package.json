@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "pixi.js": "^8.24.0"
+    "pixi.js": "^8.24.0",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

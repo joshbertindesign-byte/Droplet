@@ -2,10 +2,33 @@ import { Container, Graphics, Text } from 'pixi.js';
 import type { SimEvent } from '../sim/events';
 import { OUTLINE } from './art';
 
-interface Particle { x: number; y: number; vx: number; vy: number; t: number; col: number; r: number }
-interface Ring { x: number; y: number; r: number; t: number; col: number }
-interface Puddle { x: number; y: number; t: number }
-interface Float { text: Text; x: number; y: number; t: number }
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  t: number;
+  col: number;
+  r: number;
+}
+interface Ring {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  col: number;
+}
+interface Puddle {
+  x: number;
+  y: number;
+  t: number;
+}
+interface Float {
+  text: Text;
+  x: number;
+  y: number;
+  t: number;
+}
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -28,7 +51,8 @@ export class Fx {
   add(ev: SimEvent) {
     switch (ev.t) {
       case 'splat':
-        for (let i = 0; i < ev.n; i++) this.parts.push({ x: ev.x, y: ev.y, vx: rnd(-220, 220), vy: rnd(-380, -60), t: 0, col: ev.color, r: rnd(3, 7) });
+        for (let i = 0; i < ev.n; i++)
+          this.parts.push({ x: ev.x, y: ev.y, vx: rnd(-220, 220), vy: rnd(-380, -60), t: 0, col: ev.color, r: rnd(3, 7) });
         break;
       case 'ring':
         this.rings.push({ x: ev.x, y: ev.y, r: ev.r, t: 0, col: ev.color });
@@ -40,7 +64,17 @@ export class Fx {
         this.shake = Math.max(this.shake, ev.s);
         break;
       case 'float': {
-        const text = this.pool.pop() ?? new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fill: 0xffffff, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+        const text =
+          this.pool.pop() ??
+          new Text({
+            text: '',
+            style: {
+              fontFamily: 'system-ui, sans-serif',
+              fontWeight: '900',
+              fill: 0xffffff,
+              stroke: { color: OUTLINE, width: 4, join: 'round' },
+            },
+          });
         text.text = ev.text;
         text.style.fill = ev.color;
         text.style.fontSize = ev.size;
@@ -80,10 +114,16 @@ export class Fx {
     });
 
     const u = this.under.clear();
-    for (const p of this.puddles) u.ellipse(p.x, p.y + 2, 26 * Math.min(1, p.t * 4), 4).fill({ color: 0x6d9a4c, alpha: Math.min(0.8, (6 - p.t) / 2) });
+    for (const p of this.puddles)
+      u.ellipse(p.x, p.y + 2, 26 * Math.min(1, p.t * 4), 4).fill({ color: 0x378a6d, alpha: Math.min(0.8, (6 - p.t) / 2) });
 
     const g = this.g.clear();
-    for (const q of this.parts) g.circle(q.x, q.y, q.r * (1 - q.t / 0.7) + 1).fill(q.col);
-    for (const r of this.rings) g.circle(r.x, r.y, r.r * (0.3 + (0.7 * r.t) / 0.35)).stroke({ width: 6, color: r.col, alpha: 1 - r.t / 0.35 });
+    for (const q of this.parts) {
+      const r = q.r * (1 - q.t / 0.7) + 1;
+      g.circle(q.x, q.y, r).fill(q.col);
+      g.ellipse(q.x - r * 0.25, q.y - r * 0.35, r * 0.36, r * 0.18).fill({ color: 0xffffff, alpha: 0.74 });
+    }
+    for (const r of this.rings)
+      g.circle(r.x, r.y, r.r * (0.3 + (0.7 * r.t) / 0.35)).stroke({ width: 6, color: r.col, alpha: 1 - r.t / 0.35 });
   }
 }

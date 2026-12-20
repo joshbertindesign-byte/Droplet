@@ -1,0 +1,78 @@
+import type { Graphics } from 'pixi.js';
+const brass = 0xffc456,
+  pool = 0x123550,
+  mint = 0x72edda,
+  ivory = 0xfff3cf;
+export function plaque(g: Graphics, x: number, y: number, w: number, h: number) {
+  g.roundRect(x, y + 4, w, h, 17).fill({ color: 0x112139, alpha: 0.75 });
+  g.roundRect(x, y, w, h, 17).fill(0x12354a).stroke({ width: 2, color: 0x09213b });
+  g.roundRect(x + 3, y + 3, w - 6, h - 6, 14).stroke({ width: 1.5, color: brass });
+  g.roundRect(x + 6, y + 6, w - 12, h - 12, 11).fill(0x102d44);
+  g.moveTo(x + 16, y + 6)
+    .lineTo(x + w - 16, y + 6)
+    .stroke({ width: 1, color: 0x347791 });
+}
+export function pearl(g: Graphics, x: number, y: number, r: number, color = mint) {
+  g.circle(x, y + 1, r).fill(0x0c2138);
+  g.circle(x, y, r * 0.89).fill(color);
+  g.ellipse(x - r * 0.28, y - r * 0.35, r * 0.32, r * 0.18).fill({ color: 0xffffff, alpha: 0.88 });
+}
+// Silhouettes are drawn in a sixteen-unit square around the origin.
+const silhouettes: Record<string, number[]> = {
+  back: [-4, -7, 4, -7, 8, 7, 0, 4, -8, 7],
+  ear: [0, -8, 6, 2, 0, 8, -6, 2],
+  feet: [-6, -7, 1, -7, 1, 1, 7, 3, 7, 7, -6, 7],
+  hat: [-8, 3, -5, 1, -4, -5, 4, -5, 5, 1, 8, 3, 8, 5, -8, 5],
+  buckle: [-7, -5, 7, -5, 7, 5, -7, 5],
+  strap: [-8, -2, 6, -5, 8, 1, -6, 5],
+  studs: [-7, 3, -5, -5, -2, 2, 2, -7, 4, 2, 7, -4, 8, 5],
+  tassels: [-2, -7, 2, -7, 3, -1, 7, 6, -6, 6, -3, 0],
+  patch: [0, -8, 7, -4, 6, 4, 0, 8, -6, 4, -7, -4],
+  roof: [-8, 2, 0, -6, 8, 2, 8, 4, -8, 4],
+  door: [-6, 7, -6, -3, -2, -7, 2, -7, 6, -3, 6, 7],
+  combs: [-8, 0, -4, -7, 4, -7, 8, 0, 4, 7, -4, 7],
+  stand: [-7, -5, 7, -5, 7, -1, 4, 0, 6, 7, 2, 7, 0, 2, -3, 7, -6, 7, -4, 0, -7, -1],
+  smoker: [-7, 6, -7, -3, -3, -6, 1, -3, 7, -7, 5, 1, 2, 6],
+  barrel: [-7, 5, -7, -1, 4, -5, 4, -7, 7, -7, 7, 3, 4, 3, 4, 1],
+  fuse: [-7, 6, -3, -3, 2, -1, 5, -7, 7, -4, 3, 3, -2, 1, -4, 7],
+  carriage: [-8, -4, 8, -4, 5, 2, 5, 6, 1, 6, 0, 2, -4, 6, -7, 6, -5, 1],
+  flag: [-6, 8, -6, -7, 7, -7, 4, -3, 7, 1, -4, 1, -4, 8],
+  hotshot: [0, -8, 6, -1, 6, 4, 0, 8, -6, 4, -6, -3, -3, 0],
+  deck: [-8, -4, 8, -4, 6, 4, -5, 4],
+  through: [-3, -7, 3, -7, 3, 0, 8, 0, 0, 8, -8, 0, -3, 0],
+  crack: [1, -8, 7, -8, 2, -1, 6, -1, -5, 8, -2, 2, -7, 2],
+  sealegs: [-8, 1, -4, -3, 0, 1, 4, -3, 8, 1, 8, 5, 4, 2, 0, 6, -4, 2, -8, 6],
+  call: [-7, 0, 0, -7, 0, -3, 7, -3, 7, 3, 0, 3, 0, 7],
+  spikes: [0, -8, 2, -3, 8, -4, 4, 1, 7, 7, 0, 4, -7, 7, -4, 1, -8, -4, -2, -3],
+  chest: [-8, -3, -5, -6, 5, -6, 8, -3, 8, 6, -8, 6],
+  key: [-6, -4, -2, -4, -2, -1, 7, -1, 7, 4, 4, 4, 4, 1, -2, 1, -2, 4, -6, 4],
+};
+export function icon(g: Graphics, label: string, x: number, y: number) {
+  const name =
+    label
+      .toLowerCase()
+      .replace(/keys/g, 'key')
+      .split(/[^a-z]+/)
+      .find((w) => w in silhouettes || ['cape', 'earring', 'boots', 'wheels', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
+    '';
+  const key = ({ cape: 'back', earring: 'ear', boots: 'feet' } as Record<string, string>)[name] || name;
+  const color = /wooden/i.test(label) ? 0xdb9154 : /grand|gold/i.test(label) ? brass : /fine|silver/i.test(label) ? ivory : mint;
+  g.circle(x, y, 11).fill(pool).stroke({ width: 1, color: 0x417180 });
+  if (key === 'grape') {
+    for (const [u, v] of [
+      [0, -4],
+      [-4, 3],
+      [4, 3],
+    ])
+      pearl(g, x + u, y + v, 4, color);
+    return;
+  }
+  if (silhouettes[key]) {
+    g.poly(silhouettes[key].map((p, i) => p + (i % 2 ? y : x))).fill(color);
+    if (['buckle', 'combs', 'door', 'patch', 'chest'].includes(key)) g.circle(x, y, 3).fill(pool);
+  } else {
+    pearl(g, x, y, 7, key === 'shadow' ? 0xb780ff : color);
+    if (key === 'wheels' || key === 'roll') g.circle(x, y, 3).fill(pool);
+    if (key === 'wrought' || key === 'belly') g.roundRect(x - 7, y - 1, 14, key === 'belly' ? 5 : 2, 1).fill(brass);
+  }
+}

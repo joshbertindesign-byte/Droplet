@@ -5,7 +5,9 @@ import type { Art } from './art';
 import { DebugOverlay } from './debug';
 import { Fx } from './fx';
 import { Hud } from './hud';
-import { Spikes, Sky, Terrain } from './scene';
+import { Sky } from '../basin/sky.js';
+import { Stage } from '../basin/stage.js';
+import { Spikes } from './scene';
 import { BACK_KINDS, makeView, type View } from './views';
 import './worldviews';
 import './questviews';
@@ -25,7 +27,7 @@ export class Renderer {
   readonly skills = new SkillPanel();
   readonly menu = new ListMenu();
   private sky = new Sky();
-  private terrain: Terrain;
+  private basin = new Stage();
   private spikes: Spikes;
   private cam = new Container();
   private entLayer = new Container();
@@ -39,11 +41,15 @@ export class Renderer {
   private fade = new Graphics();
   private fadeT = 0;
 
-  constructor(app: Application, private world: World, private art: Art, private playerId: number) {
+  constructor(
+    app: Application,
+    private world: World,
+    private art: Art,
+    private playerId: number,
+  ) {
     this.app = app;
-    this.terrain = new Terrain(world.map);
     this.spikes = new Spikes(world.map);
-    this.cam.addChild(this.terrain.root, this.spikes.g, this.fx.under, this.entLayer, this.fx.over, this.debug.world);
+    this.cam.addChild(this.basin.sprite, this.spikes.g, this.fx.under, this.entLayer, this.fx.over, this.debug.world);
     app.stage.addChild(this.sky.root, this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen);
   }
 
@@ -102,8 +108,7 @@ export class Renderer {
     this.cam.scale.set(k);
     this.cam.position.set(Math.round((-this.camX + sx) * k), Math.round((-this.camY + sy) * k));
     this.sky.draw(this.camX - R.x0, this.camY - R.y0, viewW, viewH, k, R.y1 - R.y0, this.T, R.style);
-    this.terrain.refresh();
-    this.terrain.cull(this.camX, this.camX + viewW);
+    this.basin.begin(w.map, this.camX, this.camY, viewW, viewH);
     this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
 
     // Entities: create views for new ones, drop views for removed ones.
@@ -125,7 +130,12 @@ export class Renderer {
       // Only draw what's near the screen.
       const near = e.x > this.camX - 400 && e.x < this.camX + viewW + 400 && e.y > this.camY - 400 && e.y < this.camY + viewH + 500;
       v.root.visible = near;
-      if (near) v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
+      if (near) {
+        const x = e.px + (e.x - e.px) * alpha;
+        const y = e.py + (e.y - e.py) * alpha;
+        v.sync(e, x, y, this.T);
+        this.basin.sync(e, v, x, y, this.T);
+      }
     }
     for (const [id, v] of this.views)
       if (!seen.has(id)) {
@@ -137,7 +147,8 @@ export class Renderer {
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh, dt);
+    this.basin.end();
+    this.hud.draw(w, p, Math.min(3, k), this.T, sw, sh, dt);
     this.fadeT = Math.max(0, this.fadeT - dt);
     this.fade.clear();
     if (this.fadeT > 0) this.fade.rect(0, 0, sw, sh).fill({ color: 0x0b0d18, alpha: Math.min(1, this.fadeT / 0.3) });
