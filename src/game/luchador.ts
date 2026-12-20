@@ -35,7 +35,7 @@ function chop(w: World, p: Entity) {
     const dy = m.y - m.h / 2 - (p.y - 28);
     if (dx < -12 || dx > 84 || Math.abs(dy) > 58) continue;
     if (m.flags.hittable && m.hp > 0) {
-      strike(w, m, 8 * pw(p), COLORS.white, 18);
+      strike(w, m, 8 * pw(p), COLORS.white, 18, p.id);
       m.stun = Math.max(m.stun, 0.8);
       m.vx = p.face * 130;
       m.vy = -120;
@@ -62,7 +62,7 @@ function slamHeld(w: World, p: Entity, m: Entity, share: number) {
   m.stun = 1.3;
   m.flying = 0;
   m.data.state = 'walk';
-  strike(w, m, pct(m, share * pw(p)), COLORS.gold, 26);
+  strike(w, m, pct(m, share * pw(p)), COLORS.gold, 26, p.id);
   w.emit({ t: 'splat', x: m.x, y: m.y - 20, color: m.kind === 'crate' ? COLORS.wood : m.flags.heavy ? COLORS.bigSlime : COLORS.slime, n: 8 });
 }
 

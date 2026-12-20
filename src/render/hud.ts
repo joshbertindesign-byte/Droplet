@@ -3,6 +3,7 @@ import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { MAX_BALLS } from '../game/pirate';
 import { beesOf } from '../game/beekeeper';
+import { burrowsIn, regions } from '../game/regions';
 import { OUTLINE } from './art';
 
 /** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
@@ -10,6 +11,8 @@ export class Hud {
   root = new Container();
   private g = new Graphics();
   private ready: Text;
+  private region: Text;
+  private ing: Text;
 
   constructor() {
     this.ready = new Text({
@@ -17,14 +20,34 @@ export class Hud {
       style: { fontFamily: 'system-ui, sans-serif', fontWeight: '900', fontSize: 11, fill: 0xffd84a, stroke: { color: OUTLINE, width: 3, join: 'round' }, letterSpacing: 1 },
     });
     this.ready.position.set(232, 27);
-    this.root.addChild(this.g, this.ready);
+    this.region = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 13, fill: 0xffffff, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.region.anchor.set(0.5, 0);
+    this.ing = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 12, fill: 0xffffff, stroke: { color: OUTLINE, width: 3, join: 'round' } } });
+    this.ing.position.set(18, 54);
+    this.root.addChild(this.g, this.ready, this.region, this.ing);
   }
 
-  draw(w: World, p: Entity | undefined, uiScale: number, T: number) {
+  draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number) {
     this.root.scale.set(uiScale);
     const g = this.g.clear();
     this.ready.visible = false;
+    this.region.visible = this.ing.visible = false;
     if (!p) return;
+
+    // Which region you're in and how many burrows are still open.
+    const st = regions(w).find((r) => p.x >= r.def.x0 && p.x < r.def.x1 && p.y >= r.def.y0 && p.y <= r.def.y1);
+    if (st) {
+      const open = burrowsIn(w, st.def.id).filter((b) => b.data.state !== 'sealed').length;
+      this.region.visible = true;
+      this.region.text = st.phase === 'calm' ? `${st.def.name} is calm · ${Math.ceil(st.calmT)} s` : `${st.def.name} · ${open} burrow${open === 1 ? '' : 's'} left`;
+      this.region.style.fill = st.phase === 'calm' ? 0x5fd08a : 0xffffff;
+      this.region.position.set(screenW / uiScale / 2, 12);
+    }
+    const ing = p.data.ing as number[];
+    if (ing.some((n) => n > 0)) {
+      this.ing.visible = true;
+      this.ing.text = `ingredients  ${ing[0]} common · ${ing[1]} uncommon · ${ing[2]} rare`;
+    }
     const hp = Math.max(0, p.hp / p.maxHp);
     g.roundRect(16, 14, 208, 14, 7).fill({ color: OUTLINE, alpha: 0.75 });
     g.roundRect(18, 16, 204 * hp, 10, 5).fill(hp < 0.3 ? 0xff6b6b : 0x3fa3f0);

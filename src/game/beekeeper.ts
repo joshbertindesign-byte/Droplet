@@ -129,7 +129,7 @@ function newBee(w: World, p: Entity, slot: number): Entity {
     h: 44,
     topHalf: 34,
     heldBy: p.id,
-    flags: { standable: true, noPush: true },
+    flags: { standable: true, noPush: true, plug: true },
     data: { owner: p.id, slot, hp: slots(p)[slot].hp, mode: 'held', platId: null, t: 0, hit: [] as number[], flash: 0, tdir: p.face, toss: false, timer: 0, fallY: 0, skipId: null, dir: p.face },
   });
 }
@@ -388,7 +388,7 @@ export const beeBehavior: Behavior = {
         for (const m of touching(w, b, 42, 10)) {
           if (d.hit.includes(m.id)) continue;
           d.hit.push(m.id);
-          strike(w, m, pct(m, 0.26), COLORS.gold, 22);
+          strike(w, m, pct(m, 0.26), COLORS.gold, 22, d.owner);
           fling(m, dir * 480 * (m.flags.heavy ? 0.75 : 1), -340, 1, 1.2);
           m.thrower = d.owner;
           m.throwerT = 1.2;
@@ -444,7 +444,7 @@ export const beeBehavior: Behavior = {
         for (const m of touching(w, b, 40, 6)) {
           if (d.hit.includes(m.id)) continue;
           d.hit.push(m.id);
-          strike(w, m, pct(m, 0.2), COLORS.gold, 20);
+          strike(w, m, pct(m, 0.2), COLORS.gold, 20, d.owner);
           fling(m, (sign(b.vx || m.x - b.x) || 1) * 520 * (m.flags.heavy ? 0.75 : 1), -260, 0.9, 1.1);
           m.thrower = d.owner;
           m.throwerT = 1.2;
@@ -528,7 +528,7 @@ export const beeBehavior: Behavior = {
     for (const m of touching(w, b, 36, 0)) {
       if ((m.data.beeUntil ?? 0) > w.time) continue;
       const dir = sign(m.x - b.x) || sign(b.vx) || 1;
-      strike(w, m, pct(m, 0.12), COLORS.gold, 18);
+      strike(w, m, pct(m, 0.12), COLORS.gold, 18, d.owner);
       fling(m, dir * (b.vx ? 460 : 340) * (m.flags.heavy ? 0.75 : 1), -240, 0.6, 0.9);
       m.thrower = d.owner;
       m.throwerT = 1;

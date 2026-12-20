@@ -2,6 +2,7 @@ import type { Entity } from '../sim/entity';
 import { sign } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { hurtPlayer } from './player';
+import { defendBurrow } from './regions';
 
 /** Zombie droplets: shamble along their platform, chase you if you're on it, wind up and lunge. */
 export function makeZombie(w: World, x: number, y: number, big = w.rng.chance(0.2)): Entity {
@@ -75,6 +76,7 @@ function walk(w: World, m: Entity) {
   const d = m.data;
   const pl = m.ground;
   if (!pl) return;
+  if (defendBurrow(w, m)) return;
   // Chase the nearest live player standing on the same platform.
   let target: Entity | null = null;
   for (const p of w.ents) {

@@ -221,6 +221,10 @@ export function makeView(e: Entity, art: Art, w: World): View {
   if (e.kind === 'ball') return new BallView();
   if (e.kind === 'bee') return new BeeView();
   if (e.kind === 'hive') return new HiveView(w);
+  if (e.kind === 'burrow') return new BurrowView(w);
+  if (e.kind === 'sack') return new SackView();
+  if (e.kind === 'pickup') return new PickupView(e.data.k);
+  if (e.kind === 'chest') return new ChestView(e.data.tier);
   return new CrateView();
 }
 
@@ -531,3 +535,126 @@ export class KeeperView implements View {
   }
 }
 
+
+// ---------------------------------------------------------------- burrows and loot
+
+export class BurrowView implements View {
+  root = new Container();
+  private threads = new Graphics();
+  private mound = new Graphics();
+  private ring = new Graphics();
+  private label: Text;
+  private drawn = '';
+
+  constructor(private w: World) {
+    this.label = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 11, fill: 0xff9a8a, stroke: { color: DARK, width: 3, join: 'round' } } });
+    this.label.anchor.set(0.5, 1);
+    this.root.addChild(this.threads, this.mound, this.ring, this.label);
+  }
+
+  sync(b: Entity, x: number, y: number, T: number) {
+    const d = b.data;
+    const g = this.mound;
+    const key = `${d.state}${d.rare}`;
+    if (key !== this.drawn) {
+      this.drawn = key;
+      g.clear();
+      if (d.state === 'sealed') {
+        g.ellipse(0, -3, 30, 6).fill(0x7a5a38);
+        g.rect(-2, -14, 4, 10).fill(0x6cbc5f);
+        g.ellipse(-5, -14, 5, 3).ellipse(5, -15, 5, 3).fill(0x6cbc5f);
+      } else {
+        const s = d.rare ? 1.35 : 1;
+        g.moveTo(-34 * s, 0).quadraticCurveTo(-26 * s, -26 * s, 0, -28 * s).quadraticCurveTo(26 * s, -26 * s, 34 * s, 0).closePath()
+          .fill(d.rare ? 0x4a3f6b : 0x8b6a45).stroke({ width: 3, color: DARK, join: 'round' });
+        if (d.state === 'open') g.ellipse(0, -14 * s, 14 * s, 9 * s).fill(0x1a1424).stroke({ width: 3, color: DARK });
+        if (d.rare) g.moveTo(-27, -11).lineTo(-13, -24).lineTo(-19, -32).moveTo(24, -8).lineTo(13, -22).stroke({ width: 2, color: 0xc58cff, alpha: 0.8 });
+      }
+    }
+    const shaking = d.state === 'rumble' || (d.state === 'open' && d.spawnT < 0.6);
+    g.position.set(x + (shaking ? Math.sin(T * 50) * 2 : 0), y);
+    this.root.alpha = d.state === 'sealed' ? Math.max(0, 1 - d.fade / 20) : 1;
+
+    // Threads to the monsters it released.
+    const th = this.threads.clear();
+    if (d.state === 'open') {
+      for (const id of d.brood as number[]) {
+        const m = this.w.get(id);
+        if (!m) continue;
+        const L = Math.hypot(m.x - x, m.y - 20 * m.size - (y - 14));
+        const n = Math.floor(L / 9);
+        for (let i = 0; i < n; i += 2) {
+          const a = i / n;
+          const c = (i + 1) / n;
+          th.moveTo(x + (m.x - x) * a, y - 14 + (m.y - 20 * m.size - y + 14) * a).lineTo(x + (m.x - x) * c, y - 14 + (m.y - 20 * m.size - y + 14) * c);
+        }
+      }
+      th.stroke({ width: 1.5, color: d.rare ? 0xc58cff : 0x8b6a45, alpha: d.rare ? 0.3 : 0.35 });
+    }
+
+    // Seal progress while plugged.
+    const r = this.ring.clear();
+    this.label.visible = false;
+    if (d.state === 'open' && (d.plugId || d.plugT > 0)) {
+      const k = d.plugT / d.seal;
+      r.circle(x, y - 60, 13).stroke({ width: 7, color: DARK });
+      r.moveTo(x, y - 73).arc(x, y - 60, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k).stroke({ width: 4, color: d.brood.length && k >= 1 ? 0xff9a8a : 0x5fd08a });
+      if (d.brood.length) {
+        this.label.visible = true;
+        this.label.text = `${d.brood.length} of its brood left`;
+        this.label.position.set(x, y - 78);
+      }
+    }
+  }
+}
+
+export class SackView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor() {
+    this.g.moveTo(-14, 0).quadraticCurveTo(-18, -22, -4, -24).lineTo(4, -24).quadraticCurveTo(18, -22, 14, 0).closePath().fill(0xc9a46a).stroke({ width: 3, color: DARK });
+    this.g.rect(-6, -28, 12, 5).fill(0x8f643a);
+    this.root.addChild(this.g);
+  }
+  sync(_s: Entity, x: number, y: number) {
+    this.g.position.set(x, y);
+  }
+}
+
+const ING_COLORS = [0xc9d1e8, 0x7cc9f7, 0xc58cff];
+
+export class PickupView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor(k: number) {
+    this.g.circle(0, -6, 6).fill(ING_COLORS[k]).stroke({ width: 2, color: DARK });
+    this.root.addChild(this.g);
+  }
+  sync(q: Entity, x: number, y: number, T: number) {
+    this.g.position.set(x, y);
+    this.g.visible = !(q.data.t > 22 && Math.floor(T * 8) % 2);
+  }
+}
+
+const CHEST_COLORS = [
+  [0xb07a43, 0x7a5230],
+  [0xc9d1e8, 0x8a93b3],
+  [0xffd84a, 0xc9a24a],
+];
+
+export class ChestView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor(tier: number) {
+    const [body, trim] = CHEST_COLORS[tier] ?? CHEST_COLORS[0];
+    const g = this.g;
+    g.roundRect(-22, -30, 44, 30, 4).fill(body).stroke({ width: 3, color: DARK });
+    g.moveTo(-22, -18).lineTo(22, -18).stroke({ width: 3, color: DARK });
+    g.rect(-24, -32, 6, 32).rect(18, -32, 6, 32).fill(trim).stroke({ width: 2, color: DARK });
+    g.roundRect(-5, -22, 10, 9, 2).fill(0x3a3f55).stroke({ width: 2, color: DARK });
+    this.root.addChild(g);
+  }
+  sync(_c: Entity, x: number, y: number) {
+    this.g.position.set(x, y);
+  }
+}

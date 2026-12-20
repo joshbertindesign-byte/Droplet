@@ -1,13 +1,14 @@
 import { TileMap } from '../sim/tiles';
 import { World } from '../sim/world';
 import { collisions } from './combat';
-import { TEST_FIELD } from './level';
+import { TEST_FIELD, TEST_REGIONS } from './level';
+import { addRegion, burrowBehavior, pickupBehavior, regionSystem, sackBehavior } from './regions';
 import { luchador } from './luchador';
 import { ballBehavior, canStandOn, pirate } from './pirate';
 import { beeBehavior, beekeeper, hiveBehavior } from './beekeeper';
 import { CLASSES, makePlayer, playerBehavior } from './player';
 import { makeCrate } from './props';
-import { makeZombie, zombieBehavior, zombieSpawner } from './zombie';
+import { makeZombie, zombieBehavior } from './zombie';
 
 CLASSES.lucha = luchador;
 CLASSES.pirate = pirate;
@@ -27,8 +28,12 @@ export function createGame(seed = 1, grid = TEST_FIELD): Game {
   world.setBehavior('hive', hiveBehavior);
   world.setBehavior('bee', beeBehavior);
   world.standRule = canStandOn;
+  world.setBehavior('burrow', burrowBehavior);
+  world.setBehavior('sack', sackBehavior);
+  world.setBehavior('pickup', pickupBehavior);
   world.addSystem(collisions);
-  world.addSystem(zombieSpawner(7));
+  world.addSystem(regionSystem);
+  for (const r of TEST_REGIONS(world.map.width, world.map.height)) addRegion(world, r);
 
   let playerId = 0;
   for (const m of world.map.markers) {

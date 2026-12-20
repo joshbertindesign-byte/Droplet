@@ -77,6 +77,8 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       hive: 0,
       carry: 0,
       slots: [0, 1, 2].map(() => ({ hp: 100, down: 0 })),
+      // loot
+      ing: [0, 0, 0],
       heat: 0,
       heatT: 0,
       swing: -1,

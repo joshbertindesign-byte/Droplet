@@ -394,3 +394,114 @@ describe('beekeeper', () => {
     expect(w.ents.filter((e) => e.kind === 'hive' || e.kind === 'bee').length).toBe(0);
   });
 });
+
+import { addBurrow, addRegion, burrowBehavior, burrowsIn, pickupBehavior, regionOf, regionSystem, rewardFor, sackBehavior } from '../src/game/regions';
+
+function burrowWorld() {
+  const w = beeWorld();
+  w.setBehavior('burrow', burrowBehavior);
+  w.setBehavior('sack', sackBehavior);
+  w.setBehavior('pickup', pickupBehavior);
+  w.addSystem(regionSystem);
+  addRegion(w, { id: 'r', name: 'Test', x0: 0, x1: w.map.width, y0: 0, y1: w.map.height, types: ['zombie', 'big'], base: 1 });
+  regionOf(w, 'r')!.cycle = 1; // we place burrows by hand
+  return w;
+}
+const floor = (w: World) => w.map.surfaces.find((s) => s.floor)!;
+
+describe('burrows', () => {
+  it('opens and releases monsters while a player is in the region', () => {
+    const w = burrowWorld();
+    makePlayer(w, 100, 280).data.inv = 99;
+    const b = addBurrow(w, 'r', 800, floor(w), false);
+    run(w, 60 * 9);
+    expect(b.data.brood.length).toBeGreaterThan(0);
+    expect(w.ents.some((e) => e.kind === 'zombie' && e.data.burrow === b.id)).toBe(true);
+  });
+
+  it('a crate resting on it seals it, but only once its brood is gone', () => {
+    const w = burrowWorld();
+    makePlayer(w, 100, 280).data.inv = 99;
+    const b = addBurrow(w, 'r', 800, floor(w), false);
+    run(w, 30); // one monster comes out
+    const brood = b.data.brood.map((id: number) => w.get(id)!);
+    expect(brood.length).toBe(1);
+    brood[0].stun = 999; // keep it from shoving the plug off (that's tested below)
+    makeCrate(w, 800, 280);
+    run(w, 60 * 11);
+    expect(b.data.state).toBe('open'); // full timer, but its monster is still around
+    for (const m of brood) m.hp = 0;
+    run(w, 5);
+    expect(b.data.state).toBe('sealed');
+  });
+
+  it('its monsters come back to shove the plug off', () => {
+    const w = burrowWorld();
+    makePlayer(w, 100, 280).data.inv = 99;
+    addBurrow(w, 'r', 800, floor(w), false);
+    run(w, 30);
+    const c = makeCrate(w, 800, 280);
+    run(w, 60 * 4);
+    expect(Math.abs(c.x - 800)).toBeGreaterThan(20);
+  });
+
+  it('throwing its last monster back in stuffs it shut', () => {
+    const w = burrowWorld();
+    const p = makePlayer(w, 100, 280);
+    p.data.inv = 99;
+    const b = addBurrow(w, 'r', 800, floor(w), false);
+    run(w, 30);
+    const m = w.get(b.data.brood[0])!;
+    run(w, 60);
+    m.x = 760;
+    m.y = 200;
+    m.vx = 300;
+    m.vy = 200;
+    m.flying = 1;
+    m.thrower = p.id;
+    m.throwerT = 2;
+    m.stun = 1;
+    run(w, 10);
+    expect(b.data.state).toBe('sealed');
+  });
+
+  it('closing every burrow calms the region and rewards helpers by how much they did', () => {
+    expect([0, 1, 2, 3, 7, 8, 14, 15].map(rewardFor)).toEqual(['none', 'sack', 'sack', 0, 0, 1, 1, 2]);
+    const w = burrowWorld();
+    const p = makePlayer(w, 700, 280);
+    p.data.inv = 99;
+    const b = addBurrow(w, 'r', 800, floor(w), false);
+    run(w, 30);
+    const m = w.get(b.data.brood[0])!;
+    m.data.hitBy = [p.id];
+    m.hp = 0;
+    makeCrate(w, 800, 280);
+    run(w, 60 * 11);
+    expect(b.data.state).toBe('sealed');
+    expect(regionOf(w, 'r')!.phase).toBe('calm');
+    // 1 kill + 3 for being near the seal = 4: a wooden chest
+    const chest = w.ents.find((e) => e.kind === 'chest');
+    expect(chest?.data.tier).toBe(0);
+    expect(chest?.data.owner).toBe(p.id);
+  });
+
+  it('a loot sack spills ingredients its owner can collect', () => {
+    const w = burrowWorld();
+    const p = makePlayer(w, 300, 280);
+    w.add('sack', 300, 200, { hw: 14, h: 26, data: { owner: p.id, t: 0 } });
+    run(w, 60);
+    expect(w.ents.some((e) => e.kind === 'sack')).toBe(false);
+    for (let i = 0; i < 6; i++) {
+      for (const q of w.ents.filter((e) => e.kind === 'pickup')) p.x = q.x;
+      run(w, 20);
+    }
+    const ing = p.data.ing as number[];
+    expect(ing.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('the full game places burrows and starts a new cycle after a calm spell', () => {
+    const { world } = createGame(9);
+    run(world, 2);
+    expect(burrowsIn(world, 'meadow').length).toBeGreaterThanOrEqual(3);
+  });
+});

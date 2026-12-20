@@ -20,8 +20,17 @@ export const COLORS = {
 /** A share of something's max health, at least 1. */
 export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f));
 
-export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, size = 20) {
+/**
+ * Damage something. `by` is the player responsible, if any (otherwise whoever last
+ * sent it flying). Players who hit a monster share the credit when it dies.
+ */
+export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, size = 20, by = 0) {
   if (!e.flags.hittable || e.hp <= 0) return;
+  const who = w.get(by || e.thrower);
+  if (who && who.kind === 'player') {
+    const list: number[] = (e.data.hitBy ??= []);
+    if (!list.includes(who.id)) list.push(who.id);
+  }
   dmg = Math.max(1, Math.round(dmg));
   e.hp -= dmg;
   e.flash = 0.12;
@@ -65,7 +74,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
     if (Math.hypot(m.x - x, m.y - y) > R) continue;
     const dir = sign(m.x - x) || (by ? by.face : 1);
     if (m.flags.hittable && m.hp > 0) {
-      strike(w, m, pct(m, share * k), COLORS.orange, 20);
+      strike(w, m, pct(m, share * k), COLORS.orange, 20, by?.id);
       n++;
     }
     fling(m, dir * force * (m.flags.heavy ? 0.75 : 1), -280, 0.8, 0.9);
@@ -133,8 +142,8 @@ export function collisions(w: World, dt: number) {
         const reachX = e.hw + o.hw + 6;
         const reachY = (e.h + o.h) / 2;
         if (Math.abs(o.x - e.x) > reachX || Math.abs(o.y - o.h / 2 - (e.y - e.h / 2)) > reachY) continue;
-        if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan);
-        if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan);
+        if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan, 20, thrower?.id);
+        if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (thrower) credit(thrower, 14);
         passCredit(e, o);
         const push = clamp(e.mass / o.mass, 0.3, 1.5);
