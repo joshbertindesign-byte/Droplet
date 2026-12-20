@@ -69,7 +69,7 @@ function fire(w: World, p: Entity) {
     topHalf: s.r * 0.75,
     mass: 1 + s.k * 2,
     bounce: 0.55,
-    flags: { standable: true },
+    flags: { standable: true, plug: s.r >= 18 },
     data: { owner: p.id, r: s.r, k: s.k, life: s.life, max: s.life, hits: [] as number[], spin: 0 },
   });
   // Oldest ball goes when there are too many.
@@ -177,7 +177,7 @@ export const ballBehavior: Behavior = {
         const dir = sign(b.vx || dx || 1);
         const rm = ridden ? 1.6 : 1;
         if (alive) {
-          strike(w, m, pct(m, (0.06 + 0.17 * sf) * (0.6 + (0.4 * d.r) / 40) * rm), ridden ? 0xff9a3d : 0xe9ecf7, (16 + 8 * d.k) * (ridden ? 1.25 : 1));
+          strike(w, m, pct(m, (0.06 + 0.17 * sf) * (0.6 + (0.4 * d.r) / 40) * rm), ridden ? 0xff9a3d : 0xe9ecf7, (16 + 8 * d.k) * (ridden ? 1.25 : 1), d.owner);
           d.life -= 0.5 + 0.4 * (1 - d.k);
         }
         const heavy = m.flags.heavy ? 0.7 : 1;

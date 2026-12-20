@@ -63,6 +63,16 @@ the same way and only add behaviour where they really differ.
 Levels are text grids in `src/game/level.ts`: `#` ground, `=` ledge, `P` start,
 `z` zombie, `c` crate.
 
+## Burrows and regions
+
+Monsters come out of burrows (`src/game/regions.ts`). Each region lists its
+monster types; a burrow usually releases the weakest, a rare one the strongest.
+Anything with the `plug` flag resting on a burrow (crate, big cannonball, still
+bee, chest) fills its seal timer, and it seals once its monsters are gone. Its
+monsters come back to shove the plug off. Throwing one of its monsters back in
+also works. Shut every burrow in a region and it goes calm for 45 s; everyone who
+helped gets a loot sack or a wooden, silver or gold chest, by how much they did.
+
 ## Classes
 
 - **Luchador** (`src/game/luchador.ts`): grab anything grabbable and throw it into

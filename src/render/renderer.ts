@@ -86,7 +86,7 @@ export class Renderer {
       if (!v) {
         v = makeView(e, this.art, w);
         this.views.set(e.id, v);
-        if (e.kind === 'hive') this.entLayer.addChildAt(v.root, 0);
+        if (e.kind === 'hive' || e.kind === 'burrow') this.entLayer.addChildAt(v.root, 0);
         else this.entLayer.addChild(v.root);
       }
       v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
@@ -101,7 +101,7 @@ export class Renderer {
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T);
+    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw);
     this.debug.draw(w, this.playerId, dt, simMs, sw);
   }
 }

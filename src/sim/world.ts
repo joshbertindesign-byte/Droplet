@@ -28,6 +28,8 @@ export class World {
   inputs = new Map<number, Input>();
   /** Tops of standable entities, rebuilt each tick. */
   tops: Surface[] = [];
+  /** World-wide game state that isn't an entity (regions and the like). Plain data. */
+  state: Record<string, any> = {};
 
   private nextId = 1;
   private byId = new Map<number, Entity>();

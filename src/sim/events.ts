@@ -9,4 +9,6 @@ export type SimEvent =
   | { t: 'puddle'; x: number; y: number }
   | { t: 'shake'; s: number }
   | { t: 'hitstop'; s: number }
-  | { t: 'swoosh'; id: number };
+  | { t: 'swoosh'; id: number }
+  /** A burrow was sealed (game systems such as altar tokens listen for this). */
+  | { t: 'sealed'; x: number; y: number; rare: boolean; region: string };

@@ -19,9 +19,11 @@ export interface Flags {
   noPhysics?: boolean;
   /** Not shoved by blasts or flying objects (it moves itself, like a bee). */
   noPush?: boolean;
+  /** Plugs a burrow when it rests on one (crates, big cannonballs, still bees, chests). */
+  plug?: boolean;
 }
 
-export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee';
+export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee' | 'burrow' | 'sack' | 'pickup' | 'chest';
 
 export interface Entity {
   id: number;

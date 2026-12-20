@@ -12,6 +12,6 @@ export function makeCrate(w: World, x: number, y: number): Entity {
     h: 40,
     mass: 2,
     bounce: 0.2,
-    flags: { grabbable: true, standable: true, heavy: true },
+    flags: { grabbable: true, standable: true, heavy: true, plug: true },
   });
 }
