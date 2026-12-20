@@ -1265,6 +1265,14 @@ describe('the cave and Elder Drip', () => {
     expect(w.ents.filter((e) => e.kind === 'boss').length).toBe(1);
   });
 
+  it('a brood bat splits into two bats when it dies', () => {
+    const { w, p } = fresh();
+    const b = makeBat(w, p.x, p.y - 200, 'brood');
+    expect(b.maxHp).toBeGreaterThan(80);
+    killBy(w, p, b);
+    expect(w.ents.filter((e) => e.kind === 'bat' && !e.gone && !e.data.brood).length).toBe(2);
+  });
+
   it('every spot in the cave can be reached and left carrying a relic, once the gates are open', () => {
     const { w, p } = fresh();
     for (const f of ['cave-open', 'gate-echo', 'gate-depths', 'gate-roost']) setFlag(w, f);

@@ -71,6 +71,18 @@ export const monsters: Feature = {
       return b;
     },
   },
+  // A brood bat splits into two bats when it dies.
+  onKill: [
+    (w, e) => {
+      if (e.kind !== 'bat' || !e.data.brood) return;
+      for (const dx of [-16, 16]) {
+        const b = makeBat(w, e.data.roostX + dx, e.data.roostY, 'bat');
+        Object.assign(b, { x: e.x + dx, y: e.y, px: e.x + dx, py: e.y });
+        b.data.state = 'rise';
+        b.data.region = e.data.region;
+      }
+    },
+  ],
   spawners: {
     zombie: (w, s) => {
       const z = makeZombie(w, s.x, s.y, !!s.big);
