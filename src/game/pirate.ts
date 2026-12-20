@@ -34,18 +34,22 @@ import { hasSkill, type PlayerClass } from './player';
  *   wrought   Wrought Iron: balls last longer
  *   call      Call of Iron: hold ↑ and your rolling balls roll back toward you
  *   belly     Iron Belly: run into a ball and it bounces off the way you hit it
- *   spikes    Davy Jones' Spikes: anything that touches a slow or resting ball
- *             is pinned in place for a moment (fast balls still bowl)
+ *   spikes    Davy Jones' Spikes: monsters a rolling ball hits get skewered on
+ *             its spikes and ride along at its front, ploughing into everything
+ *             else, until it slows down and they drop off. Big monsters and
+ *             bosses are still knocked away. Bigger balls carry more.
  */
 export const CANNONEER = {
-  seaLegsPush: 520,
-  seaLegsMax: 720,
-  seaLegsKick: 420,
+  seaLegsPush: 380,
+  seaLegsKick: 320,
   wroughtLife: 1.6,
   callPull: 650,
-  callMax: 520,
-  bellyKick: 460,
-  pinTime: 1.6,
+  callMax: 380,
+  bellyKick: 380,
+  /** How many monsters a spiked ball can carry, by its size. */
+  skewerCap: (r: number) => 1 + Math.max(0, Math.floor((r - 14) / 12)),
+  /** Longest a monster stays skewered. */
+  skewerTime: 4,
 };
 export const GUNNER = {
   hotChance: 0.25,
@@ -72,6 +76,17 @@ const BALL_GRAVITY = 1000 / 1800; // balls fall slower than droplets
 /** Above this speed a ball counts as rolling: only riders with the skill can stay on. */
 export const ROLL_SPEED = 60;
 
+/** How fast cannonballs go. One place to tune them all. */
+export const BALLS = {
+  /** Launch speed: base, plus this much more at full charge. */
+  launch: 560,
+  launchCharge: 100,
+  /** Share of rolling speed kept each second on the ground (lower = they settle sooner). */
+  rollKeep: 0.5,
+  /** Top speed of a ball someone is riding, so riding stays controllable. */
+  rideMax: 320,
+};
+
 export const aimAngle = (up: boolean, down: boolean) => (up ? 1.2 : down ? 0.2 : 0.7);
 
 export interface BallSpec {
@@ -86,7 +101,7 @@ export interface BallSpec {
 
 export function ballSpec(p: Entity, charge: number, angle: number): BallSpec {
   const k = Math.min(1, charge / CHARGE_MAX);
-  const v = 640 + 120 * k;
+  const v = BALLS.launch + BALLS.launchCharge * k;
   const r = 14 + 26 * k;
   // Leaves the muzzle at chest height, but never with its bottom below the pirate's feet.
   const centre = p.y - Math.max(34, r + 2);
@@ -152,7 +167,7 @@ function fire(w: World, p: Entity) {
   const shots: BallSpec[] = [];
   if (down) {
     // Straight down through the platform under you.
-    const v = 640 + 120 * s.k;
+    const v = BALLS.launch + BALLS.launchCharge * s.k;
     shots.push({ ...s, x: p.x, y: p.y + 2 * s.r + 6, vx: 0, vy: v });
   } else if (grape) {
     const n = GUNNER.grapeCount;
@@ -193,6 +208,10 @@ function fire(w: World, p: Entity) {
 function popBall(w: World, b: Entity) {
   if (b.gone) return;
   b.gone = true;
+  for (const id of (b.data.skewer as number[] | undefined) ?? []) {
+    const m = w.get(id);
+    if (m && m.heldBy === b.id) unskewer(m, sign(b.vx) || 1);
+  }
   w.emit({ t: 'splat', x: b.x, y: b.y - b.data.r, color: 0xc9cedb, n: 8 });
 }
 
@@ -228,12 +247,12 @@ export const pirate: PlayerClass = {
       if (ball && dir) {
         // Get it rolling, then keep pushing.
         if (sign(ball.vx) !== dir || Math.abs(ball.vx) < 80) ball.vx = dir * Math.max(80, sign(ball.vx) === dir ? Math.abs(ball.vx) : 0);
-        ball.vx = clamp(ball.vx + dir * CANNONEER.seaLegsPush * dt, -CANNONEER.seaLegsMax, CANNONEER.seaLegsMax);
+        ball.vx = clamp(ball.vx + dir * CANNONEER.seaLegsPush * dt, -BALLS.rideMax, BALLS.rideMax);
         p.vx = 0; // you stay on top while you lean
       }
       const left = w.get(d.rideBall);
       if (!ball && left && !left.gone && p.vy < -200) {
-        left.vx = clamp(left.vx + (dir || p.face) * CANNONEER.seaLegsKick, -CANNONEER.seaLegsMax * 1.3, CANNONEER.seaLegsMax * 1.3);
+        left.vx = clamp(left.vx + (dir || p.face) * CANNONEER.seaLegsKick, -BALLS.rideMax * 2, BALLS.rideMax * 2);
         left.data.hits = [];
         w.emit({ t: 'splat', x: left.x, y: left.y - left.data.r, color: 0xe9ecf7, n: 8 });
       }
@@ -278,7 +297,7 @@ export const pirate: PlayerClass = {
       if (Math.abs(dx) > r + p.hw || p.y < b.y - 2 * r + 8 || p.y - p.h > b.y) continue;
       if (sign(dx) !== sign(p.vx)) continue;
       const dir = sign(p.vx);
-      b.vx = dir * Math.max(CANNONEER.bellyKick, Math.abs(p.vx) * 1.8);
+      b.vx = dir * Math.max(CANNONEER.bellyKick, Math.abs(p.vx) * 1.6);
       if (b.onGround) b.vy = -160;
       b.onGround = false;
       b.data.hits = [];
@@ -324,7 +343,7 @@ export const ballBehavior: Behavior = {
       b.onGround = false;
       if (b.vy < -200) w.emit({ t: 'shake', s: 0.03 + 0.05 * d.k });
     } else if (b.onGround) {
-      b.vx *= Math.pow(0.82, dt);
+      b.vx *= Math.pow(BALLS.rollKeep, dt);
       if (Math.abs(b.vx) < 18) b.vx = 0;
     }
     d.spin += (b.vx * dt) / d.r;
@@ -335,6 +354,18 @@ export const ballBehavior: Behavior = {
     const owner = w.get(d.owner);
     const ridden = !!owner && riding(owner, b) && hasSkill(owner, 'roll');
     d.ridden = ridden;
+    // Anyone riding it keeps it to a speed they can handle.
+    if (b.onGround && w.ents.some((q) => q.kind === 'player' && q.onGround && q.ground?.ent === b.id)) b.vx = clamp(b.vx, -BALLS.rideMax, BALLS.rideMax);
+
+    // Monsters skewered on its spikes plough into things too.
+    const skewered: Entity[] = ((d.skewer as number[] | undefined) ?? []).map((id) => w.get(id)!).filter((m) => m && !m.gone && m.heldBy === b.id);
+    d.skewer = skewered.map((m) => m.id);
+    const touching = (m: Entity, mr: number) => {
+      const dx = m.x - b.x;
+      const dy = m.y - m.h / 2 - cy;
+      if (dx * dx + dy * dy <= (d.r + mr) * (d.r + mr)) return true;
+      return skewered.some((s) => Math.hypot(m.x - s.x, m.y - m.h / 2 - (s.y - s.h / 2)) <= 20 * s.size + mr);
+    };
 
     for (const m of w.ents) {
       if (m === b || m.kind === 'player' || m.kind === 'ball' || m.heldBy || m.spawn > 0 || m.gone) continue;
@@ -342,8 +373,7 @@ export const ballBehavior: Behavior = {
       if (!alive && m.kind !== 'crate') continue;
       const mr = m.kind === 'crate' ? 20 : 20 * m.size;
       const dx = m.x - b.x;
-      const dy = m.y - m.h / 2 - cy;
-      if (dx * dx + dy * dy > (d.r + mr) * (d.r + mr)) continue;
+      if (!touching(m, mr)) continue;
       const onTop = m.ground?.ent === b.id || m.y <= b.y - 2 * d.r + 6;
 
       if (sp > 130 && !d.hits.includes(m.id) && m.ground?.ent !== b.id) {
@@ -358,6 +388,20 @@ export const ballBehavior: Behavior = {
           d.life -= 0.5 + 0.4 * (1 - d.k);
         }
         const heavy = m.flags.heavy ? 0.7 : 1;
+        for (const s of skewered) strike(w, s, pct(s, 0.05), 0xc9d1e8, 14, d.owner); // the skewered take a knock too
+        // Davy Jones' Spikes: small and middling monsters get stuck on the front.
+        if (d.spikes && alive && m.hp > 0 && !m.flags.heavy && !m.flags.boss && skewered.length < CANNONEER.skewerCap(d.r)) {
+          m.heldBy = b.id;
+          m.flying = 0;
+          m.stun = Math.max(m.stun, 1);
+          m.data.state = 'walk';
+          m.data.skewerT = CANNONEER.skewerTime;
+          skewered.push(m);
+          d.skewer.push(m.id);
+          w.emit({ t: 'float', x: m.x, y: m.y - 70 * m.size, text: 'skewered!', color: 0xc9d1e8, size: 15 });
+          b.vx *= 1 - 0.12 * (14 / d.r);
+          continue;
+        }
         fling(m, dir * (180 + sp * 0.8) * heavy * (ridden ? 1.45 : 1) * km, (-220 - 120 * sf) * (ridden ? 1.35 : 1) * Math.sqrt(km), 0.7 + 0.5 * sf, 0.9 + 0.4 * sf);
         m.thrower = d.owner;
         m.throwerT = 1.5;
@@ -368,43 +412,40 @@ export const ballBehavior: Behavior = {
           w.emit({ t: 'splat', x: m.x, y: m.y - 20, color: 0xff9a3d, n: 5 });
         }
       } else if (sp <= 130 && !onTop) {
-        // Spiked: whatever touches a slow or resting ball is pinned in place for a moment.
-        if (d.spikes && alive && !m.flags.boss && (m.data.pinT ?? 0) <= 0 && (m.data.pinCd ?? 0) <= w.time) pin(w, m, d.owner);
         // A slow ball is a wall (from the sides; its top is a platform).
         const s = sign(dx) || 1;
         m.x = clamp(b.x + s * (d.r + mr), m.hw, w.map.width - m.hw);
         if (sign(m.vx) === -s) m.vx = 0;
       }
     }
+    // Carry the skewered at the front; once the ball slows (or they've been on long enough) they drop off.
+    if (skewered.length) {
+      const dir = sign(b.vx) || d.skewDir || 1;
+      d.skewDir = dir;
+      const ANG = [0, -0.6, 0.6];
+      skewered.forEach((m, i) => {
+        m.data.skewerT -= dt;
+        if (sp < 130 || m.data.skewerT <= 0) return unskewer(m, dir);
+        const a = ANG[i % ANG.length];
+        const reach = d.r + 16 * m.size;
+        m.x = b.x + dir * Math.cos(a) * reach;
+        m.y = cy + Math.sin(a) * reach + m.h / 2;
+        m.vx = b.vx;
+        m.vy = 0;
+        m.stun = Math.max(m.stun, 0.5);
+      });
+    }
     if (d.life <= 0 || b.y > w.map.height + 100) popBall(w, b);
   },
 };
 
-/** Davy Jones' Spikes: hold a monster in place for a moment. */
-function pin(w: World, m: Entity, by: number) {
-  m.data.pinT = CANNONEER.pinTime;
-  m.data.pinX = m.x;
-  m.data.pinY = m.y;
-  m.data.pinCd = w.time + CANNONEER.pinTime + 1;
-  strike(w, m, pct(m, 0.04), 0xc9d1e8, 16, by);
-  w.emit({ t: 'float', x: m.x, y: m.y - 70 * m.size, text: 'pinned!', color: 0xc9d1e8, size: 15 });
-}
-
-/** Keeps pinned monsters where they were pinned until it wears off (or something grabs them). */
-export function pinSystem(w: World, dt: number) {
-  for (const m of w.ents) {
-    if (!(m.data.pinT > 0)) continue;
-    m.data.pinT -= dt;
-    if (m.heldBy || m.gone || m.hp <= 0) {
-      m.data.pinT = 0;
-      continue;
-    }
-    m.x = m.data.pinX;
-    m.y = m.data.pinY;
-    m.vx = m.vy = 0;
-    m.flying = 0;
-    m.stun = Math.max(m.stun, 0.05);
-  }
+/** A skewered monster drops off the spikes. */
+function unskewer(m: Entity, dir: number) {
+  m.heldBy = 0;
+  m.vx = dir * 160;
+  m.vy = -240;
+  m.onGround = false;
+  m.stun = Math.max(m.stun, 0.6);
 }
 
 /** Only someone with the "roll" skill can stay on a ball while it rolls. */

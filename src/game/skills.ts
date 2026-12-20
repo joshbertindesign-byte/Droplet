@@ -87,7 +87,7 @@ export const SKILL_TREES: Record<string, SkillPath[]> = {
         { id: 'wrought', name: 'Wrought Iron', desc: 'Your cannonballs last longer on the field.', ranks: 1, row: 2, col: 0.5, requires: ['sealegs'], real: true },
         { id: 'call', name: 'Call of Iron', desc: 'Hold ↑: your rolling cannonballs roll back toward you, bowling over what they meet.', ranks: 1, row: 3, col: 0.5, requires: ['wrought'], real: true },
         { id: 'belly', name: 'Iron Belly', desc: 'Run into a cannonball and it bounces off in the direction you hit it.', ranks: 1, row: 4, col: 0.5, requires: ['call'], real: true },
-        { id: 'spikes', name: "Davy Jones' Spikes", desc: 'Your cannonballs grow iron spikes: anything that touches a slow or resting ball is pinned in place for a moment. Fast balls still bowl.', ranks: 1, row: 5, col: 0.5, requires: ['belly'], real: true },
+        { id: 'spikes', name: "Davy Jones' Spikes", desc: 'Your cannonballs grow iron spikes: monsters a rolling ball hits get stuck on its front and plough into everything else, until it slows and they drop off. Big ones are still knocked away. Bigger balls carry more.', ranks: 1, row: 5, col: 0.5, requires: ['belly'], real: true },
       ],
     },
     placeholderPath('pirate', 'C'),

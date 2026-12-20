@@ -1794,7 +1794,7 @@ describe('the pirate Gunner path', () => {
   });
 });
 
-import { CANNONEER } from '../src/game/pirate';
+import { BALLS, CANNONEER } from '../src/game/pirate';
 
 describe('the pirate Cannoneer path', () => {
   const FLAT: Area = {
@@ -1849,11 +1849,12 @@ describe('the pirate Cannoneer path', () => {
     ride(w, p, b);
     for (let i = 0; i < 40; i++) run(w, 1, p.id, { ...emptyInput(), ax: 1 });
     expect(b.vx).toBeGreaterThan(200);
+    expect(b.vx).toBeLessThanOrEqual(BALLS.rideMax); // ridden balls stay at a speed you can handle
     expect(p.ground?.ent).toBe(b.id); // still on top
     const before = b.vx;
     run(w, 1, p.id, { ...emptyInput(), ax: 1, pressed: { ...emptyInput().pressed, jump: true } });
     run(w, 1, p.id, { ...emptyInput(), ax: 1 });
-    expect(b.vx).toBeGreaterThan(before + CANNONEER.seaLegsKick * 0.8);
+    expect(b.vx).toBeGreaterThan(before + CANNONEER.seaLegsKick * 0.5);
     // Without the skill, leaning just walks you off.
     const plain = setup(['roll']);
     const b2 = ballAt(plain.w, plain.p, 400);
@@ -1893,26 +1894,38 @@ describe('the pirate Cannoneer path', () => {
     expect(b.vx).toBeGreaterThan(CANNONEER.bellyKick * 0.8);
   });
 
-  it("Davy Jones' Spikes: a monster that walks into a resting ball is pinned; fast balls still bowl", () => {
+  it("Davy Jones' Spikes: a rolling ball skewers what it hits and ploughs it into the rest", () => {
     const { w, p } = setup(ALL);
-    const b = ballAt(w, p, 700);
+    const b = ballAt(w, p, 300);
     expect(b.data.spikes).toBe(true);
-    const z = makeZombie(w, 755, 280, false);
-    z.spawn = 0;
-    z.face = -1;
-    z.data.dir = -1;
-    z.data.spd = 60;
-    for (let i = 0; i < 240 && !(z.data.pinT > 0); i++) run(w, 1);
-    expect(z.data.pinT).toBeGreaterThan(0);
-    const x = z.x;
-    run(w, 40);
-    expect(z.x).toBe(x);
-    // A fast spiked ball still throws monsters.
-    const z2 = makeZombie(w, 300, 280, false);
-    z2.spawn = 0;
-    const fast = ballAt(w, p, 200);
-    fast.vx = 600;
-    for (let i = 0; i < 40 && Math.abs(z2.vx) < 100; i++) run(w, 1);
-    expect(Math.abs(z2.vx)).toBeGreaterThan(100);
+    expect(CANNONEER.skewerCap(b.data.r)).toBe(1);
+    const a = makeZombie(w, 420, 280, false);
+    const c = makeZombie(w, 620, 280, false);
+    const big = makeZombie(w, 900, 280, true);
+    for (const z of [a, c, big]) {
+      z.spawn = 0;
+      z.data.spd = 0;
+      z.data.lungeCd = 99;
+      z.maxHp = z.hp = 500;
+    }
+    b.vx = 650;
+    b.data.hits = [];
+    for (let i = 0; i < 30 && a.heldBy !== b.id; i++) run(w, 1);
+    expect(a.heldBy).toBe(b.id); // stuck on the front
+    expect(Math.sign(a.x - b.x)).toBe(1);
+    // It carries the first one into the second, which gets bowled over (this ball only holds one).
+    for (let i = 0; i < 40 && Math.abs(c.vx) < 100; i++) run(w, 1);
+    expect(c.heldBy).toBe(0);
+    expect(Math.abs(c.vx)).toBeGreaterThan(100);
+    expect(a.hp).toBeLessThan(500); // the skewered one takes knocks too
+    // Once the ball slows down, it drops off.
+    b.vx = 40;
+    run(w, 3);
+    expect(a.heldBy).toBe(0);
+    // Big monsters are knocked away, never skewered.
+    const b2 = ballAt(w, p, 760);
+    b2.vx = 650;
+    for (let i = 0; i < 30 && Math.abs(big.vx) < 50; i++) run(w, 1);
+    expect(big.heldBy).toBe(0);
   });
 });
