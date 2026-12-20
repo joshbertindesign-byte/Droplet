@@ -1284,3 +1284,226 @@ describe('the cave and Elder Drip', () => {
     expect(show(trapped)).toEqual([]);
   });
 });
+
+import type { Area } from '../src/content/types';
+import { makeBrute } from '../src/game/brute';
+import { makeShieldbearer, RIP_HEAT } from '../src/game/shield';
+import { golemChestTier, REBUILD, WIND } from '../src/game/golem';
+
+describe('brutes, shieldbearers and golems', () => {
+  const ARENA: Area = {
+    id: 'arena',
+    name: 'Arena',
+    grid: '\n' + Array(7).fill('.'.repeat(60)).join('\n') + '\n' + '#'.repeat(60) + '\n' + '#'.repeat(60),
+    zones: [{ id: 'arena', name: 'Arena', x0: 0, x1: 2400, y0: 0, y1: 300, calm: true, toughness: 3 }],
+    start: { x: 200, y: 280 },
+  };
+  const arena = (objects: Area['objects'] = []) => {
+    const { world: w, playerId } = createGame(12, { ...ARENA, objects });
+    const p = w.get(playerId)!;
+    p.data.inv = 1e9;
+    run(w, 5);
+    return { w, p };
+  };
+  const still = (m: any) => {
+    m.spawn = 0;
+    m.data.lungeCd = 99;
+  };
+
+  it('a brute lifts a smaller monster for a second, then throws it at you', () => {
+    const { w, p } = arena();
+    const b = makeBrute(w, 700, 280);
+    const z = makeZombie(w, 740, 280, false);
+    [b, z].forEach(still);
+    z.data.spd = 0;
+    run(w, 75); // it waits a second before its first grab
+    expect(b.data.held).toBe(z.id);
+    expect(z.heldBy).toBe(b.id);
+    expect(z.y).toBeLessThan(b.y - 60); // overhead
+    run(w, 70);
+    expect(b.data.held).toBe(0);
+    expect(z.heldBy).toBe(0);
+    expect(Math.sign(z.vx || p.x - z.x)).toBe(Math.sign(p.x - b.x)); // thrown your way
+    // It hurts if it lands on you.
+    p.data.inv = 0;
+    const hp = p.hp;
+    for (let i = 0; i < 120 && p.hp === hp; i++) run(w, 1);
+    expect(p.hp).toBeLessThan(hp);
+  });
+
+  it('hitting a brute during the lift makes it drop the monster', () => {
+    const { w } = arena();
+    const b = makeBrute(w, 700, 280);
+    const z = makeZombie(w, 740, 280, false);
+    [b, z].forEach(still);
+    z.data.spd = 0;
+    run(w, 75); // it waits a second before its first grab
+    expect(b.data.held).toBe(z.id);
+    run(w, 15);
+    strike(w, b, 5);
+    run(w, 2);
+    expect(b.data.held).toBe(0);
+    expect(z.heldBy).toBe(0);
+    expect(z.flying).toBe(0); // dropped, not thrown
+  });
+
+  it('a shieldbearer plants its shield when you come near: a wall you can stand on that blows cannot reach past', () => {
+    const { w, p } = arena();
+    const m = makeShieldbearer(w, 600, 280);
+    still(m);
+    run(w, 60);
+    const s = w.ents.find((e) => e.kind === 'shield')!;
+    expect(s.data.mode).toBe('planted');
+    expect(Math.sign(s.x - m.x)).toBe(-1); // between it and you
+    // Walk into it: you stop at the shield.
+    for (let i = 0; i < 120; i++) run(w, 1, p.id, { ...emptyInput(), ax: 1 });
+    expect(p.x).toBeLessThan(s.x - s.hw);
+    // Chop: the bearer behind it isn't touched.
+    const hp = m.hp;
+    p.data.cls = 'lucha';
+    run(w, 1, p.id, press('action'));
+    run(w, 20);
+    expect(m.hp).toBe(hp);
+    // Stand on it.
+    at(p, s.x, s.y - s.h - 4);
+    run(w, 30);
+    expect(p.onGround).toBe(true);
+    expect(p.ground?.ent).toBe(s.id);
+  });
+
+  it('go round the back and the bearer picks the shield up and turns', () => {
+    const { w, p } = arena();
+    const m = makeShieldbearer(w, 600, 280);
+    still(m);
+    run(w, 60);
+    const s = w.ents.find((e) => e.kind === 'shield')!;
+    expect(s.data.mode).toBe('planted');
+    at(p, m.x + 160, 280);
+    run(w, 10);
+    expect(s.data.mode).toBe('carried');
+    run(w, 80);
+    expect(s.data.mode).toBe('planted');
+    expect(s.x).toBeGreaterThan(m.x);
+  });
+
+  it('thrown monsters bounce off a planted shield; a thrown big one knocks it flat', () => {
+    const { w, p } = arena();
+    const m = makeShieldbearer(w, 600, 280);
+    still(m);
+    run(w, 60);
+    const s = w.ents.find((e) => e.kind === 'shield')!;
+    const z = makeZombie(w, s.x - 80, 260, false);
+    still(z);
+    fling(z, 500, -60, 1, 1.2);
+    run(w, 20);
+    expect(z.x).toBeLessThan(s.x);
+    expect(z.vx).toBeLessThanOrEqual(0);
+    expect(s.data.mode).toBe('planted');
+    z.gone = true;
+    run(w, 1);
+    const big = makeZombie(w, s.x - 80, 260, true);
+    still(big);
+    fling(big, 600, -60, 1, 1.2);
+    run(w, 20);
+    expect(s.data.mode).toBe('flat');
+    void p;
+  });
+
+  it('a luchador can rip a carried shield away and throw it; a planted one needs 50 heat', () => {
+    const { w, p } = arena();
+    const m = makeShieldbearer(w, 600, 280);
+    still(m);
+    run(w, 60);
+    const s = w.ents.find((e) => e.kind === 'shield')!;
+    expect(s.data.mode).toBe('planted');
+    at(p, s.x - 40, 280);
+    p.data.heat = 0;
+    run(w, 5);
+    run(w, 1, p.id, press('action'));
+    run(w, 5);
+    expect(p.data.grab).toBe(0); // not enough heat
+    p.data.heat = RIP_HEAT + 10;
+    run(w, 30);
+    run(w, 1, p.id, press('action'));
+    run(w, 20);
+    expect(p.data.grab).toBe(s.id);
+    expect(p.data.heat).toBeLessThan(RIP_HEAT);
+    expect(s.data.mode).toBe('held');
+    // Throw it into a zombie.
+    const z = makeZombie(w, p.x + 200, 280, false);
+    still(z);
+    z.data.spd = 0;
+    p.face = 1;
+    run(w, 1, p.id, press('action'));
+    run(w, 30);
+    expect(z.hp).toBeLessThan(z.maxHp);
+  });
+
+  it('a golem walks its floor, winds up a slam when you come near, and the slam throws you', () => {
+    const { w, p } = arena([{ kind: 'golem', zone: 'arena', name: 'Test Golem', x: 0, y: 0 }]);
+    const g = w.ents.find((e) => e.kind === 'golem')!;
+    expect(g.y).toBe(280);
+    expect(g.data.tx).not.toBe(g.x);
+    expect(g.maxHp).toBe(Math.round(400 * 1.3));
+    p.data.inv = 0;
+    at(p, g.x - 200, 280);
+    g.data.cool = 0;
+    run(w, 2);
+    expect(g.data.state).toBe('wind');
+    const hp = p.hp;
+    run(w, Math.ceil(WIND * 60) + 2);
+    expect(p.hp).toBeLessThan(hp);
+    expect(p.vy).toBeLessThan(0);
+  });
+
+  it('a golem staggers, can be boss-slammed once while down, crumbles into chests and rebuilds itself', () => {
+    const { w, p } = arena([{ kind: 'golem', zone: 'arena', x: 0, y: 0 }]);
+    const g = w.ents.find((e) => e.kind === 'golem')!;
+    g.data.cool = 99;
+    at(p, g.x - 90, 280);
+    run(w, 5);
+    for (let i = 0; i < 8; i++) fling(g, 100, -100, 1, 1);
+    run(w, 1);
+    expect(g.data.state).toBe('down');
+    // Boss slam, once.
+    p.face = 1;
+    p.data.heat = 50;
+    const hp0 = g.hp;
+    run(w, 1, p.id, press('action'));
+    run(w, 3);
+    expect(hp0 - g.hp).toBeGreaterThan(g.maxHp * 0.05);
+    expect(g.data.slammed).toBe(true);
+    // Finish it off with a few hits of yours.
+    for (let i = 0; i < 4; i++) strike(w, g, 1, 0xffffff, 20, p.id);
+    strike(w, g, g.hp + 1, 0xffffff, 20, p.id);
+    run(w, 2);
+    expect(g.gone).toBe(true);
+    expect(w.ents.some((e) => e.kind === 'chest' && e.data.owner === p.id)).toBe(true);
+    expect(w.ents.some((e) => e.kind === 'rubble')).toBe(true);
+    run(w, REBUILD * 60 + 5);
+    expect(w.ents.filter((e) => e.kind === 'golem').length).toBe(1);
+  });
+
+  it('golem chests get better with region toughness', () => {
+    const avg = (t: number) => {
+      let s = 0;
+      for (let i = 0; i < 100; i++) s += golemChestTier(t, i / 100);
+      return s / 100;
+    };
+    expect(avg(5)).toBeGreaterThan(avg(1));
+  });
+
+  it('the overworld has a golem in Stone Hollow and a bigger one in the Old Quarry, and real brutes and shieldbearers', () => {
+    const { world: w } = createGame(8);
+    const gs = w.ents.filter((e) => e.kind === 'golem').map((g) => `${g.data.name}:${g.size}`);
+    expect(gs).toEqual(['Stone Golem:1', 'Quarry Golem:1.2']);
+    const m1 = MONSTERS.brute(w, 100, 100);
+    const m2 = MONSTERS.shield(w, 100, 100);
+    expect([m1.data.label, m2.data.label]).toEqual(['Brute', 'Shieldbearer']);
+  });
+
+  function at(p: any, x: number, y: number) {
+    Object.assign(p, { x, y, px: x, py: y, vx: 0, vy: 0, onGround: false });
+  }
+});
+import { MONSTERS } from '../src/game/registry';

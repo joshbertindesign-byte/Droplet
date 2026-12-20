@@ -17,6 +17,9 @@ import { spikesFeature } from './spikes';
 import { skillsFeature } from './skills';
 import { roomsFeature } from './rooms';
 import { questsFeature } from './quests';
+import { bruteFeature } from './brute';
+import { shieldFeature } from './shield';
+import { golemFeature } from './golem';
 
 /**
  * Every part of the game, as a list. To add something new (a class, a monster,
@@ -124,5 +127,5 @@ export const altar: Feature = {
   use: { priority: 50, act: (w, p) => altarUse(w, p), prompt: altarPrompt },
 };
 
-export const ALL_FEATURES: Feature[] = [core, classes, monsters, props, burrows, loot, altar, townsFeature, bankFeature, decorFeature, npcFeature, spikesFeature, skillsFeature, roomsFeature, questsFeature];
+export const ALL_FEATURES: Feature[] = [core, classes, monsters, props, burrows, loot, altar, townsFeature, bankFeature, decorFeature, npcFeature, spikesFeature, skillsFeature, roomsFeature, questsFeature, bruteFeature, shieldFeature, golemFeature];
 for (const f of ALL_FEATURES) register(f);

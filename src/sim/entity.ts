@@ -19,6 +19,8 @@ export interface Flags {
   noPhysics?: boolean;
   /** Not shoved by blasts or flying objects (it moves itself, like a bee). */
   noPush?: boolean;
+  /** Blocks blows from the side: a chop can't reach past it (a planted shield). */
+  cover?: boolean;
   /** Plugs a burrow when it rests on one (crates, big cannonballs, still bees, chests). */
   plug?: boolean;
   /** A boss: knockback fills a stagger bar instead of moving it, and share-based damage is scaled down. */

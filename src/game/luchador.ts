@@ -12,6 +12,10 @@ import { dropHeld, grabTarget, type PlayerClass } from './player';
  *   ↑ + A       toss it straight up
  *   ↓ + A       slam it down (in the air: dive, harder from higher)
  *   S           signature slam, costs 50 heat
+ *
+ * Blows can't reach past cover (a planted shield). Some things need heat to rip
+ * free (data.needHeat, and data.heatCost is spent). A downed boss can be
+ * boss-slammed once per knock-down: grab at it with nothing else in reach.
  */
 const REACH = 74;
 const pw = (p: Entity) => 0.5 + p.data.heat / 100;
@@ -25,12 +29,19 @@ function held(w: World, p: Entity): Entity | undefined {
   return m;
 }
 
+/** Cover (a planted shield) standing between the luchador and x. */
+const covered = (w: World, p: Entity, x: number) => w.ents.some((s) => s.flags.cover && Math.abs(s.y - p.y) < 70 && (s.x - p.x) * (s.x - x) < 0);
+
+/** A downed boss in reach, not yet boss-slammed this time. */
+const downedBoss = (w: World, p: Entity) =>
+  w.ents.find((b) => b.flags.boss && b.data.state === 'down' && !b.data.slammed && b.hp > 0 && Math.abs(b.x - p.x) < 80 + b.hw && p.y > b.y - 200 && p.y < b.y + 60);
+
 function chop(w: World, p: Entity) {
   p.data.swing = 0;
   w.emit({ t: 'swoosh', id: p.id });
   let hit = false;
   for (const m of w.ents) {
-    if (m === p || m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone) continue;
+    if (m === p || m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || covered(w, p, m.x)) continue;
     const dx = (m.x - p.x) * p.face;
     const dy = m.y - m.h / 2 - (p.y - 28);
     if (dx < -12 || dx > 84 || Math.abs(dy) > 58) continue;
@@ -124,13 +135,29 @@ export const luchador: PlayerClass = {
 
     d.buf.action = 0;
     d.cd = 0.22;
-    const t = grabTarget(w, p, REACH);
-    // Big living things fight back: knock them silly or build heat first.
-    if (t && t.flags.heavy && t.flags.hittable && t.stun <= 0 && d.heat < 40) {
+    let t = grabTarget(w, p, REACH);
+    if (t && covered(w, p, t.x)) t = null;
+    const boss = t ? undefined : downedBoss(w, p);
+    if (t && t.data.needHeat && d.heat < t.data.needHeat) {
+      // Some things need heat to rip free (a planted shield).
+      w.emit({ t: 'float', x: t.x, y: t.y - 90, text: `needs ${t.data.needHeat} heat`, color: COLORS.grey, size: 14 });
+      chop(w, p);
+    } else if (boss) {
+      boss.data.slammed = true;
+      strike(w, boss, boss.maxHp * (0.05 + (0.06 * d.heat) / 100), COLORS.gold, 30, p.id);
+      boss.data.hop = 0.5;
+      d.heat = Math.min(100, d.heat + 20);
+      d.heatT = 1.6;
+      w.emit({ t: 'float', x: boss.x, y: boss.y - 230, text: 'boss slam', color: COLORS.gold, size: 26 });
+      w.emit({ t: 'shake', s: 0.45 });
+      w.emit({ t: 'hitstop', s: 0.1 });
+    } else if (t && t.flags.heavy && t.flags.hittable && t.stun <= 0 && d.heat < 40) {
+      // Big living things fight back: knock them silly or build heat first.
       w.emit({ t: 'float', x: t.x, y: t.y - 100, text: 'too heavy: chop it first', color: COLORS.grey, size: 14 });
       p.face = (sign(t.x - p.x) || p.face) as 1 | -1;
       chop(w, p);
     } else if (t) {
+      if (t.data.heatCost) d.heat = Math.max(0, d.heat - t.data.heatCost);
       t.heldBy = p.id;
       t.data.state = 'walk';
       t.flying = 0;

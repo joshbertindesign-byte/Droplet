@@ -3,6 +3,7 @@ import { sign } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { hurtPlayer } from './player';
 import { defendBurrow } from './regions';
+import { MONSTER_AI } from './registry';
 import { monsterBlocked, wayOutOfTown } from './towns';
 
 /** Zombie droplets: shamble along their platform, chase you if you're on it, wind up and lunge. */
@@ -59,7 +60,7 @@ export const zombieBehavior: Behavior = {
         m.vx = 0;
         d.st -= dt;
         if (d.st <= 0) d.state = 'walk';
-      } else walk(w, m);
+      } else if (!(d.ai && MONSTER_AI[d.ai]?.(w, m, dt))) walk(w, m);
     }
     w.move(m);
 

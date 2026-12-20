@@ -68,7 +68,9 @@ export function addRegion(w: World, def: RegionDef) {
 
 export function addBurrow(w: World, regionId: string, x: number, s: Surface, rare: boolean, delay = 0): Entity {
   const r = regionOf(w, regionId)!.def;
-  const type = rare ? r.types[r.types.length - 1] : r.types[0];
+  // Rare burrows release the strongest type; common ones usually the weakest, sometimes one in between.
+  const mid = r.types.slice(1, -1);
+  const type = rare ? r.types[r.types.length - 1] : mid.length && w.rng.chance(0.3) ? w.rng.pick(mid) : r.types[0];
   return w.add('burrow', x, s.y, {
     hw: 34,
     h: 28,
@@ -93,6 +95,8 @@ function newCycle(w: World, st: RegionState) {
     const x = w.rng.range(lo, hi);
     if (burrowsIn(w, r.id).some((b) => b.data.state !== 'sealed' && Math.abs(b.x - x) < 220 && Math.abs(b.y - s.y) < 120)) continue;
     if (st.cycle > 1 && players(w).some((p) => Math.abs(p.x - x) < 240 && Math.abs(p.y - s.y) < 120)) continue;
+    // Not right under a boss that lives on the ground (a golem).
+    if (w.ents.some((b) => b.flags.boss && b.kind === 'golem' && Math.abs(b.x - x) < 220 && Math.abs(b.y - s.y) < 40)) continue;
     addBurrow(w, r.id, x, s, w.rng.chance(RARE_CHANCE), made * w.rng.range(1.5, 3) + w.rng.range(0.5, 1.5));
     made++;
   }

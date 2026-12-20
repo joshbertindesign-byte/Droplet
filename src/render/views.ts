@@ -16,7 +16,7 @@ export interface View {
 }
 
 /** Josh's droplet body as a sprite, placed in body units (feet at 0,0). */
-function dropletSprite(tex: Texture): Sprite {
+export function dropletSprite(tex: Texture): Sprite {
   const s = new Sprite(tex);
   s.anchor.set(ART.cx / ART.view, ART.bottom / ART.view);
   s.width = s.height = ART.view * ART.unit;
@@ -255,7 +255,7 @@ export const PLAYER_VIEWS: Record<string, ViewFactory> = {
   bee: (_e, c) => new KeeperView(c.art, c.w),
 };
 /** Kinds drawn behind everything else (big flat things you walk in front of). */
-export const BACK_KINDS = new Set(['hive', 'burrow', 'altar', 'decor', 'bank', 'door']);
+export const BACK_KINDS = new Set(['hive', 'burrow', 'altar', 'decor', 'bank', 'door', 'rubble']);
 
 /** Something to show for a kind nobody registered a view for: a box with its name. */
 class MissingView implements View {

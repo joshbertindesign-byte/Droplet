@@ -71,6 +71,7 @@ rules. Each part of the game is one Feature object that says what it adds:
 | `onDestroy`, `onSeal` | hooks (a barrel drops its key; a sealed burrow may drop a token) |
 | `onKill`, `onTravel` | hooks for any kill (quests count them) and for going through a door |
 | `bosses` | bosses that can be summoned by name (an altar, or a quest lair) |
+| `ai` | special monster brains by name (the brute, the shieldbearer) |
 
 Write a Feature in its own file, add it to the list in `features.ts`, and it's in.
 Features find each other's things by name at run time, so they don't need to
@@ -185,6 +186,28 @@ and have 5 minutes to get it back. Keys come from your own barrels around the
 map: any hit or dash breaks one and its key waits 15 s. The ring holds 3; extras
 go to the bank. Items in chests are placeholders until the real attachments,
 hats and equipment are designed.
+
+## Brutes, shieldbearers and golems
+
+- **Brute** (Stone Hollow, Old Quarry): grabs a smaller monster on its floor,
+  lifts it overhead for a second (the warning), then throws it at you. Hit it
+  during the lift and it drops the monster.
+- **Shieldbearer** (Stone Hollow): when you come near it stops and plants its
+  shield, which is its own field object. A planted shield is a wall: it blocks from
+  the side, bounces thrown things and cannonballs back, you can stand on it, and
+  blows can't reach past it. Get round the back and it picks the shield up and
+  turns. A full-charge cannonball or a thrown big monster knocks it flat. A
+  luchador can rip the shield away while it's carried (or planted, with 50 heat,
+  costing 30) and throw it.
+- **Golems**: one on Stone Hollow's widest floor, a bigger one in the Old Quarry.
+  A golem plods between spots and shows where and when it's going. Touching it
+  hurts; get close and a red circle grows while it winds up a ground slam that
+  throws everything inside. Knocks fill its stagger bar; when it's down it takes
+  much more damage and a luchador can boss-slam it once. It crumbles into a chest
+  for everyone who hit it 3+ times (a sack for fewer) and rebuilds 30 s later.
+
+Special monsters plug in as brains (`ai` in a Feature): a zombie whose `data.ai`
+names one runs it instead of its usual walk.
 
 ## Boss altar
 

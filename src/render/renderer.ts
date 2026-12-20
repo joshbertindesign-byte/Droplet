@@ -9,6 +9,7 @@ import { Spikes, Sky, Terrain } from './scene';
 import { BACK_KINDS, makeView, type View } from './views';
 import './worldviews';
 import './questviews';
+import './monsterviews';
 import { roomAt } from '../game/rooms';
 import { SkillPanel } from './skillpanel';
 import { ListMenu } from './listmenu';
