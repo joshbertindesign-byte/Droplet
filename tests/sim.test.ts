@@ -257,7 +257,7 @@ describe('pirate', () => {
     run(w, 10);
     expect(q.ground?.ent).toBe(b.id);
     expect(z.ground?.ent).not.toBe(b.id);
-    q.data.skills = [];
+    q.data.skills = {};
     run(w, 10);
     expect(q.ground?.ent ?? 0).not.toBe(b.id);
   });
@@ -503,5 +503,300 @@ describe('burrows', () => {
     const { world } = createGame(9);
     run(world, 2);
     expect(burrowsIn(world, 'meadow').length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+import { barrelBehavior, chestBehavior, CHEST_HP, itemBehavior, keyBehavior, KEY_LIFE, makeBarrel, makeChest, usePrompt } from '../src/game/loot';
+
+function lootWorld() {
+  const w = burrowWorld();
+  w.setBehavior('chest', chestBehavior);
+  w.setBehavior('item', itemBehavior);
+  w.setBehavior('barrel', barrelBehavior);
+  w.setBehavior('key', keyBehavior);
+  return w;
+}
+
+describe('barrels and keys', () => {
+  it('a chop breaks a barrel; its key goes on the ring, and a fourth goes to the bank', () => {
+    const w = lootWorld();
+    const p = makePlayer(w, 300, 280);
+    p.data.inv = 99;
+    run(w, 2);
+    for (let i = 0; i < 4; i++) {
+      makeBarrel(w, p.x + 50, 280, p.id, 1);
+      run(w, 15);
+      run(w, 1, p.id, press('action'));
+      run(w, 10);
+      const k = w.ents.find((e) => e.kind === 'key')!;
+      expect(k).toBeTruthy();
+      p.x = k.x;
+      run(w, 3);
+      p.x = 300;
+    }
+    expect(p.data.keys).toEqual([1, 1, 1]);
+    expect(p.data.bankKeys).toEqual([0, 1, 0]);
+  });
+
+  it('a key you leave vanishes after 15 seconds', () => {
+    const w = lootWorld();
+    const p = makePlayer(w, 100, 280);
+    const b = makeBarrel(w, 600, 280, p.id);
+    b.hp = 0;
+    run(w, 2);
+    expect(w.ents.some((e) => e.kind === 'key')).toBe(true);
+    run(w, KEY_LIFE * 60 + 5);
+    expect(w.ents.some((e) => e.kind === 'key')).toBe(false);
+  });
+});
+
+describe('chests', () => {
+  function withChest(tier: number) {
+    const w = lootWorld();
+    const p = makePlayer(w, 300, 280, 'pirate');
+    p.data.inv = 99;
+    const c = makeChest(w, 330, 280, tier, p.id);
+    c.vx = 0;
+    run(w, 60);
+    return { w, p, c };
+  }
+
+  it('F picks your chest up (no class actions, slower) and F sets it down', () => {
+    const { w, p, c } = withChest(0);
+    run(w, 1, p.id, press('use'));
+    expect(p.data.chest).toBe(c.id);
+    expect(c.heldBy).toBe(p.id);
+    // can't fire the cannon while carrying
+    for (let i = 0; i < 30; i++) w.step(new Map([[p.id, { ...emptyInput(), action: true }]]));
+    w.step(new Map([[p.id, emptyInput()]]));
+    expect(w.ents.some((e) => e.kind === 'ball')).toBe(false);
+    for (let i = 0; i < 40; i++) w.step(new Map([[p.id, { ...emptyInput(), ax: 1 }]]));
+    expect(Math.abs(p.vx)).toBeLessThan(216 * 0.7);
+    run(w, 1, p.id, press('use'));
+    expect(p.data.chest).toBe(0);
+    run(w, 60);
+    expect(c.onGround).toBe(true);
+  });
+
+  it("you can't pick up someone else's chest", () => {
+    const { w, c } = withChest(0);
+    const q = makePlayer(w, 330, 280);
+    run(w, 1, q.id, press('use'));
+    expect(q.data.chest).toBe(0);
+    expect(c.heldBy).toBe(0);
+  });
+
+  it('↓+F opens it with a key of its tier or better, using the lowest that fits', () => {
+    const { w, p, c } = withChest(1);
+    p.data.keys = [0];
+    expect(usePrompt(w, p)).toMatch(/needs a silver key/);
+    run(w, 1, p.id, { ...press('use'), down: true });
+    expect(c.gone).toBe(false);
+    p.data.keys = [2, 1, 0];
+    run(w, 1, p.id, { ...press('use'), down: true });
+    expect(w.ents.includes(c)).toBe(false);
+    expect(p.data.keys).toEqual([2, 0]);
+    expect(w.ents.filter((e) => e.kind === 'pickup').length).toBeGreaterThan(4);
+  });
+
+  it('monsters damage a chest; at zero it drops a tier, and a wooden one smashes', () => {
+    const { w, p, c } = withChest(1);
+    p.x = 100;
+    const z = makeZombie(w, 345, 280, false);
+    z.spawn = 0;
+    z.data.lungeCd = 99;
+    z.data.spd = 0;
+    run(w, 60 * 9);
+    expect(c.data.tier).toBe(0);
+    expect(c.data.hp).toBeLessThan(CHEST_HP);
+    run(w, 60 * 9);
+    expect(w.ents.includes(c)).toBe(false);
+  });
+
+  it('knocked out while carrying, you drop it and have 5 minutes to get it back', () => {
+    const { w, p, c } = withChest(2);
+    run(w, 1, p.id, press('use'));
+    p.data.inv = 0;
+    p.hp = 5;
+    hurtPlayerFor(w, p);
+    expect(p.data.chest).toBe(0);
+    expect(c.heldBy).toBe(0);
+    expect(c.data.lost).toBeGreaterThan(200);
+  });
+});
+
+import { hurtPlayer } from '../src/game/player';
+const hurtPlayerFor = (w: World, p: ReturnType<typeof makePlayer>) => hurtPlayer(w, p, 10, 1, 100, 100, 0.2);
+
+import { altarBehavior, batBehavior, bossBehavior, makeAltar, makeBat, makeToken, rockBehavior, WAKE_TIME } from '../src/game/altar';
+
+function altarWorld() {
+  const w = lootWorld();
+  w.setBehavior('token', chestBehavior);
+  w.setBehavior('altar', altarBehavior);
+  w.setBehavior('boss', bossBehavior);
+  w.setBehavior('bat', batBehavior);
+  w.setBehavior('rock', rockBehavior);
+  return w;
+}
+
+describe('altar and the Bat Matriarch', () => {
+  function setup() {
+    const w = altarWorld();
+    const a = makeAltar(w, 600, 280);
+    a.data.npcT = 1e9;
+    const p = makePlayer(w, 520, 280);
+    p.data.inv = 99;
+    run(w, 2);
+    return { w, a, p };
+  }
+  function bringToken(w: World, p: ReturnType<typeof makePlayer>, a: ReturnType<typeof makeAltar>) {
+    const t = makeToken(w, p.x + 20, 280);
+    t.vx = 0;
+    run(w, 60);
+    run(w, 1, p.id, press('use')); // pick up
+    expect(p.data.chest).toBe(t.id);
+    p.x = a.x - 30;
+    run(w, 2);
+    run(w, 1, p.id, press('use')); // place
+  }
+
+  it('tokens carry like a chest and three wake the altar, which summons the boss', () => {
+    const { w, a, p } = setup();
+    for (let i = 0; i < 3; i++) {
+      bringToken(w, p, a);
+      p.x = 520;
+    }
+    expect(a.data.state).toBe('waking');
+    run(w, WAKE_TIME * 60 + 5);
+    expect(a.data.state).toBe('boss');
+    expect(w.ents.some((e) => e.kind === 'boss')).toBe(true);
+  });
+
+  it('other adventurers add tokens, but never the last one', () => {
+    const { w, a } = setup();
+    for (let i = 0; i < 6; i++) {
+      a.data.npcT = 0;
+      run(w, 1);
+    }
+    expect(a.data.tokens).toBe(a.data.need - 1);
+    expect(a.data.state).toBe('idle');
+  });
+
+  it('knocks fill her stagger bar; when down she takes a bigger share of damage', () => {
+    const { w, a, p } = setup();
+    a.data.tokens = 3;
+    a.data.state = 'waking';
+    a.data.t = 0;
+    run(w, 2);
+    const boss = w.ents.find((e) => e.kind === 'boss')!;
+    boss.spawn = 0;
+    const share = () => {
+      const hp = boss.hp;
+      strike(w, boss, pct(boss, 0.2), 0xffffff, 20, p.id);
+      return hp - boss.hp;
+    };
+    const normal = share();
+    for (let i = 0; i < 8; i++) fling(boss, 100, -100, 1, 1);
+    run(w, 1);
+    expect(boss.data.state).toBe('down');
+    expect(share()).toBeGreaterThan(normal * 2);
+  });
+
+  it('rewards go by how many times each player hit her, then the altar resets', () => {
+    const { w, a, p } = setup();
+    a.data.state = 'waking';
+    a.data.t = 0;
+    a.data.tokens = 3;
+    run(w, 2);
+    const boss = w.ents.find((e) => e.kind === 'boss')!;
+    for (let i = 0; i < 16; i++) strike(w, boss, 1, 0xffffff, 20, p.id);
+    boss.hp = 0;
+    run(w, 3);
+    expect(w.ents.some((e) => e.kind === 'boss')).toBe(false);
+    expect(w.ents.find((e) => e.kind === 'chest')?.data.tier).toBe(1); // 16 hits: silver
+    expect(a.data.state).toBe('idle');
+    expect(a.data.tokens).toBe(0);
+  });
+
+  it('bats swoop down at you and hurt', () => {
+    const w = altarWorld();
+    const p = makePlayer(w, 300, 280);
+    p.data.inv = 0;
+    makeBat(w, 300, 80);
+    run(w, 120);
+    expect(p.hp).toBeLessThan(100);
+  });
+
+  it('dropped rocks hurt whoever is under them', () => {
+    const w = altarWorld();
+    const p = makePlayer(w, 300, 280);
+    p.data.inv = 0;
+    w.add('rock', 300, 40, { hw: 18, h: 36, data: {} });
+    run(w, 60);
+    expect(p.hp).toBeLessThan(100);
+    expect(w.ents.some((e) => e.kind === 'rock')).toBe(false);
+  });
+});
+
+import { fling, pct, strike } from '../src/game/combat';
+
+import { pointsLeft, ROW_GATE, skillState, SKILL_TREES, TEST_POINTS } from '../src/game/skills';
+
+describe('skill trees', () => {
+  const cmd = (w: World, id: number, ...cmds: string[]) => w.step(new Map([[id, { ...emptyInput(), cmds }]]));
+
+  it('every class has three paths', () => {
+    for (const cls of ['lucha', 'pirate', 'bee']) expect(SKILL_TREES[cls].length).toBe(3);
+  });
+
+  it('later rows open only after enough points in that path, and prerequisites first', () => {
+    const w = flatWorld();
+    const p = makePlayer(w, 100, 280, 'lucha');
+    p.data.skills = {};
+    expect(skillState(p, 'lucha.A3')).toBe('locked');
+    cmd(w, p.id, 'learn:lucha.A3');
+    expect(p.data.skills['lucha.A3']).toBeUndefined();
+    cmd(w, p.id, 'learn:lucha.A1', 'learn:lucha.A1');
+    expect(ROW_GATE).toBe(2);
+    expect(skillState(p, 'lucha.A3')).toBe('available');
+    cmd(w, p.id, 'learn:lucha.A3');
+    expect(p.data.skills['lucha.A3']).toBe(1);
+    expect(pointsLeft(p)).toBe(TEST_POINTS - 3);
+  });
+
+  it("can't forget a rank another learned skill depends on", () => {
+    const w = flatWorld();
+    const p = makePlayer(w, 100, 280, 'lucha');
+    p.data.skills = {};
+    cmd(w, p.id, 'learn:lucha.A1', 'learn:lucha.A1', 'learn:lucha.A3');
+    cmd(w, p.id, 'forget:lucha.A1');
+    expect(p.data.skills['lucha.A1']).toBe(2);
+    cmd(w, p.id, 'forget:lucha.A3', 'forget:lucha.A1');
+    expect(p.data.skills['lucha.A1']).toBe(1);
+  });
+
+  it('forgetting the real "roll" skill stops you riding rolling cannonballs', () => {
+    const w = flatWorld();
+    const p = makePlayer(w, 100, 280, 'pirate');
+    expect(skillState(p, 'roll')).toBe('maxed');
+    cmd(w, p.id, 'forget:roll');
+    expect(p.data.skills.roll).toBeUndefined();
+  });
+});
+
+describe('altar edge cases', () => {
+  it('F at the altar picks up a token lying at your feet instead of just looking', () => {
+    const w = altarWorld();
+    const a = makeAltar(w, 600, 280);
+    a.data.npcT = 1e9;
+    const p = makePlayer(w, 580, 280);
+    const t = makeToken(w, 590, 280);
+    t.vx = 0;
+    run(w, 60);
+    run(w, 1, p.id, press('use'));
+    expect(p.data.chest).toBe(t.id);
+    run(w, 1, p.id, press('use'));
+    expect(a.data.tokens).toBe(1);
   });
 });

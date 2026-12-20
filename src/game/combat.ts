@@ -17,8 +17,8 @@ export const COLORS = {
   water: 0x7cc9f7,
 };
 
-/** A share of something's max health, at least 1. */
-export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f));
+/** A share of something's max health, at least 1. Bosses take a much smaller share. */
+export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f * (e.flags.boss ? (e.data.state === 'down' ? 0.3 : 0.12) : 1)));
 
 /**
  * Damage something. `by` is the player responsible, if any (otherwise whoever last
@@ -30,14 +30,25 @@ export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, s
   if (who && who.kind === 'player') {
     const list: number[] = (e.data.hitBy ??= []);
     if (!list.includes(who.id)) list.push(who.id);
+    if (e.flags.boss) {
+      const hits: Record<number, number> = (e.data.hits ??= {});
+      hits[who.id] = (hits[who.id] ?? 0) + 1;
+    }
   }
   dmg = Math.max(1, Math.round(dmg));
   e.hp -= dmg;
   e.flash = 0.12;
-  w.emit({ t: 'float', x: e.x, y: e.y - 72 * e.size, text: '' + dmg, color, size });
+  if (!e.data.quiet) w.emit({ t: 'float', x: e.x, y: e.y - 72 * e.size, text: '' + dmg, color, size });
 }
 
 export function fling(e: Entity, vx: number, vy: number, stun: number, flying: number) {
+  if (e.flags.boss) {
+    // Bosses don't fly; every knock fills their stagger bar.
+    if (e.data.state !== 'down') e.data.stag = (e.data.stag ?? 0) + 14;
+    e.flash = 0.12;
+    return;
+  }
+  if (e.flags.noPush) return;
   e.vx = vx;
   e.vy = vy;
   e.onGround = false;
@@ -170,7 +181,7 @@ export function collisions(w: World, dt: number) {
     const holder = w.get(e.heldBy);
     if (holder) releaseHeld(holder);
     e.heldBy = 0;
-    if (e.flying > 0 && (!e.onGround || Math.hypot(e.vx, e.vy) > 200)) {
+    if (e.kind === 'zombie' && e.flying > 0 && (!e.onGround || Math.hypot(e.vx, e.vy) > 200)) {
       // Keep flying as a limp body that still hits things.
       e.corpse = 1.2;
       e.hitCd = Math.min(e.hitCd, 0.1);
@@ -184,9 +195,14 @@ function splatColor(e: Entity) {
   return e.flags.heavy ? COLORS.bigSlime : COLORS.slime;
 }
 
+/** What happens when a kind of thing is destroyed, beyond the splash (e.g. a barrel drops a key). */
+export const ON_DESTROY: Partial<Record<Entity['kind'], (w: World, e: Entity) => void>> = {};
+
 function burst(w: World, e: Entity) {
   if (e.gone) return;
   e.gone = true;
+  const special = ON_DESTROY[e.kind];
+  if (special) return special(w, e);
   w.emit({ t: 'splat', x: e.x, y: e.y - 28, color: splatColor(e), n: 14 });
   if (e.onGround) w.emit({ t: 'puddle', x: e.x, y: e.y });
   if (e.kind === 'zombie' && e.flags.heavy) explode(w, e.x, e.y - 30, e.id);

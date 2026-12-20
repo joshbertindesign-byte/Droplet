@@ -66,7 +66,7 @@ export class DebugOverlay {
         : d?.cls === 'pirate'
         ? ['←→ move  ↑/Space jump  hold A charge, release fire  D dash', '↑ held: lob   ↓ held: skim   ↓+jump drop   C class   ` hide']
         : ['←→ move  ↑/Space jump  A grab/throw  S signature  D dash', '↑+A toss up   ↓+A slam   ↓+jump drop   C class   ` hide']),
-      d ? `class ${d.cls}   skills ${(d.skills as string[]).join(', ') || '-'}` : '',
+      d ? `class ${d.cls}   skills ${Object.entries(d.skills as Record<string, number>).map(([k, v]) => `${k}:${v}`).join(', ') || '-'}` : '',
     ];
     this.text.text = lines.join('\n');
     const bg = this.screen.children[0] as Graphics;

@@ -7,6 +7,7 @@ import { Fx } from './fx';
 import { Hud } from './hud';
 import { drawTerrain, Sky } from './scene';
 import { makeView, type View } from './views';
+import { SkillPanel } from './skillpanel';
 
 /** The game always shows at least this much of the world; extra screen shows extra world. */
 const MIN_VIEW_W = 960;
@@ -15,6 +16,7 @@ const MIN_VIEW_H = 540;
 export class Renderer {
   readonly app: Application;
   readonly debug = new DebugOverlay();
+  readonly skills = new SkillPanel();
   private sky = new Sky();
   private cam = new Container();
   private entLayer = new Container();
@@ -29,7 +31,7 @@ export class Renderer {
   constructor(app: Application, private world: World, private art: Art, private playerId: number) {
     this.app = app;
     this.cam.addChild(drawTerrain(world.map), this.fx.under, this.entLayer, this.fx.over, this.debug.world);
-    app.stage.addChild(this.sky.root, this.cam, this.hud.root, this.debug.screen);
+    app.stage.addChild(this.sky.root, this.cam, this.hud.root, this.skills.root, this.debug.screen);
   }
 
   event(ev: SimEvent) {
@@ -86,7 +88,7 @@ export class Renderer {
       if (!v) {
         v = makeView(e, this.art, w);
         this.views.set(e.id, v);
-        if (e.kind === 'hive' || e.kind === 'burrow') this.entLayer.addChildAt(v.root, 0);
+        if (e.kind === 'hive' || e.kind === 'burrow' || e.kind === 'altar') this.entLayer.addChildAt(v.root, 0);
         else this.entLayer.addChild(v.root);
       }
       v.sync(e, e.px + (e.x - e.px) * alpha, e.py + (e.y - e.py) * alpha, this.T);
@@ -101,7 +103,8 @@ export class Renderer {
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw);
+    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh);
+    this.skills.draw(p, sw, sh);
     this.debug.draw(w, this.playerId, dt, simMs, sw);
   }
 }

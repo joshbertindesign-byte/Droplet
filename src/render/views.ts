@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
 import type { World } from '../sim/world';
+import { rockLanding } from '../game/altar';
 import { beesOf, HIVE_LEAVE, HIVE_RX, HIVE_RY, hiveOf, inRing, keeperTarget, setSpot } from '../game/beekeeper';
 import { aimAngle, ballSpec, CHARGE_MAX, predictBall } from '../game/pirate';
 import { ART, OUTLINE, SC, type Art } from './art';
@@ -224,7 +225,15 @@ export function makeView(e: Entity, art: Art, w: World): View {
   if (e.kind === 'burrow') return new BurrowView(w);
   if (e.kind === 'sack') return new SackView();
   if (e.kind === 'pickup') return new PickupView(e.data.k);
-  if (e.kind === 'chest') return new ChestView(e.data.tier);
+  if (e.kind === 'chest') return new ChestView();
+  if (e.kind === 'barrel') return new BarrelView();
+  if (e.kind === 'key') return new KeyView(e.data.tier);
+  if (e.kind === 'item') return new ItemView(e.data.item?.type);
+  if (e.kind === 'altar') return new AltarView();
+  if (e.kind === 'token') return new TokenView();
+  if (e.kind === 'boss') return new BossView();
+  if (e.kind === 'bat') return new BatView();
+  if (e.kind === 'rock') return new RockView(w);
   return new CrateView();
 }
 
@@ -645,16 +654,228 @@ const CHEST_COLORS = [
 export class ChestView implements View {
   root = new Container();
   private g = new Graphics();
-  constructor(tier: number) {
-    const [body, trim] = CHEST_COLORS[tier] ?? CHEST_COLORS[0];
+  private key = '';
+  constructor() {
+    this.root.addChild(this.g);
+  }
+  sync(c: Entity, x: number, y: number, T: number) {
+    const flash = c.data.flash > 0;
+    const key = `${c.data.tier}${flash}`;
+    if (key !== this.key) {
+      this.key = key;
+      const [body, trim] = flash ? [0xffffff, 0xffffff] : (CHEST_COLORS[c.data.tier] ?? CHEST_COLORS[0]);
+      const g = this.g.clear();
+      g.roundRect(-22, -30, 44, 30, 4).fill(body).stroke({ width: 3, color: DARK });
+      g.moveTo(-22, -18).lineTo(22, -18).stroke({ width: 3, color: DARK });
+      g.rect(-24, -32, 6, 32).rect(18, -32, 6, 32).fill(trim).stroke({ width: 2, color: DARK });
+      g.roundRect(-5, -22, 10, 9, 2).fill(0x3a3f55).stroke({ width: 2, color: DARK });
+    }
+    this.g.position.set(x, y);
+    // A dropped chest blinks while its 5 minutes run out.
+    this.g.alpha = c.data.lost > 0 && Math.floor(T * 3) % 2 ? 0.55 : 1;
+  }
+}
+
+export class BarrelView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor() {
     const g = this.g;
-    g.roundRect(-22, -30, 44, 30, 4).fill(body).stroke({ width: 3, color: DARK });
-    g.moveTo(-22, -18).lineTo(22, -18).stroke({ width: 3, color: DARK });
-    g.rect(-24, -32, 6, 32).rect(18, -32, 6, 32).fill(trim).stroke({ width: 2, color: DARK });
-    g.roundRect(-5, -22, 10, 9, 2).fill(0x3a3f55).stroke({ width: 2, color: DARK });
+    g.moveTo(-14, -40).quadraticCurveTo(-20, -20, -14, 0).lineTo(14, 0).quadraticCurveTo(20, -20, 14, -40).closePath().fill(0xa0723c).stroke({ width: 3, color: DARK });
+    g.rect(-18, -31, 36, 4).rect(-18, -11, 36, 4).fill(0x3a3f55);
+    g.moveTo(-5, -39).lineTo(-6, -1).moveTo(5, -39).lineTo(6, -1).stroke({ width: 2, color: 0x6b4420 });
     this.root.addChild(g);
   }
-  sync(_c: Entity, x: number, y: number) {
+  sync(_b: Entity, x: number, y: number) {
     this.g.position.set(x, y);
+  }
+}
+
+export class KeyView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor(tier: number) {
+    const col = [0xb07a43, 0xc9d1e8, 0xffd84a][tier] ?? 0xb07a43;
+    const g = this.g;
+    g.circle(0, -8, 7).stroke({ width: 5, color: DARK }).circle(0, -8, 7).stroke({ width: 3, color: col });
+    g.rect(-2, -1, 4, 16).fill(col).stroke({ width: 1.5, color: DARK });
+    g.rect(2, 8, 6, 3).rect(2, 13, 4, 3).fill(col);
+    this.root.addChild(g);
+  }
+  sync(k: Entity, x: number, y: number, T: number) {
+    this.g.position.set(x, y - 10 + Math.sin(T * 4) * 3);
+    this.g.rotation = Math.sin(T * 2) * 0.2;
+    this.g.visible = !(k.data.t < 4 && Math.floor(T * 8) % 2);
+  }
+}
+
+const ITEM_COLORS: Record<string, number> = { attachment: 0xff9a3d, hat: 0xc58cff, equipment: 0x5fd08a };
+
+export class ItemView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor(type: string) {
+    const g = this.g;
+    g.roundRect(-9, -18, 18, 18, 4).fill(ITEM_COLORS[type] ?? 0xffffff).stroke({ width: 2.5, color: DARK });
+    g.circle(0, -9, 3).fill(0xffffff);
+    this.root.addChild(g);
+  }
+  sync(_q: Entity, x: number, y: number, T: number) {
+    this.g.position.set(x, y);
+    this.g.scale.set(1 + 0.08 * Math.sin(T * 6));
+  }
+}
+
+// ---------------------------------------------------------------- altar, tokens, boss, bats, rocks
+
+const PURPLE = 0xc58cff;
+
+export class AltarView implements View {
+  root = new Container();
+  private glow = new Graphics();
+  private stone = new Graphics();
+  private gems = new Graphics();
+  private label: Text;
+  private gemKey = '';
+
+  constructor() {
+    const g = this.stone;
+    g.moveTo(-54, 0).lineTo(-44, -40).lineTo(44, -40).lineTo(54, 0).closePath().fill(0x6d6590).stroke({ width: 3, color: DARK, join: 'round' });
+    g.rect(-50, -52, 100, 12).fill(0x857caa).stroke({ width: 3, color: DARK });
+    this.label = new Text({ text: 'Altar of the Matriarch', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 12, fill: PURPLE, stroke: { color: DARK, width: 3.5, join: 'round' } } });
+    this.label.anchor.set(0.5, 0);
+    this.root.addChild(this.glow, this.stone, this.gems, this.label);
+  }
+
+  sync(a: Entity, x: number, y: number, T: number) {
+    const d = a.data;
+    const sh = d.state === 'waking' ? Math.sin(T * 40) * 2 : 0;
+    this.stone.position.set(x + sh, y);
+    this.gems.position.set(x + sh, y);
+    this.label.position.set(x, y + 8);
+    const gl = this.glow.clear();
+    if (d.state !== 'idle') gl.circle(x, y - 50, 90).fill({ color: PURPLE, alpha: 0.2 + 0.15 * Math.sin(T * 8) });
+    const key = `${d.tokens}/${d.need}`;
+    if (key !== this.gemKey) {
+      this.gemKey = key;
+      const g = this.gems.clear();
+      for (let i = 0; i < d.need; i++) {
+        const gx = -30 + i * 30;
+        g.moveTo(gx, -74).lineTo(gx + 9, -62).lineTo(gx, -52).lineTo(gx - 9, -62).closePath().fill(i < d.tokens ? PURPLE : 0x2a2342).stroke({ width: 3, color: DARK });
+      }
+    }
+  }
+}
+
+export class TokenView implements View {
+  root = new Container();
+  private glow = new Graphics();
+  private gem = new Graphics();
+  constructor() {
+    this.gem.moveTo(0, -20).lineTo(16, 0).lineTo(0, 18).lineTo(-16, 0).closePath().fill(0x4a3f6b).stroke({ width: 3, color: DARK });
+    this.gem.circle(0, 0, 6).fill(PURPLE);
+    this.root.addChild(this.glow, this.gem);
+  }
+  sync(t: Entity, x: number, y: number, T: number) {
+    this.glow.clear().circle(x, y - 18, 30).fill({ color: PURPLE, alpha: 0.25 + 0.15 * Math.sin(T * 6) });
+    this.gem.position.set(x, y - 18);
+    this.gem.rotation = Math.sin(T * 2) * 0.15;
+    this.root.alpha = t.data.lost > 0 && Math.floor(T * 3) % 2 ? 0.55 : 1;
+  }
+}
+
+export class BossView implements View {
+  root = new Container();
+  private tele = new Graphics();
+  private body = new Graphics();
+
+  constructor() {
+    this.root.addChild(this.tele, this.body);
+  }
+
+  sync(m: Entity, x: number, y: number, T: number) {
+    const d = m.data;
+    const down = d.state === 'down';
+    const grow = m.spawn > 0 ? Math.max(0.1, 1 - m.spawn) : 1;
+    const g = this.body.clear();
+    g.position.set(x, y - 56);
+    g.scale.set(grow);
+    const f = down ? 0.2 : Math.sin(m.age * (d.state === 'swoop' ? 26 : 10));
+    const c = m.flash > 0 ? 0xffffff : d.state === 'wind' && Math.floor(T * 12) % 2 ? 0x8a2f5a : 0x3b2758;
+    for (const s of [-1, 1])
+      g.moveTo(s * 14, -6).quadraticCurveTo(s * 60, -60 * f - 30, s * 120, -26 * f - 10).lineTo(s * 96, 16).lineTo(s * 72, 6).lineTo(s * 52, 22).lineTo(s * 30, 10).closePath().fill(c).stroke({ width: 4, color: DARK, join: 'round' });
+    g.ellipse(0, 0, 34, 46).fill(c).stroke({ width: 4, color: DARK });
+    g.moveTo(-20, -40).lineTo(-12, -66).lineTo(-2, -44).lineTo(8, -70).lineTo(14, -44).lineTo(24, -62).lineTo(22, -38).closePath().fill(PURPLE).stroke({ width: 4, color: DARK, join: 'round' });
+    g.circle(-12, -6, 6).circle(12, -6, 6).fill(down ? 0xc9d1e8 : 0xff5a6a);
+    g.moveTo(-8, 16).lineTo(-4, 26).lineTo(0, 16).closePath().moveTo(4, 16).lineTo(8, 26).lineTo(12, 16).closePath().fill(0xffffff);
+    if (d.state === 'carry') g.circle(0, 62, 20).fill(0x8a7f9e).stroke({ width: 4, color: DARK });
+    if (down) for (let i = 0; i < 3; i++) {
+      const a = T * 4 + i * 2.1;
+      g.circle(Math.cos(a) * 40, -60 + Math.sin(a) * 10, 5).fill(0xffd84a);
+    }
+    // Telegraph: the line she's about to swoop along.
+    const t = this.tele.clear();
+    if (d.state === 'wind') {
+      const L = Math.hypot(d.tx - x, d.ty - (y - 50));
+      const n = Math.floor(L / 18);
+      for (let i = 0; i < n; i += 2) {
+        const a = i / n;
+        const b = (i + 1) / n;
+        t.moveTo(x + (d.tx - x) * a, y - 50 + (d.ty - y + 50) * a).lineTo(x + (d.tx - x) * b, y - 50 + (d.ty - y + 50) * b);
+      }
+      t.stroke({ width: 4, color: 0xff5a6a, alpha: 0.7 });
+    }
+  }
+}
+
+export class BatView implements View {
+  root = new Container();
+  private g = new Graphics();
+  private bar = new Graphics();
+  constructor() {
+    this.root.addChild(this.g, this.bar);
+  }
+  sync(m: Entity, x: number, y: number) {
+    const d = m.data;
+    const hang = d.state === 'hang' && m.stun <= 0 && m.flying <= 0 && !m.heldBy && m.hp > 0;
+    const c = m.flash > 0 ? 0xffffff : m.hp <= 0 ? 0x8a8496 : d.swift ? 0xa3324f : 0x5b3f7a;
+    const g = this.g.clear();
+    g.position.set(x, y);
+    g.rotation = m.heldBy || m.flying > 0 ? m.age * 10 : 0;
+    if (hang) {
+      g.moveTo(-3, -22).lineTo(-3, -11).moveTo(3, -22).lineTo(3, -11).stroke({ width: 2, color: DARK });
+      g.ellipse(0, 0, 10, 14).fill(c).stroke({ width: 2, color: DARK });
+      g.circle(-3.5, 5, 2).circle(3.5, 5, 2).fill(0xffd84a);
+    } else {
+      const f = Math.sin(m.age * (d.state === 'swoop' ? 32 : 20));
+      for (const s of [-1, 1]) g.moveTo(s * 4, -2).quadraticCurveTo(s * 16, -16 * f - 6, s * 30, -6 * f - 2).lineTo(s * 22, 4).lineTo(s * 14, 0).lineTo(s * 8, 5).closePath().fill(c).stroke({ width: 2, color: DARK });
+      g.ellipse(0, 0, 9, 11).fill(c).stroke({ width: 2, color: DARK });
+      g.moveTo(-6, -8).lineTo(-8, -17).lineTo(-2, -10).closePath().moveTo(6, -8).lineTo(8, -17).lineTo(2, -10).closePath().fill(c).stroke({ width: 2, color: DARK });
+      g.circle(-3.5, -3, 2.2).circle(3.5, -3, 2.2).fill(d.state === 'swoop' ? 0xff6b6b : 0xffd84a);
+    }
+    const b = this.bar.clear();
+    if (m.hp > 0 && m.hp < m.maxHp) {
+      const bx = x - 15;
+      const by = y - (hang ? -22 : 26);
+      b.rect(bx - 2, by - 2, 34, 8).fill(OUTLINE);
+      b.rect(bx, by, 30, 4).fill(0x4a2630);
+      b.rect(bx, by, (30 * m.hp) / m.maxHp, 4).fill(0xff6b6b);
+    }
+  }
+}
+
+export class RockView implements View {
+  root = new Container();
+  private mark = new Graphics();
+  private rock = new Graphics();
+  constructor(private w: World) {
+    this.rock.circle(0, -18, 18).fill(0x8a7f9e).stroke({ width: 3, color: DARK });
+    this.root.addChild(this.mark, this.rock);
+  }
+  sync(r: Entity, x: number, y: number) {
+    this.rock.position.set(x, y);
+    const gy = rockLanding(this.w, r);
+    dashedEllipse(this.mark.clear(), x, gy - 2, 22, 6, 4);
+    this.mark.stroke({ width: 2, color: 0xff5a6a, alpha: 0.8 });
   }
 }
