@@ -56,9 +56,9 @@ export const GUNNER = {
   hotDamage: 1.5,
   grapeMaxCharge: 0.35,
   /** Grape pellets fired around the real ball. */
-  grapeCount: 4,
+  grapeCount: 2,
   grapeSpread: 0.5,
-  grapeDamage: 0.12,
+  grapeDamage: 0.08,
   grapeKnock: 0.9,
   shadowDelay: 0.12,
   shadowDamage: 0.5,
