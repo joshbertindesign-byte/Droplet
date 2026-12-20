@@ -1871,18 +1871,18 @@ describe('the pirate Cannoneer path', () => {
     expect(w.ents.find((e) => e.kind === 'ball')!.data.max).toBeCloseTo(life0 * CANNONEER.wroughtLife, 3);
   });
 
-  it('Call of Iron: aiming up while charging calls rolling balls back', () => {
+  it('Call of Iron: holding ↑ calls rolling balls back', () => {
     const { w, p } = setup(upTo('call'));
     const b = ballAt(w, p, 600);
     b.vx = 300;
     run(w, 1);
-    for (let i = 0; i < 50; i++) run(w, 1, p.id, { ...emptyInput(), action: true, up: true });
+    for (let i = 0; i < 50; i++) run(w, 1, p.id, { ...emptyInput(), up: true });
     expect(b.vx).toBeLessThan(0);
-    // Aiming up without the skill does nothing to it.
+    // Holding ↑ without the skill does nothing to it.
     const plain = setup(upTo('wrought'));
     const b2 = ballAt(plain.w, plain.p, 600);
     b2.vx = 300;
-    for (let i = 0; i < 50; i++) run(plain.w, 1, plain.p.id, { ...emptyInput(), action: true, up: true });
+    for (let i = 0; i < 50; i++) run(plain.w, 1, plain.p.id, { ...emptyInput(), up: true });
     expect(b2.vx).toBeGreaterThan(0);
   });
 

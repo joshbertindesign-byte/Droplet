@@ -32,8 +32,7 @@ import { hasSkill, type PlayerClass } from './player';
  *   sealegs   Sea Legs: ←/→ while riding pushes the ball that way; jumping off
  *             gives it a last kick in that direction
  *   wrought   Wrought Iron: balls last longer
- *   call      Call of Iron: hold fire and aim up and your rolling balls roll back
- *             toward you (works while reloading too)
+ *   call      Call of Iron: hold ↑ and your rolling balls roll back toward you
  *   belly     Iron Belly: run into a ball and it bounces off the way you hit it
  *   spikes    Davy Jones' Spikes: anything that touches a slow or resting ball
  *             is pinned in place for a moment (fast balls still bowl)
@@ -241,8 +240,8 @@ export const pirate: PlayerClass = {
     }
     d.rideBall = ball ? ball.id : 0;
 
-    // Call of Iron: holding fire and aiming up calls your rolling balls back (even while reloading).
-    d.calling = hasSkill(p, 'call') && inp.action && inp.up;
+    // Call of Iron: holding ↑ calls your rolling balls back.
+    d.calling = hasSkill(p, 'call') && inp.up;
     if (d.calling)
       for (const b of w.ents) {
         // Rolling balls answer the call (and keep answering while it lasts).
