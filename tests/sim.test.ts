@@ -505,3 +505,125 @@ describe('burrows', () => {
     expect(burrowsIn(world, 'meadow').length).toBeGreaterThanOrEqual(3);
   });
 });
+
+import { barrelBehavior, chestBehavior, CHEST_HP, itemBehavior, keyBehavior, KEY_LIFE, makeBarrel, makeChest, usePrompt } from '../src/game/loot';
+
+function lootWorld() {
+  const w = burrowWorld();
+  w.setBehavior('chest', chestBehavior);
+  w.setBehavior('item', itemBehavior);
+  w.setBehavior('barrel', barrelBehavior);
+  w.setBehavior('key', keyBehavior);
+  return w;
+}
+
+describe('barrels and keys', () => {
+  it('a chop breaks a barrel; its key goes on the ring, and a fourth goes to the bank', () => {
+    const w = lootWorld();
+    const p = makePlayer(w, 300, 280);
+    p.data.inv = 99;
+    run(w, 2);
+    for (let i = 0; i < 4; i++) {
+      makeBarrel(w, p.x + 50, 280, p.id, 1);
+      run(w, 15);
+      run(w, 1, p.id, press('action'));
+      run(w, 10);
+      const k = w.ents.find((e) => e.kind === 'key')!;
+      expect(k).toBeTruthy();
+      p.x = k.x;
+      run(w, 3);
+      p.x = 300;
+    }
+    expect(p.data.keys).toEqual([1, 1, 1]);
+    expect(p.data.bankKeys).toEqual([0, 1, 0]);
+  });
+
+  it('a key you leave vanishes after 15 seconds', () => {
+    const w = lootWorld();
+    const p = makePlayer(w, 100, 280);
+    const b = makeBarrel(w, 600, 280, p.id);
+    b.hp = 0;
+    run(w, 2);
+    expect(w.ents.some((e) => e.kind === 'key')).toBe(true);
+    run(w, KEY_LIFE * 60 + 5);
+    expect(w.ents.some((e) => e.kind === 'key')).toBe(false);
+  });
+});
+
+describe('chests', () => {
+  function withChest(tier: number) {
+    const w = lootWorld();
+    const p = makePlayer(w, 300, 280, 'pirate');
+    p.data.inv = 99;
+    const c = makeChest(w, 330, 280, tier, p.id);
+    c.vx = 0;
+    run(w, 60);
+    return { w, p, c };
+  }
+
+  it('F picks your chest up (no class actions, slower) and F sets it down', () => {
+    const { w, p, c } = withChest(0);
+    run(w, 1, p.id, press('use'));
+    expect(p.data.chest).toBe(c.id);
+    expect(c.heldBy).toBe(p.id);
+    // can't fire the cannon while carrying
+    for (let i = 0; i < 30; i++) w.step(new Map([[p.id, { ...emptyInput(), action: true }]]));
+    w.step(new Map([[p.id, emptyInput()]]));
+    expect(w.ents.some((e) => e.kind === 'ball')).toBe(false);
+    for (let i = 0; i < 40; i++) w.step(new Map([[p.id, { ...emptyInput(), ax: 1 }]]));
+    expect(Math.abs(p.vx)).toBeLessThan(216 * 0.7);
+    run(w, 1, p.id, press('use'));
+    expect(p.data.chest).toBe(0);
+    run(w, 60);
+    expect(c.onGround).toBe(true);
+  });
+
+  it("you can't pick up someone else's chest", () => {
+    const { w, c } = withChest(0);
+    const q = makePlayer(w, 330, 280);
+    run(w, 1, q.id, press('use'));
+    expect(q.data.chest).toBe(0);
+    expect(c.heldBy).toBe(0);
+  });
+
+  it('↓+F opens it with a key of its tier or better, using the lowest that fits', () => {
+    const { w, p, c } = withChest(1);
+    p.data.keys = [0];
+    expect(usePrompt(w, p)).toMatch(/needs a silver key/);
+    run(w, 1, p.id, { ...press('use'), down: true });
+    expect(c.gone).toBe(false);
+    p.data.keys = [2, 1, 0];
+    run(w, 1, p.id, { ...press('use'), down: true });
+    expect(w.ents.includes(c)).toBe(false);
+    expect(p.data.keys).toEqual([2, 0]);
+    expect(w.ents.filter((e) => e.kind === 'pickup').length).toBeGreaterThan(4);
+  });
+
+  it('monsters damage a chest; at zero it drops a tier, and a wooden one smashes', () => {
+    const { w, p, c } = withChest(1);
+    p.x = 100;
+    const z = makeZombie(w, 345, 280, false);
+    z.spawn = 0;
+    z.data.lungeCd = 99;
+    z.data.spd = 0;
+    run(w, 60 * 9);
+    expect(c.data.tier).toBe(0);
+    expect(c.data.hp).toBeLessThan(CHEST_HP);
+    run(w, 60 * 9);
+    expect(w.ents.includes(c)).toBe(false);
+  });
+
+  it('knocked out while carrying, you drop it and have 5 minutes to get it back', () => {
+    const { w, p, c } = withChest(2);
+    run(w, 1, p.id, press('use'));
+    p.data.inv = 0;
+    p.hp = 5;
+    hurtPlayerFor(w, p);
+    expect(p.data.chest).toBe(0);
+    expect(c.heldBy).toBe(0);
+    expect(c.data.lost).toBeGreaterThan(200);
+  });
+});
+
+import { hurtPlayer } from '../src/game/player';
+const hurtPlayerFor = (w: World, p: ReturnType<typeof makePlayer>) => hurtPlayer(w, p, 10, 1, 100, 100, 0.2);

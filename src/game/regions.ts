@@ -4,6 +4,7 @@ import type { Surface } from '../sim/tiles';
 import { World, type Behavior } from '../sim/world';
 import { COLORS, fling } from './combat';
 import { makeZombie } from './zombie';
+import { makeChest } from './loot';
 
 /**
  * Regions and burrows.
@@ -172,10 +173,6 @@ function reward(w: World, p: Entity, c: number) {
   }
 }
 
-/** A chest: a physical, personal object. Opening and carrying come with the loot step. */
-export function makeChest(w: World, x: number, y: number, tier: number, owner: number): Entity {
-  return w.add('chest', x, y, { vy: -300, hw: 22, h: 30, mass: 2, bounce: 0.25, flags: { heavy: true, plug: true, standable: true }, data: { tier, owner } });
-}
 
 export const INGREDIENTS = ['common', 'uncommon', 'rare'];
 const ING_ODDS = [0.8, 0.15, 0.05];

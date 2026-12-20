@@ -23,7 +23,7 @@ export interface Flags {
   plug?: boolean;
 }
 
-export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee' | 'burrow' | 'sack' | 'pickup' | 'chest';
+export type Kind = 'player' | 'zombie' | 'crate' | 'ball' | 'hive' | 'bee' | 'burrow' | 'sack' | 'pickup' | 'chest' | 'barrel' | 'key' | 'item';
 
 export interface Entity {
   id: number;

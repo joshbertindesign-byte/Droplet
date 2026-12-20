@@ -4,6 +4,7 @@ import { clamp } from '../sim/math';
 import { GRAVITY } from '../sim/physics';
 import type { Behavior, World } from '../sim/world';
 import { COLORS, releaseHeld } from './combat';
+import { carrierHurt, carryChest, useAction } from './loot';
 
 /**
  * What a class plugs into the shared player. Every class moves, jumps, drops and
@@ -41,6 +42,7 @@ export const hasSkill = (p: Entity, s: string) => (p.data.skills as string[]).in
 
 const BUFFER = 0.12;
 export const JUMP_HEIGHT = 125;
+export const CARRY_JUMP = 110;
 const RUN = 216;
 
 export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entity {
@@ -79,6 +81,10 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       slots: [0, 1, 2].map(() => ({ hp: 100, down: 0 })),
       // loot
       ing: [0, 0, 0],
+      chest: 0,
+      keys: [] as number[],
+      bankKeys: [0, 0, 0],
+      bag: [] as unknown[],
       heat: 0,
       heatT: 0,
       swing: -1,
@@ -116,6 +122,7 @@ export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: nu
   dropHeld(w, p, 0.4);
   classOf(p).onHurt(p);
   p.hp -= dmg;
+  carrierHurt(w, p, dmg);
   d.inv = 0.9;
   d.lock = lock;
   d.regen = 2;
@@ -177,10 +184,12 @@ export const playerBehavior: Behavior = {
       if (d.swing >= 1) d.swing = -1;
     }
 
+    // Carrying a chest: slower, lower jumps, no dash and no class actions.
+    const carrying = !!d.chest;
     if (d.lock <= 0 && !cls.busy(p)) {
       const ax = clamp(inp.ax, -1, 1);
       const dir = ax > 0.05 ? 1 : ax < -0.05 ? -1 : 0;
-      p.vx += (ax * RUN * cls.runFactor(p) - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 9));
+      p.vx += (ax * RUN * (carrying ? 0.6 : cls.runFactor(p)) - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 9));
       if (dir) p.face = dir as 1 | -1;
 
       if (d.buf.jump > 0 && inp.down && p.onGround && p.ground && !p.ground.floor) {
@@ -188,12 +197,16 @@ export const playerBehavior: Behavior = {
         p.dropFrom = p.ground;
         d.buf.jump = 0;
       } else if (d.buf.jump > 0 && d.coyote > 0 && cls.canJump(p)) {
-        p.vy = -Math.sqrt(2 * GRAVITY * JUMP_HEIGHT);
+        p.vy = -Math.sqrt(2 * GRAVITY * (carrying ? CARRY_JUMP : JUMP_HEIGHT));
         d.coyote = 0;
         d.buf.jump = 0;
         p.onGround = false;
       }
-      if (d.buf.dash > 0 && d.dashCd <= 0 && cls.canDash(p)) {
+      if (d.buf.use > 0) {
+        d.buf.use = 0;
+        useAction(w, p, inp);
+      }
+      if (d.buf.dash > 0 && d.dashCd <= 0 && !carrying && cls.canDash(p)) {
         d.dash = 0.16;
         d.dashCd = 0.65;
         d.inv = Math.max(d.inv, 0.24);
@@ -201,7 +214,8 @@ export const playerBehavior: Behavior = {
         d.dashDir = dir || p.face;
         p.face = d.dashDir;
       }
-      cls.act(w, p, inp);
+      if (!carrying) cls.act(w, p, inp);
+      else d.buf.action = d.buf.sig = 0;
     }
 
     cls.beforeMove(w, p, inp, dt);
@@ -213,6 +227,7 @@ export const playerBehavior: Behavior = {
     w.move(p);
     if (p.impact > 300) d.sq = 0.18;
     cls.afterMove(w, p);
+    if (d.chest) carryChest(w, p);
 
     if (d.regen > 0) d.regen -= dt;
     else p.hp = Math.min(p.maxHp, p.hp + 3 * dt);

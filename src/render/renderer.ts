@@ -101,7 +101,7 @@ export class Renderer {
     const pv = this.views.get(this.playerId);
     if (pv) this.entLayer.addChild(pv.root);
 
-    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw);
+    this.hud.draw(w, p, Math.max(1, Math.min(3, sh / MIN_VIEW_H)), this.T, sw, sh);
     this.debug.draw(w, this.playerId, dt, simMs, sw);
   }
 }

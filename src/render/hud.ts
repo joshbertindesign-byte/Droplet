@@ -4,6 +4,7 @@ import type { World } from '../sim/world';
 import { MAX_BALLS } from '../game/pirate';
 import { beesOf } from '../game/beekeeper';
 import { burrowsIn, regions } from '../game/regions';
+import { KEY_RING, TIER_COLORS, usePrompt } from '../game/loot';
 import { OUTLINE } from './art';
 
 /** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
@@ -13,6 +14,7 @@ export class Hud {
   private ready: Text;
   private region: Text;
   private ing: Text;
+  private prompt: Text;
 
   constructor() {
     this.ready = new Text({
@@ -24,15 +26,32 @@ export class Hud {
     this.region.anchor.set(0.5, 0);
     this.ing = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 12, fill: 0xffffff, stroke: { color: OUTLINE, width: 3, join: 'round' } } });
     this.ing.position.set(18, 54);
-    this.root.addChild(this.g, this.ready, this.region, this.ing);
+    this.prompt = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 14, fill: 0xffd84a, stroke: { color: OUTLINE, width: 4, join: 'round' } } });
+    this.prompt.anchor.set(0.5, 1);
+    this.root.addChild(this.g, this.ready, this.region, this.ing, this.prompt);
   }
 
-  draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number) {
+  draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number, screenH: number) {
     this.root.scale.set(uiScale);
     const g = this.g.clear();
     this.ready.visible = false;
-    this.region.visible = this.ing.visible = false;
+    this.region.visible = this.ing.visible = this.prompt.visible = false;
     if (!p) return;
+
+    // What F would do here.
+    const pr = usePrompt(w, p);
+    if (pr) {
+      this.prompt.visible = true;
+      this.prompt.text = pr;
+      this.prompt.position.set(screenW / uiScale / 2, screenH / uiScale - 16);
+    }
+    // Key ring, top right of the bars.
+    const keys = p.data.keys as number[];
+    for (let i = 0; i < KEY_RING; i++) {
+      const x = 240 + i * 20;
+      if (i < keys.length) g.circle(x, 21, 6).fill(TIER_COLORS[keys[i]]).stroke({ width: 2, color: OUTLINE });
+      else g.circle(x, 21, 6).fill({ color: OUTLINE, alpha: 0.25 }).stroke({ width: 2, color: OUTLINE, alpha: 0.6 });
+    }
 
     // Which region you're in and how many burrows are still open.
     const st = regions(w).find((r) => p.x >= r.def.x0 && p.x < r.def.x1 && p.y >= r.def.y0 && p.y <= r.def.y1);
@@ -44,9 +63,15 @@ export class Hud {
       this.region.position.set(screenW / uiScale / 2, 12);
     }
     const ing = p.data.ing as number[];
-    if (ing.some((n) => n > 0)) {
+    const bag = (p.data.bag as unknown[]).length;
+    const bank = (p.data.bankKeys as number[]).reduce((a, b) => a + b, 0);
+    const parts: string[] = [];
+    if (ing.some((n) => n > 0)) parts.push(`ingredients ${ing[0]} common · ${ing[1]} uncommon · ${ing[2]} rare`);
+    if (bag) parts.push(`bag ${bag} item${bag === 1 ? '' : 's'}`);
+    if (bank) parts.push(`${bank} key${bank === 1 ? '' : 's'} in the bank`);
+    if (parts.length) {
       this.ing.visible = true;
-      this.ing.text = `ingredients  ${ing[0]} common · ${ing[1]} uncommon · ${ing[2]} rare`;
+      this.ing.text = parts.join('   ');
     }
     const hp = Math.max(0, p.hp / p.maxHp);
     g.roundRect(16, 14, 208, 14, 7).fill({ color: OUTLINE, alpha: 0.75 });

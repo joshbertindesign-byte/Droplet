@@ -1,8 +1,9 @@
 import { TileMap } from '../sim/tiles';
 import { World } from '../sim/world';
-import { collisions } from './combat';
+import { collisions, ON_DESTROY } from './combat';
 import { TEST_FIELD, TEST_REGIONS } from './level';
 import { addRegion, burrowBehavior, pickupBehavior, regionSystem, sackBehavior } from './regions';
+import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, itemBehavior, keyBehavior } from './loot';
 import { luchador } from './luchador';
 import { ballBehavior, canStandOn, pirate } from './pirate';
 import { beeBehavior, beekeeper, hiveBehavior } from './beekeeper';
@@ -13,6 +14,7 @@ import { makeZombie, zombieBehavior } from './zombie';
 CLASSES.lucha = luchador;
 CLASSES.pirate = pirate;
 CLASSES.bee = beekeeper;
+ON_DESTROY.barrel = barrelBroken;
 
 export interface Game {
   world: World;
@@ -31,8 +33,13 @@ export function createGame(seed = 1, grid = TEST_FIELD): Game {
   world.setBehavior('burrow', burrowBehavior);
   world.setBehavior('sack', sackBehavior);
   world.setBehavior('pickup', pickupBehavior);
+  world.setBehavior('chest', chestBehavior);
+  world.setBehavior('item', itemBehavior);
+  world.setBehavior('barrel', barrelBehavior);
+  world.setBehavior('key', keyBehavior);
   world.addSystem(collisions);
   world.addSystem(regionSystem);
+  world.addSystem(barrelSystem());
   for (const r of TEST_REGIONS(world.map.width, world.map.height)) addRegion(world, r);
 
   let playerId = 0;

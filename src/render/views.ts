@@ -224,7 +224,10 @@ export function makeView(e: Entity, art: Art, w: World): View {
   if (e.kind === 'burrow') return new BurrowView(w);
   if (e.kind === 'sack') return new SackView();
   if (e.kind === 'pickup') return new PickupView(e.data.k);
-  if (e.kind === 'chest') return new ChestView(e.data.tier);
+  if (e.kind === 'chest') return new ChestView();
+  if (e.kind === 'barrel') return new BarrelView();
+  if (e.kind === 'key') return new KeyView(e.data.tier);
+  if (e.kind === 'item') return new ItemView(e.data.item?.type);
   return new CrateView();
 }
 
@@ -645,16 +648,74 @@ const CHEST_COLORS = [
 export class ChestView implements View {
   root = new Container();
   private g = new Graphics();
-  constructor(tier: number) {
-    const [body, trim] = CHEST_COLORS[tier] ?? CHEST_COLORS[0];
+  private key = '';
+  constructor() {
+    this.root.addChild(this.g);
+  }
+  sync(c: Entity, x: number, y: number, T: number) {
+    const flash = c.data.flash > 0;
+    const key = `${c.data.tier}${flash}`;
+    if (key !== this.key) {
+      this.key = key;
+      const [body, trim] = flash ? [0xffffff, 0xffffff] : (CHEST_COLORS[c.data.tier] ?? CHEST_COLORS[0]);
+      const g = this.g.clear();
+      g.roundRect(-22, -30, 44, 30, 4).fill(body).stroke({ width: 3, color: DARK });
+      g.moveTo(-22, -18).lineTo(22, -18).stroke({ width: 3, color: DARK });
+      g.rect(-24, -32, 6, 32).rect(18, -32, 6, 32).fill(trim).stroke({ width: 2, color: DARK });
+      g.roundRect(-5, -22, 10, 9, 2).fill(0x3a3f55).stroke({ width: 2, color: DARK });
+    }
+    this.g.position.set(x, y);
+    // A dropped chest blinks while its 5 minutes run out.
+    this.g.alpha = c.data.lost > 0 && Math.floor(T * 3) % 2 ? 0.55 : 1;
+  }
+}
+
+export class BarrelView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor() {
     const g = this.g;
-    g.roundRect(-22, -30, 44, 30, 4).fill(body).stroke({ width: 3, color: DARK });
-    g.moveTo(-22, -18).lineTo(22, -18).stroke({ width: 3, color: DARK });
-    g.rect(-24, -32, 6, 32).rect(18, -32, 6, 32).fill(trim).stroke({ width: 2, color: DARK });
-    g.roundRect(-5, -22, 10, 9, 2).fill(0x3a3f55).stroke({ width: 2, color: DARK });
+    g.moveTo(-14, -40).quadraticCurveTo(-20, -20, -14, 0).lineTo(14, 0).quadraticCurveTo(20, -20, 14, -40).closePath().fill(0xa0723c).stroke({ width: 3, color: DARK });
+    g.rect(-18, -31, 36, 4).rect(-18, -11, 36, 4).fill(0x3a3f55);
+    g.moveTo(-5, -39).lineTo(-6, -1).moveTo(5, -39).lineTo(6, -1).stroke({ width: 2, color: 0x6b4420 });
     this.root.addChild(g);
   }
-  sync(_c: Entity, x: number, y: number) {
+  sync(_b: Entity, x: number, y: number) {
     this.g.position.set(x, y);
+  }
+}
+
+export class KeyView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor(tier: number) {
+    const col = [0xb07a43, 0xc9d1e8, 0xffd84a][tier] ?? 0xb07a43;
+    const g = this.g;
+    g.circle(0, -8, 7).stroke({ width: 5, color: DARK }).circle(0, -8, 7).stroke({ width: 3, color: col });
+    g.rect(-2, -1, 4, 16).fill(col).stroke({ width: 1.5, color: DARK });
+    g.rect(2, 8, 6, 3).rect(2, 13, 4, 3).fill(col);
+    this.root.addChild(g);
+  }
+  sync(k: Entity, x: number, y: number, T: number) {
+    this.g.position.set(x, y - 10 + Math.sin(T * 4) * 3);
+    this.g.rotation = Math.sin(T * 2) * 0.2;
+    this.g.visible = !(k.data.t < 4 && Math.floor(T * 8) % 2);
+  }
+}
+
+const ITEM_COLORS: Record<string, number> = { attachment: 0xff9a3d, hat: 0xc58cff, equipment: 0x5fd08a };
+
+export class ItemView implements View {
+  root = new Container();
+  private g = new Graphics();
+  constructor(type: string) {
+    const g = this.g;
+    g.roundRect(-9, -18, 18, 18, 4).fill(ITEM_COLORS[type] ?? 0xffffff).stroke({ width: 2.5, color: DARK });
+    g.circle(0, -9, 3).fill(0xffffff);
+    this.root.addChild(g);
+  }
+  sync(_q: Entity, x: number, y: number, T: number) {
+    this.g.position.set(x, y);
+    this.g.scale.set(1 + 0.08 * Math.sin(T * 6));
   }
 }

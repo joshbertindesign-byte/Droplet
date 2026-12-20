@@ -24,7 +24,7 @@ Then open the address it prints (usually http://localhost:5173).
 | A | X | Main action (pirate: hold to charge, release to fire) |
 | S | Y | Signature move |
 | D or Shift | B | Dash |
-| F | RB | Use |
+| F | RB | Use: pick up / set down your chest; ↓+F opens it with a key |
 | C | LB | Switch class (luchador / pirate / beekeeper) |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
@@ -87,6 +87,17 @@ helped gets a loot sack or a wooden, silver or gold chest, by how much they did.
   through your platform. Bees sting and block monsters and anyone can stand on
   them. S calls the bees home (or picks the hive up when you're next to it). Leave
   the ring for 3 s and the hive packs up. A hint above you shows what A will do.
+
+## Chests and keys
+
+Chests are personal objects (`src/game/loot.ts`). F picks yours up (slower, lower
+jumps, no class actions) and sets it down; ↓+F opens it with a key of its tier or
+better, and the loot spills out to collect. Monsters damage chests; a damaged
+chest drops a tier (a wooden one smashes). Knocked out while carrying, you drop it
+and have 5 minutes to get it back. Keys come from your own barrels around the
+map: any hit or dash breaks one and its key waits 15 s. The ring holds 3; extras
+go to the bank. Items in chests are placeholders until the real attachments,
+hats and equipment are designed.
 
 ## Art
 
