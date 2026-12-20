@@ -62,7 +62,9 @@ monsters it flies into. New objects (bees, cannonballs, chests, shields) start
 the same way and only add behaviour where they really differ.
 
 Levels are text grids in `src/game/level.ts`: `#` ground, `=` ledge, `P` start,
-`z` zombie, `c` crate.
+`z` zombie, `c` crate. Keep every rise to at most 2 tiles (80 px): a jump
+rises about 3 tiles, but only just, and less while carrying a chest. A test
+(`src/game/levelcheck.ts`) fails if any spot can't be reached and left again.
 
 ## Burrows and regions
 
