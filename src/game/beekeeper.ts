@@ -309,7 +309,7 @@ export const hiveBehavior: Behavior = {
 
 /** Monsters this bee is touching. */
 function touching(w: World, b: Entity, reach: number, below: number) {
-  return w.ents.filter((m) => m.kind !== 'player' && m.flags.hittable && m.hp > 0 && m.spawn <= 0 && !m.heldBy && !m.gone && Math.abs(m.x - b.x) < reach + 18 * m.size && m.y > b.y - 50 && m.y - 44 * m.size < b.y + below);
+  return w.near(b.x - reach - 80, b.y - 60, b.x + reach + 80, b.y + below + 120).filter((m) => m.kind !== 'player' && m.flags.hittable && m.hp > 0 && m.spawn <= 0 && !m.heldBy && !m.gone && Math.abs(m.x - b.x) < reach + 18 * m.size && m.y > b.y - 50 && m.y - 44 * m.size < b.y + below);
 }
 
 /** Landing on a surface between two positions. */
@@ -527,7 +527,7 @@ export const beeBehavior: Behavior = {
             break;
           }
       // Something standing on a flying bee slowly weighs it down.
-      if (w.ents.some((e) => e.onGround && e.ground?.ent === b.id)) {
+      if (w.near(b.x - 80, b.y - 140, b.x + 80, b.y + 20).some((e) => e.onGround && e.ground?.ent === b.id)) {
         const py = b.y;
         b.y += 26 * dt;
         const s = landOn(w, b, py, 0);

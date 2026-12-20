@@ -73,7 +73,7 @@ function nextSpot(w: World, g: Entity) {
   g.data.tx = x;
 }
 
-const players = (w: World) => w.ents.filter((p) => p.kind === 'player' && p.data.dead <= 0);
+const players = (w: World) => w.players().filter((p) => p.data.dead <= 0);
 
 function slam(w: World, g: Entity) {
   const cy = g.y - 60;
@@ -177,6 +177,8 @@ export const rubbleBehavior = {
 };
 
 export const golemFeature: Feature = {
+  // A crumbled golem rebuilds after 30 s, wherever everyone is.
+  awake: ['golem'],
   name: 'golems',
   behaviors: { golem: golemBehavior, rubble: rubbleBehavior },
   onDestroy: { golem: golemDown },

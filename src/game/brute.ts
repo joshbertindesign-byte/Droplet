@@ -24,7 +24,7 @@ export function makeBrute(w: World, x: number, y: number): Entity {
   return m;
 }
 
-const players = (w: World) => w.ents.filter((p) => p.kind === 'player' && p.data.dead <= 0);
+const players = (w: World) => w.players().filter((p) => p.data.dead <= 0);
 
 /** Can the brute pick this one up? Small, ordinary, on its feet, on the same floor. */
 const liftable = (m: Entity, o: Entity) =>

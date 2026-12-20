@@ -79,7 +79,7 @@ export const stageOf = (p: Entity, q: QuestDef): QuestStage | undefined => q.sta
 /** Named places in the world (relic spots, where rewards appear). */
 export const spots = (w: World): Record<string, { x: number; y: number }> => (w.state.spots ??= {});
 
-const players = (w: World) => w.ents.filter((e) => e.kind === 'player');
+const players = (w: World) => w.players();
 
 // ---------------------------------------------------------------- progress
 
@@ -239,6 +239,8 @@ const canTalk = (w: World, p: Entity) => {
 };
 
 export const questsFeature: Feature = {
+  // A lost relic reforms on its pedestal after 20 s, wherever everyone is.
+  awake: ['relic'],
   name: 'quests',
   spawners: {
     giver: (w, s) => w.add('giver', s.x, s.y, { flags: { noPush: true }, face: (s.face as 1 | -1) ?? -1, data: { id: s.id, name: s.name, look: s.look ?? s.id, idle: s.idle } }),

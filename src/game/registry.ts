@@ -43,6 +43,12 @@ export interface Feature {
   name: string;
   /** Per-kind behaviour (runs every tick for each entity of that kind). */
   behaviors?: Record<string, Behavior>;
+  /**
+   * Kinds that keep running when no player is near (most of the world sleeps
+   * then): things with a clock the rules promise, like a relic reforming after
+   * 20 s or a lost chest waiting 5 minutes.
+   */
+  awake?: string[];
   /** World-wide rules, made fresh for each world (they may keep their own timers). */
   systems?: (() => System)[];
   /** Objects this feature can place from level data, by kind. */
@@ -117,6 +123,7 @@ export function register(f: Feature) {
 export function installFeatures(w: World) {
   for (const f of FEATURES) {
     for (const [kind, b] of Object.entries(f.behaviors ?? {})) w.setBehavior(kind, b);
+    for (const kind of f.awake ?? []) w.keepAwake(kind);
     for (const make of f.systems ?? []) w.addSystem(make());
     f.install?.(w);
   }

@@ -64,7 +64,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
       if (hit >= 0) best = map.groundSurface(hit, r) ?? { id: -1, x: hit * TS, y: top, w: TS, floor: true };
     }
     // One-way ledges and the tops of standable things.
-    for (const list of [map.ledges, tops])
+    for (const list of [map.ledgesAt(e.x), tops])
       for (const s of list) {
         if (s.ent === e.id) continue;
         if (!s.floor && e.dropT > 0) continue;

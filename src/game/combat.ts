@@ -84,7 +84,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
   w.emit({ t: 'shake', s: R > 200 ? 0.35 : 0.18 });
   w.emit({ t: 'hitstop', s: 0.06 });
   w.emit({ t: 'splat', x, y: y - 2, color: COLORS.stone, n: 12 });
-  for (const m of w.ents) {
+  for (const m of w.near(x - R, y - R, x + R, y + R)) {
     if (m.id === opts.skip || m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || m.flags.noPush) continue;
     if (Math.hypot(m.x - x, m.y - y) > R) continue;
     const dir = sign(m.x - x) || (by ? by.face : 1);
@@ -109,7 +109,7 @@ export function explode(w: World, x: number, y: number, skip: number) {
   w.emit({ t: 'splat', x, y, color: 0xffd27a, n: 20 });
   w.emit({ t: 'shake', s: 0.22 });
   w.emit({ t: 'hitstop', s: 0.05 });
-  for (const o of w.ents) {
+  for (const o of w.near(x - R, y - R, x + R, y + R + 50)) {
     if (o.id === skip || o.heldBy || o.spawn > 0 || o.gone || o.flags.noPush) continue;
     if (Math.hypot(o.x - x, o.y - 25 - y) > (o.kind === 'player' ? R * 0.8 : R)) continue;
     const dir = sign(o.x - x) || 1;
@@ -129,7 +129,7 @@ export function explode(w: World, x: number, y: number, skip: number) {
  */
 export function collisions(w: World, dt: number) {
   for (const e of w.ents) {
-    if (e.gone || e.heldBy || e.spawn > 0) continue;
+    if (e.gone || e.heldBy || e.spawn > 0 || e.asleep) continue;
     const thrower = w.get(e.thrower);
     const k = thrower ? power(thrower) : 1;
     const alive = e.flags.hittable && e.hp > 0;
@@ -156,8 +156,8 @@ export function collisions(w: World, dt: number) {
     if ((e.flying > 0 || e.corpse > 0) && e.hitCd <= 0 && speed > 200 && e.kind !== 'ball') {
       const bumped: Record<number, number> = (e.data.bumped ??= {});
       const eb = box(e);
-      for (const o of w.ents) {
-        if (o === e || !bumpable(o) || (bumped[o.id] ?? 0) > w.time) continue;
+      for (const o of w.near(e.x - eb.hw - 100, e.y - eb.h - 100, e.x + eb.hw + 100, e.y + 100)) {
+        if (o === e || o.asleep || !bumpable(o) || (bumped[o.id] ?? 0) > w.time) continue;
         const ob = box(o);
         if (Math.abs(o.x - e.x) > eb.hw + ob.hw || Math.abs(o.y - ob.h / 2 - (e.y - eb.h / 2)) > (eb.h + ob.h) / 2) continue;
         if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan, 20, thrower?.id);
@@ -184,7 +184,7 @@ export function collisions(w: World, dt: number) {
 
   // Deaths.
   for (const e of w.ents) {
-    if (e.gone || e.kind === 'player' || !e.flags.hittable || e.hp > 0 || e.corpse > 0) continue;
+    if (e.gone || e.asleep || e.kind === 'player' || !e.flags.hittable || e.hp > 0 || e.corpse > 0) continue;
     const holder = w.get(e.heldBy);
     if (holder) releaseHeld(holder);
     e.heldBy = 0;

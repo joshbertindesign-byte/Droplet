@@ -89,6 +89,16 @@ export class TileMap {
   readonly changes: { v: number; c0: number; c1: number }[] = [];
   readonly ledges: Surface[] = [];
   readonly markers: Marker[] = [];
+  private ledgeCols?: Map<number, Surface[]>;
+
+  /**
+   * Ledges something at this x could land on (same order as \`ledges\`). Moving
+   * things ask for these instead of checking every ledge in the world.
+   */
+  ledgesAt(x: number): Surface[] {
+    if (!this.ledgeCols) this.ledgeCols = bucketSurfaces(this.ledges);
+    return this.ledgeCols.get(Math.floor(x / SURFACE_COL)) ?? NONE;
+  }
   /** For each cell whose top is walkable ground, the surface it belongs to. */
   private topAt: Int32Array;
 
@@ -203,4 +213,25 @@ export class TileMap {
     const i = this.topAt[r * this.cols + c];
     return i >= 0 ? this.surfaces[i] : null;
   }
+}
+
+/** Column width for bucketing surfaces by x. */
+export const SURFACE_COL = 128;
+const NONE: Surface[] = [];
+/**
+ * Surfaces bucketed by column: each goes in every column it could be landed on
+ * from (its span plus the 8 px landing allowance, plus a step's worth of slack).
+ */
+export function bucketSurfaces(list: readonly Surface[]): Map<number, Surface[]> {
+  const cols = new Map<number, Surface[]>();
+  for (const s of list) {
+    const c0 = Math.floor((s.x - 8 - 64) / SURFACE_COL);
+    const c1 = Math.floor((s.x + s.w + 8 + 64) / SURFACE_COL);
+    for (let c = c0; c <= c1; c++) {
+      let b = cols.get(c);
+      if (!b) cols.set(c, (b = []));
+      b.push(s);
+    }
+  }
+  return cols;
 }
