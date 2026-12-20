@@ -360,12 +360,16 @@ export const ballBehavior: Behavior = {
     // Monsters skewered on its spikes plough into things too.
     const skewered: Entity[] = ((d.skewer as number[] | undefined) ?? []).map((id) => w.get(id)!).filter((m) => m && !m.gone && m.heldBy === b.id);
     d.skewer = skewered.map((m) => m.id);
+    // Hits are tested against each thing's real box (a golem is big, a bat is small).
     const touching = (m: Entity, mr: number) => {
-      const dx = m.x - b.x;
-      const dy = m.y - m.h / 2 - cy;
-      if (dx * dx + dy * dy <= (d.r + mr) * (d.r + mr)) return true;
+      const hw = m.hitHw ?? m.hw;
+      const h = m.hitH ?? m.h;
+      const qx = clamp(b.x, m.x - hw, m.x + hw);
+      const qy = clamp(cy, m.y - h, m.y);
+      if ((b.x - qx) ** 2 + (cy - qy) ** 2 <= (d.r + 4) ** 2) return true;
       return skewered.some((s) => Math.hypot(m.x - s.x, m.y - m.h / 2 - (s.y - s.h / 2)) <= 20 * s.size + mr);
     };
+    const bossCd: Record<number, number> = (d.bossCd ??= {});
 
     for (const m of w.ents) {
       if (m === b || m.kind === 'player' || m.kind === 'ball' || m.heldBy || m.spawn > 0 || m.gone) continue;
@@ -376,9 +380,12 @@ export const ballBehavior: Behavior = {
       if (!touching(m, mr)) continue;
       const onTop = m.ground?.ent === b.id || m.y <= b.y - 2 * d.r + 6;
 
-      if (sp > 130 && !d.hits.includes(m.id) && m.ground?.ent !== b.id) {
-        // Bowl it over. Each monster is hit once per ball, and every hit wears the ball down.
-        d.hits.push(m.id);
+      // Bosses can be hit again after a moment (the ball bounces off them); others once per ball.
+      const fresh = m.flags.boss ? (bossCd[m.id] ?? 0) <= w.time : !d.hits.includes(m.id);
+      if (sp > 130 && fresh && m.ground?.ent !== b.id) {
+        // Bowl it over. Every hit wears the ball down.
+        if (m.flags.boss) bossCd[m.id] = w.time + 0.35;
+        else d.hits.push(m.id);
         const dir = sign(b.vx || dx || 1);
         // Riding, red hot, grape shot and shadows change how hard it hits and how far it throws.
         const rm = (ridden ? 1.6 : 1) * (d.hot ? GUNNER.hotDamage : 1) * (d.grape ? GUNNER.grapeDamage : 1) * (d.shadow ? GUNNER.shadowDamage : 1);
@@ -403,6 +410,16 @@ export const ballBehavior: Behavior = {
           continue;
         }
         fling(m, dir * (180 + sp * 0.8) * heavy * (ridden ? 1.45 : 1) * km, (-220 - 120 * sf) * (ridden ? 1.35 : 1) * Math.sqrt(km), 0.7 + 0.5 * sf, 0.9 + 0.4 * sf);
+        if (m.flags.boss) {
+          // Bosses don't budge: the ball bounces back off them.
+          const side = sign(b.x - m.x) || -dir;
+          b.x = m.x + side * ((m.hitHw ?? m.hw) + d.r + 1);
+          b.vx = side * Math.max(140, Math.abs(b.vx) * 0.45);
+          d.hits = []; // bouncing back, it can bowl things over again
+          w.emit({ t: 'hitstop', s: 0.03 + 0.03 * d.k });
+          w.emit({ t: 'splat', x: b.x - side * d.r, y: cy, color: 0xc9d1e8, n: 6 });
+          continue;
+        }
         m.thrower = d.owner;
         m.throwerT = 1.5;
         b.vx *= 1 - 0.22 * (14 / d.r);
@@ -412,6 +429,13 @@ export const ballBehavior: Behavior = {
           w.emit({ t: 'splat', x: m.x, y: m.y - 20, color: 0xff9a3d, n: 5 });
         }
       } else if (sp <= 130 && !onTop) {
+        if (m.flags.boss || m.flags.noPush) {
+          // A boss isn't pushed by a slow ball; the ball stops against it instead.
+          const side = sign(b.x - m.x) || 1;
+          b.x = m.x + side * ((m.hitHw ?? m.hw) + d.r + 1);
+          if (sign(b.vx) === -side) b.vx = 0;
+          continue;
+        }
         // A slow ball is a wall (from the sides; its top is a platform).
         const s = sign(dx) || 1;
         m.x = clamp(b.x + s * (d.r + mr), m.hw, w.map.width - m.hw);

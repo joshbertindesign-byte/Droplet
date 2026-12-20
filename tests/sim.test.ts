@@ -1929,3 +1929,44 @@ describe('the pirate Cannoneer path', () => {
     expect(big.heldBy).toBe(0);
   });
 });
+
+describe('cannonballs against golems', () => {
+  it('a ball rolling along the ground hits a golem, bounces back off it, and hits it again when called back', () => {
+    const area: Area = {
+      id: 'g',
+      name: 'G',
+      grid: '\n' + [...Array(7).fill('.'.repeat(60)), '#'.repeat(60), '#'.repeat(60)].join('\n'),
+      zones: [{ id: 'g', name: 'G', x0: 0, x1: 2400, y0: 0, y1: 300, calm: true, toughness: 1 }],
+      objects: [{ kind: 'golem', zone: 'g', x: 0, y: 0 }],
+      start: { x: 200, y: 280 },
+    };
+    const { world: w, playerId } = createGame(23, area);
+    const p = w.get(playerId)!;
+    p.data.cls = 'pirate';
+    p.data.inv = 1e9;
+    p.data.skills = { roll: 1, sealegs: 1, wrought: 1, call: 1 };
+    const g = w.ents.find((e) => e.kind === 'golem')!;
+    g.data.cool = 1e9;
+    g.data.rest = 1e9;
+    g.x = g.data.tx = 1200;
+    Object.assign(p, { x: 700, px: 700 });
+    run(w, 5);
+    // A low skimming shot along the ground, at the golem.
+    for (let i = 0; i < 40; i++) run(w, 1, p.id, { ...emptyInput(), action: true, down: true });
+    run(w, 1, p.id, { ...emptyInput(), down: true });
+    const b = w.ents.find((e) => e.kind === 'ball')!;
+    b.data.life = 99;
+    const hp0 = g.hp;
+    for (let i = 0; i < 120 && b.vx > 0; i++) run(w, 1);
+    expect(g.hp).toBeLessThan(hp0); // hit, though the ball was low on the ground
+    expect(b.vx).toBeLessThan(0); // and bounced back off it
+    expect(b.x).toBeLessThan(g.x);
+    // Call it back toward... the pirate is on the other side, so walk round and call it into the golem again.
+    const hp1 = g.hp;
+    Object.assign(p, { x: 1700, px: 1700 });
+    run(w, 5);
+    for (let i = 0; i < 180 && g.hp === hp1; i++) run(w, 1, p.id, { ...emptyInput(), up: true });
+    expect(g.hp).toBeLessThan(hp1);
+    expect(g.x).toBe(1200); // never shoved by a ball
+  });
+});
