@@ -411,8 +411,9 @@ export const ballBehavior: Behavior = {
         }
         fling(m, dir * (180 + sp * 0.8) * heavy * (ridden ? 1.45 : 1) * km, (-220 - 120 * sf) * (ridden ? 1.35 : 1) * Math.sqrt(km), 0.7 + 0.5 * sf, 0.9 + 0.4 * sf);
         if (m.flags.boss) {
-          // Bosses don't budge: the ball bounces back off them.
-          const side = sign(b.x - m.x) || -dir;
+          // Bosses don't budge: the ball bounces back the way it came (even if it was
+          // fired from point blank and started half inside).
+          const side = Math.abs(b.vx) > 40 ? -sign(b.vx) : sign(b.x - m.x) || -dir;
           b.x = m.x + side * ((m.hitHw ?? m.hw) + d.r + 1);
           b.vx = side * Math.max(140, Math.abs(b.vx) * 0.45);
           d.hits = []; // bouncing back, it can bowl things over again

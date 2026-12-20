@@ -1969,4 +1969,33 @@ describe('cannonballs against golems', () => {
     expect(g.hp).toBeLessThan(hp1);
     expect(g.x).toBe(1200); // never shoved by a ball
   });
+
+  it('a small ball fired from point blank at a golem bounces back toward you, not through it', () => {
+    const area: Area = {
+      id: 'g',
+      name: 'G',
+      grid: '\n' + [...Array(7).fill('.'.repeat(60)), '#'.repeat(60), '#'.repeat(60)].join('\n'),
+      zones: [{ id: 'g', name: 'G', x0: 0, x1: 2400, y0: 0, y1: 300, calm: true, toughness: 1 }],
+      objects: [{ kind: 'golem', zone: 'g', x: 0, y: 0 }],
+      start: { x: 200, y: 280 },
+    };
+    const { world: w, playerId } = createGame(24, area);
+    const p = w.get(playerId)!;
+    p.data.cls = 'pirate';
+    p.data.inv = 1e9;
+    const g = w.ents.find((e) => e.kind === 'golem')!;
+    g.data.cool = 1e9;
+    g.data.rest = 1e9;
+    g.x = g.data.tx = 1200;
+    Object.assign(p, { x: 1200 - 30, px: 1200 - 30, face: 1 }); // overlapping it: the muzzle is past its middle
+    run(w, 3);
+    for (let i = 0; i < 3; i++) run(w, 1, p.id, { ...emptyInput(), action: true, down: true });
+    run(w, 1, p.id, { ...emptyInput(), down: true });
+    const b = w.ents.find((e) => e.kind === 'ball')!;
+    const hp0 = g.hp;
+    run(w, 20);
+    expect(g.hp).toBeLessThan(hp0);
+    expect(b.x).toBeLessThan(g.x);
+    expect(b.vx).toBeLessThan(0);
+  });
 });

@@ -48,6 +48,8 @@ function makeGolem(w: World, spec: GolemSpec): Entity {
   const g = w.add('golem', x, spec.floorY, {
     hw: 54 * spec.size,
     h: 180 * spec.size,
+    // Its fists reach well outside its body: things hit it there too.
+    hitHw: 80 * spec.size,
     size: spec.size,
     hp: spec.hp,
     maxHp: spec.hp,
