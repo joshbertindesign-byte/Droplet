@@ -800,3 +800,47 @@ describe('altar edge cases', () => {
     expect(a.data.tokens).toBe(1);
   });
 });
+
+import { strandedSurfaces } from '../src/game/levelcheck';
+import { TEST_FIELD } from '../src/game/level';
+
+describe('level layout', () => {
+  it('every spot in the test field can be reached and left on foot, even carrying a chest', () => {
+    const map = new TileMap(TEST_FIELD);
+    const start = map.markers.find((m) => m.ch === 'P')!;
+    const s0 = map.surfaces.find((s) => s.floor && start.x >= s.x && start.x <= s.x + s.w && s.y === start.y)!;
+    const { unreachable, trapped } = strandedSurfaces(map, s0);
+    const show = (l: typeof unreachable) => l.map((s) => `${s.floor ? 'ground' : 'ledge'} x${s.x / 40}-${(s.x + s.w) / 40 - 1} y${s.y / 40}`);
+    expect(show(unreachable)).toEqual([]);
+    expect(show(trapped)).toEqual([]);
+  });
+});
+
+describe('level layout, played', () => {
+  function climb(startX: number, dir: 1 | -1, carryChest: boolean, ticks = 60 * 20) {
+    const { world: w, playerId } = createGame(4);
+    for (const e of w.ents) if (e.kind === 'burrow' || e.kind === 'barrel') e.gone = true;
+    w.state.regions = [];
+    const p = w.get(playerId)!;
+    p.x = p.px = startX;
+    p.y = p.py = 0;
+    p.data.inv = 1e9;
+    if (carryChest) {
+      const c = makeChest(w, startX, 0, 0, p.id);
+      p.data.chest = c.id;
+      c.heldBy = p.id;
+    }
+    for (let i = 0; i < ticks; i++) {
+      const jump = i % 20 === 0;
+      const inp = { ...emptyInput(), ax: dir, jump: true };
+      inp.pressed = { ...inp.pressed, jump };
+      w.step(new Map([[p.id, inp]]));
+      w.events.length = 0;
+    }
+    return p;
+  }
+  it('carrying a chest, you can climb out of the low middle both ways', () => {
+    expect(climb(2700, -1, true).x).toBeLessThan(1500);
+    expect(climb(2700, 1, true).x).toBeGreaterThan(3500);
+  });
+});
