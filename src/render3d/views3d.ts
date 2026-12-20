@@ -1,4 +1,4 @@
-import { type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { Box3, type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
@@ -707,7 +707,18 @@ class ChestView implements View3D {
     const tier = e.data.tier ?? 0;
     if (tier !== this.tier) {
       this.rig?.dispose();
-      this.rig = new Rig(MODELS['chest' + tier] ? 'chest' + tier : 'chest0');
+      const name = MODELS['chest' + tier] ? 'chest' + tier : 'chest0';
+      this.rig = new Rig(name);
+      // The chest models come tipped forward about 10° at their root (and lifted to
+      // make up for it). Stand them upright, base flat on the ground: the Open clip
+      // only moves the lid, so the root is free to straighten.
+      const body = findNode(this.rig.root, name[0].toUpperCase() + name.slice(1));
+      if (body) {
+        body.quaternion.identity();
+        body.position.set(0, 0, 0);
+        this.rig.root.updateMatrixWorld(true);
+        body.position.y = -new Box3().setFromObject(this.rig.root).min.y;
+      }
       this.rig.hold('Open', 0);
       this.obj.add(this.rig.root);
       const L = PROP_LOOK.chest;
