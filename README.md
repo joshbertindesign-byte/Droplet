@@ -270,11 +270,16 @@ Grape shot is never red hot and gets no shadows: with both it shredded everythin
 2. **Sea Legs**: hold ←/→ while riding to push the ball that way (you stay on
    top); jumping off gives it a last kick in that direction.
 3. **Wrought Iron**: your balls last 1.6× longer.
-4. **Call of Iron**: hold fire and ↑ and your rolling balls roll back toward
-   you, bowling over whatever's in between (works while reloading too).
+4. **Call of Iron**: hold ↑ and your rolling balls roll back toward you,
+   bowling over whatever's in between. (On the keyboard ↑ also jumps.)
 5. **Iron Belly**: run into a ball and it bounces off the way you hit it.
-6. **Davy Jones' Spikes**: your balls grow spikes; anything that touches a slow
-   or resting ball is pinned in place for 1.6 s. Fast balls still bowl.
+6. **Davy Jones' Spikes**: your balls grow spikes. Monsters a rolling ball hits
+   get skewered on its front and ploughed into everything else, until the ball
+   slows and they drop off. Big monsters and bosses are still knocked away.
+   Bigger balls carry more (1 to 3).
+
+Ball speeds for every pirate are in `BALLS` (`game/pirate.ts`): launch speed,
+how quickly rolling balls slow down, and the top speed of a ridden ball.
 
 The pirate's third path and the other classes are still placeholders.
 
