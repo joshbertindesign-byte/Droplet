@@ -254,15 +254,17 @@ Points are free for testing (K).
 **Pirate, Gunner path** (real, in order; tuning numbers in `GUNNER`, `game/pirate.ts`):
 1. **Hot-Shot**: a quarter of your cannonballs come out red hot and hit 1.5× harder.
 2. **Deck Storage**: 4 balls on the field instead of 3.
-3. **Grape Shot**: a quick tap fires a fan of 5 small shot (weaker, more
-   knock-back). Longer charges fire balls as before.
+3. **Grape Shot**: a quick tap fires the small cannonball as usual plus a fan of
+   4 grape pellets around it, each hitting far weaker. Longer charges fire balls
+   as before.
 4. **Through the Deck**: ↓ + fire in the air shoots straight down through
    platforms to the ground below, and the kick launches you upward like a jump
    (once until you land, so you can't fly). On any ground ↓ is still the low shot.
 5. **Shadow Shell**: a shadow ball follows every cannonball along the same path
    (half the hit, less knock-back; it doesn't count toward your balls).
 
-Grape shot is never red hot and gets no shadows: with both it shredded everything.
+Grape pellets are never red hot and get no shadows (the real ball in the middle
+can be both): with both they shredded everything.
 6. **Crack-Shot**: the cannon reloads in about a third of the time.
 
 **Pirate, Cannoneer path** (real, in order; tuning in `CANNONEER`, `game/pirate.ts`):

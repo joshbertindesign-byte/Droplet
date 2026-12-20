@@ -1698,14 +1698,34 @@ describe('the pirate Gunner path', () => {
     expect(balls(w).filter((b) => b.data.owner === p.id).length).toBe(4);
   });
 
-  it('Grape Shot: a quick tap fires a fan of small shot; a longer charge still fires a ball', () => {
+  it('Grape Shot: a quick tap fires the real small ball plus a fan of much weaker pellets', () => {
     const { w, p } = setup(['grape']);
     shoot(w, p, 5);
-    const g = balls(w);
-    expect(g.length).toBe(GUNNER.grapeCount);
-    expect(g.every((b) => b.data.grape && b.data.r < 10 && !b.flags.standable)).toBe(true);
-    const spread = new Set(g.map((b) => Math.round(b.vy)));
-    expect(spread.size).toBe(GUNNER.grapeCount);
+    const all = balls(w);
+    const real = all.filter((b) => !b.data.grape);
+    const pellets = all.filter((b) => b.data.grape);
+    expect(real.length).toBe(1);
+    expect(pellets.length).toBe(GUNNER.grapeCount);
+    expect(pellets.every((b) => b.data.r < 10 && !b.flags.standable)).toBe(true);
+    expect(new Set(pellets.map((b) => Math.round(b.vy))).size).toBe(GUNNER.grapeCount);
+    expect(GUNNER.grapeDamage).toBeLessThan(0.2);
+    // All the pellets together hit weaker than the one real ball.
+    const damage = (pelletsOnly: boolean) => {
+      const t = setup(['grape']);
+      const z = makeZombie(t.w, t.p.x + 200, t.p.y, false);
+      z.spawn = 0;
+      z.data.spd = 0;
+      z.data.lungeCd = 99;
+      z.maxHp = z.hp = 1000;
+      shoot(t.w, t.p, 5, { down: true });
+      for (const b of balls(t.w)) if (!!b.data.grape !== pelletsOnly) b.gone = true;
+      run(t.w, 60);
+      return 1000 - z.hp;
+    };
+    const pelletDamage = damage(true);
+    const ballDamage = damage(false);
+    expect(ballDamage).toBeGreaterThan(0);
+    expect(pelletDamage).toBeLessThan(ballDamage);
     run(w, 200);
     shoot(w, p, 60);
     const b = balls(w).filter((q) => !q.data.grape);
@@ -1754,23 +1774,19 @@ describe('the pirate Gunner path', () => {
     expect(maxBalls(p)).toBe(3); // shadows don't count toward the limit
   });
 
-  it('grape shot is never red hot and gets no shadows', () => {
+  it('grape pellets are never red hot and get no shadows; the real ball in the middle can be both', () => {
     const old = GUNNER.hotChance;
     GUNNER.hotChance = 1;
     try {
       const { w, p } = setup(['hotshot', 'deck', 'grape', 'through', 'shadow']);
       shoot(w, p, 5);
       run(w, 30);
-      const b = balls(w);
-      expect(b.length).toBe(GUNNER.grapeCount);
-      expect(b.some((q) => q.data.hot || q.data.shadow)).toBe(false);
-      // A normal ball still gets both.
-      run(w, 200);
-      shoot(w, p, 40);
-      run(w, 30);
-      const n = balls(w).filter((q) => !q.data.grape);
-      expect(n.some((q) => q.data.hot)).toBe(true);
-      expect(n.some((q) => q.data.shadow)).toBe(true);
+      const pellets = balls(w).filter((q) => q.data.grape);
+      const real = balls(w).filter((q) => !q.data.grape);
+      expect(pellets.length).toBe(GUNNER.grapeCount);
+      expect(pellets.some((q) => q.data.hot || q.data.shadow)).toBe(false);
+      expect(real.some((q) => q.data.hot)).toBe(true);
+      expect(real.some((q) => q.data.shadow)).toBe(true);
     } finally {
       GUNNER.hotChance = old;
     }
@@ -1968,5 +1984,34 @@ describe('cannonballs against golems', () => {
     for (let i = 0; i < 180 && g.hp === hp1; i++) run(w, 1, p.id, { ...emptyInput(), up: true });
     expect(g.hp).toBeLessThan(hp1);
     expect(g.x).toBe(1200); // never shoved by a ball
+  });
+
+  it('a small ball fired from point blank at a golem bounces back toward you, not through it', () => {
+    const area: Area = {
+      id: 'g',
+      name: 'G',
+      grid: '\n' + [...Array(7).fill('.'.repeat(60)), '#'.repeat(60), '#'.repeat(60)].join('\n'),
+      zones: [{ id: 'g', name: 'G', x0: 0, x1: 2400, y0: 0, y1: 300, calm: true, toughness: 1 }],
+      objects: [{ kind: 'golem', zone: 'g', x: 0, y: 0 }],
+      start: { x: 200, y: 280 },
+    };
+    const { world: w, playerId } = createGame(24, area);
+    const p = w.get(playerId)!;
+    p.data.cls = 'pirate';
+    p.data.inv = 1e9;
+    const g = w.ents.find((e) => e.kind === 'golem')!;
+    g.data.cool = 1e9;
+    g.data.rest = 1e9;
+    g.x = g.data.tx = 1200;
+    Object.assign(p, { x: 1200 - 30, px: 1200 - 30, face: 1 }); // overlapping it: the muzzle is past its middle
+    run(w, 3);
+    for (let i = 0; i < 3; i++) run(w, 1, p.id, { ...emptyInput(), action: true, down: true });
+    run(w, 1, p.id, { ...emptyInput(), down: true });
+    const b = w.ents.find((e) => e.kind === 'ball')!;
+    const hp0 = g.hp;
+    run(w, 20);
+    expect(g.hp).toBeLessThan(hp0);
+    expect(b.x).toBeLessThan(g.x);
+    expect(b.vx).toBeLessThan(0);
   });
 });

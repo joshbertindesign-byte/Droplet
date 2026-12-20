@@ -19,8 +19,8 @@ import { hasSkill, type PlayerClass } from './player';
  * Gunner path skills (each builds on the last; none takes away what already happens):
  *   hotshot   some balls come out red hot and hit harder (never grape shot)
  *   deck      one more ball on the field
- *   grape     the smallest charge (a quick tap) fires a fan of small grape shot
- *             instead of one small ball: weaker hits, more knock-back
+ *   grape     the smallest charge (a quick tap) fires the small ball as usual,
+ *             plus a fan of grape pellets around it that hit far weaker
  *   through   ↓ + fire in the air shoots straight down, through platforms, to the
  *             ground below, and the kick launches you upward like a jump (once
  *             per time in the air). On the ground ↓ is still the low shot.
@@ -55,10 +55,11 @@ export const GUNNER = {
   hotChance: 0.25,
   hotDamage: 1.5,
   grapeMaxCharge: 0.35,
-  grapeCount: 5,
+  /** Grape pellets fired around the real ball. */
+  grapeCount: 4,
   grapeSpread: 0.5,
-  grapeDamage: 0.4,
-  grapeKnock: 1.4,
+  grapeDamage: 0.12,
+  grapeKnock: 0.9,
   shadowDelay: 0.12,
   shadowDamage: 0.5,
   shadowKnock: 0.6,
@@ -164,25 +165,20 @@ function fire(w: World, p: Entity) {
   const down = mode === 'down';
   const grape = mode === 'grape';
   const s = ballSpec(p, d.ch, d.aim);
-  const shots: BallSpec[] = [];
-  if (down) {
-    // Straight down through the platform under you.
-    const v = BALLS.launch + BALLS.launchCharge * s.k;
-    shots.push({ ...s, x: p.x, y: p.y + 2 * s.r + 6, vx: 0, vy: v });
-  } else if (grape) {
+  // The real cannonball (straight down with "through the deck").
+  const ball: BallSpec = down ? { ...s, x: p.x, y: p.y + 2 * s.r + 6, vx: 0, vy: BALLS.launch + BALLS.launchCharge * s.k } : s;
+  const hot = hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
+  spawnBall(w, p, ball, { hot, through: down });
+  // A shadow ball follows the real one a moment later.
+  if (hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: ball, through: down });
+  // Grape shot: a fan of much weaker pellets around the real ball (never red hot, no shadows).
+  if (grape) {
     const n = GUNNER.grapeCount;
     for (let i = 0; i < n; i++) {
-      const a = d.aim + GUNNER.grapeSpread * (i / (n - 1) - 0.5);
+      const a = d.aim + GUNNER.grapeSpread * ((i + 0.5) / n - 0.5);
       const v = 700;
-      shots.push({ k: 0, r: 8, life: 1.2, x: s.x, y: p.y - 30, vx: Math.cos(a) * v * p.face, vy: -Math.sin(a) * v });
+      spawnBall(w, p, { k: 0, r: 8, life: 1.2, x: s.x, y: p.y - 30, vx: Math.cos(a) * v * p.face, vy: -Math.sin(a) * v }, { grape: true });
     }
-  } else shots.push(s);
-  // Grape shot stays plain: never red hot, and no shadows (together they shredded everything).
-  const hot = !grape && hasSkill(p, 'hotshot') && w.rng.chance(GUNNER.hotChance);
-  for (const shot of shots) {
-    spawnBall(w, p, shot, { grape, hot, through: down });
-    // A shadow ball follows the same path a moment later.
-    if (!grape && hasSkill(p, 'shadow')) (d.shadows ??= []).push({ t: GUNNER.shadowDelay, spec: shot, through: down });
   }
   if (hot) w.emit({ t: 'float', x: p.x + p.face * 50, y: p.y - 80, text: 'hot shot!', color: 0xff6b3d, size: 16 });
   // Oldest ball goes when there are too many.
@@ -411,8 +407,9 @@ export const ballBehavior: Behavior = {
         }
         fling(m, dir * (180 + sp * 0.8) * heavy * (ridden ? 1.45 : 1) * km, (-220 - 120 * sf) * (ridden ? 1.35 : 1) * Math.sqrt(km), 0.7 + 0.5 * sf, 0.9 + 0.4 * sf);
         if (m.flags.boss) {
-          // Bosses don't budge: the ball bounces back off them.
-          const side = sign(b.x - m.x) || -dir;
+          // Bosses don't budge: the ball bounces back the way it came (even if it was
+          // fired from point blank and started half inside).
+          const side = Math.abs(b.vx) > 40 ? -sign(b.vx) : sign(b.x - m.x) || -dir;
           b.x = m.x + side * ((m.hitHw ?? m.hw) + d.r + 1);
           b.vx = side * Math.max(140, Math.abs(b.vx) * 0.45);
           d.hits = []; // bouncing back, it can bowl things over again
