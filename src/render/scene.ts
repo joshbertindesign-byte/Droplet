@@ -4,32 +4,57 @@ import { spikeOut, spikeWarning } from '../game/spikes';
 
 const EDGE = 0x14182c;
 
-/** Sky, sun, clouds and two bands of rolling hills, drawn in screen space with parallax. */
+const gradient = (top: string, bottom: string) => {
+  const c = document.createElement('canvas');
+  c.width = 2;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const gr = ctx.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top);
+  gr.addColorStop(1, bottom);
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, 0, 2, 256);
+  return new Sprite(Texture.from(c));
+};
+
+/**
+ * The backdrop, by room style: 'outdoor' is sky, sun, clouds and two bands of
+ * rolling hills; 'cave' is dark rock with drifting motes. Drawn in screen space
+ * with parallax. Camera positions are relative to the room.
+ */
 export class Sky {
   root = new Container();
   private grad: Sprite;
+  private caveGrad = gradient('#14111f', '#2a2440');
+  private motes = new Graphics();
   private sun = new Graphics();
   private clouds = new Graphics();
   private hills = new Graphics();
   private cloudList = Array.from({ length: 7 }, (_, i) => ({ x: i * 260 + ((i * 97) % 120), y: 50 + ((i * 53) % 110), s: 0.7 + ((i * 37) % 50) / 100 }));
 
   constructor() {
-    const c = document.createElement('canvas');
-    c.width = 2;
-    c.height = 256;
-    const ctx = c.getContext('2d')!;
-    const gr = ctx.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#5fb0e8');
-    gr.addColorStop(1, '#d6f0ff');
-    ctx.fillStyle = gr;
-    ctx.fillRect(0, 0, 2, 256);
-    this.grad = new Sprite(Texture.from(c));
-    this.root.addChild(this.grad, this.sun, this.clouds, this.hills);
+    this.grad = gradient('#5fb0e8', '#d6f0ff');
+    this.root.addChild(this.grad, this.caveGrad, this.motes, this.sun, this.clouds, this.hills);
   }
 
-  /** viewW/viewH in world pixels, k = world→screen scale. */
-  draw(camX: number, camY: number, viewW: number, viewH: number, k: number, mapH: number, T: number) {
+  /** viewW/viewH in world pixels, k = world→screen scale, roomH the room's height. */
+  draw(camX: number, camY: number, viewW: number, viewH: number, k: number, roomH: number, T: number, style = 'outdoor') {
     this.root.scale.set(k);
+    const cave = style === 'cave';
+    this.caveGrad.visible = this.motes.visible = cave;
+    this.grad.visible = this.sun.visible = this.clouds.visible = this.hills.visible = !cave;
+    if (cave) {
+      this.caveGrad.width = viewW;
+      this.caveGrad.height = viewH;
+      const mg = this.motes.clear();
+      for (let i = 0; i < 40; i++) {
+        const px = ((((i * 211) % 997) * 3 - camX * 0.3 + Math.sin(T * 0.3 + i) * 20) % (viewW + 40) + viewW + 40) % (viewW + 40) - 20;
+        const py = ((((i * 137) % 613) * 2 - camY * 0.3 - T * 6) % (viewH + 40) + viewH + 40) % (viewH + 40) - 20;
+        mg.circle(px, py, 1.5 + (i % 3)).fill({ color: 0x9a8cd0, alpha: 0.15 + 0.1 * Math.sin(T + i) });
+      }
+      return;
+    }
+    const mapH = roomH;
     this.grad.width = viewW;
     this.grad.height = viewH;
 
@@ -61,25 +86,29 @@ export class Sky {
 // ---------------------------------------------------------------- terrain
 
 /** How each tile type looks: two checker colours, a top strip, and whether grass grows on it. */
-export const TILE_LOOKS: Record<string, { a: number; b: number; top: number; topH: number; grass: boolean }> = {
+export const TILE_LOOKS: Record<string, { a: number; b: number; top: number; topH: number; grass: boolean; bars?: boolean }> = {
   dirt: { a: 0x8b6a45, b: 0x86663f, top: 0x5fbf55, topH: 10, grass: true },
   stone: { a: 0x8d93a6, b: 0x868ca0, top: 0xb4bacb, topH: 6, grass: false },
+  rock: { a: 0x4a4560, b: 0x453f5a, top: 0x6d6788, topH: 6, grass: false },
+  gate: { a: 0x7a5230, b: 0x6e4a2a, top: 0xc9a24a, topH: 6, grass: false, bars: true },
 };
 const CHUNK = 16; // columns per terrain chunk
 
 /**
- * The ground and ledges. They never change, so they're drawn once, in chunks a
- * few hundred pixels wide; only chunks on screen are shown.
+ * The ground and ledges, drawn once in chunks a few hundred pixels wide; only
+ * chunks on screen are shown. When tiles change (a gate opens), just the chunks
+ * around them are redrawn.
  */
 export class Terrain {
   root = new Container();
-  private chunks: { g: Graphics; x0: number; x1: number }[] = [];
+  private chunks: { g: Graphics; x0: number; x1: number; c0: number; c1: number }[] = [];
+  private seen = 0;
 
   constructor(private map: TileMap) {
     for (let c0 = 0; c0 < map.cols; c0 += CHUNK) {
       const g = new Graphics();
       this.drawTiles(g, c0, Math.min(map.cols, c0 + CHUNK));
-      this.chunks.push({ g, x0: c0 * TS, x1: Math.min(map.cols, c0 + CHUNK) * TS });
+      this.chunks.push({ g, x0: c0 * TS, x1: Math.min(map.cols, c0 + CHUNK) * TS, c0, c1: Math.min(map.cols, c0 + CHUNK) });
       this.root.addChild(g);
     }
     // Ledges go on top, in their own chunks by position.
@@ -113,6 +142,7 @@ export class Terrain {
         const L = this.lookAt(c, r);
         const x = c * TS;
         const y = r * TS;
+        if (L.bars) g.rect(x + 8, y, 5, TS).rect(x + 27, y, 5, TS).fill({ color: EDGE, alpha: 0.6 });
         if (!map.solid(c, r - 1)) {
           g.rect(x, y, TS, L.topH).fill(L.top);
           if (L.grass) g.rect(x + ((c * 13) % 26), y - 4, 6, 6).rect(x + ((c * 7) % 30), y - 3, 5, 5).fill(0x86dc6f);
@@ -134,6 +164,20 @@ export class Terrain {
     g.roundRect(p.x, p.y, p.w, 14, 4).fill(0xc4904f).stroke({ width: 3, color: EDGE });
     for (let x = p.x + 40; x < p.x + p.w; x += 40) g.moveTo(x, p.y + 2).lineTo(x, p.y + 12);
     g.stroke({ width: 2, color: 0x5a3c1e, alpha: 0.6 });
+  }
+
+  /** Redraw chunks whose tiles changed since last time. */
+  refresh() {
+    if (this.map.version === this.seen) return;
+    for (const ch of this.map.changes) {
+      if (ch.v <= this.seen) continue;
+      for (const k of this.chunks)
+        if (k.c1 > ch.c0 - 1 && k.c0 <= ch.c1 + 1) {
+          k.g.clear();
+          this.drawTiles(k.g, k.c0, k.c1);
+        }
+    }
+    this.seen = this.map.version;
   }
 
   /** Show only the chunks in view. */

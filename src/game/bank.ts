@@ -25,8 +25,8 @@ const say = (w: World, p: Entity, text: string, color = COLORS.grey, size = 15) 
 function bankUse(w: World, p: Entity): boolean {
   if (!nearBank(w, p)) return false;
   const carried = w.get(p.data.chest);
-  if (carried?.kind === 'token') {
-    say(w, p, "summoning tokens can't be banked");
+  if (carried && carried.kind !== 'chest') {
+    say(w, p, `${carried.data.label ?? 'that'} can't be banked`);
     return true;
   }
   if (carried?.kind === 'chest') {

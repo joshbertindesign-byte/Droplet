@@ -5,6 +5,7 @@ import type { Behavior, World } from '../sim/world';
 import { COLORS, fling, pct, strike } from './combat';
 import { makeChest, nearChest } from './loot';
 import { hurtPlayer } from './player';
+import type { BossMaker } from './registry';
 import { townAt } from './towns';
 
 /**
@@ -33,7 +34,7 @@ const players = (w: World) => w.ents.filter((e) => e.kind === 'player' && e.data
 
 export function makeToken(w: World, x: number, y: number): Entity {
   w.emit({ t: 'float', x, y: y - 70, text: 'a summoning token!', color: 0xc58cff, size: 22 });
-  return w.add('token', x, y, { vx: w.rng.range(-60, 60), vy: -420, hw: 16, h: 36, bounce: 0.25, data: { lost: 0, flash: 0 } });
+  return w.add('token', x, y, { vx: w.rng.range(-60, 60), vy: -420, hw: 16, h: 36, bounce: 0.25, data: { lost: 0, flash: 0, carriable: true, label: 'the summoning token', hint: 'carrying a token: take it to the altar', color: 0xc58cff } });
 }
 
 /** Hooked to burrow seals in game/index.ts. */
@@ -123,8 +124,15 @@ function reset(w: World, a: Entity) {
 // ---------------------------------------------------------------- the Bat Matriarch
 
 function spawnBoss(w: World, a: Entity): Entity {
-  const arena = { x0: a.data.arena.x0, x1: a.data.arena.x1, fy: a.y };
-  const b = w.add('boss', a.x, a.y - 270, {
+  const b = summonMatriarch(w, a.x, a.y, a.data.arena);
+  b.data.altar = a.id;
+  return b;
+}
+
+/** The Bat Matriarch, over a floor at height fy, flying between arena.x0 and arena.x1. */
+export const summonMatriarch: BossMaker = (w, x, fy, a) => {
+  const arena = { x0: a.x0, x1: a.x1, fy };
+  const b = w.add('boss', x, fy - 270, {
     hw: 40,
     h: 100,
     size: 2.6,
@@ -133,20 +141,23 @@ function spawnBoss(w: World, a: Entity): Entity {
     spawn: 1.2,
     face: -1,
     flags: { hittable: true, boss: true },
-    data: { arena, altar: a.id, state: 'hover', bt: 2.5, stag: 0, tx: 0, ty: 0, sx: 0, sy: 0, hitP: false, hits: {}, name: 'The Bat Matriarch' },
+    data: { arena, altar: 0, type: 'matriarch', state: 'hover', bt: 2.5, stag: 0, tx: 0, ty: 0, sx: 0, sy: 0, hitP: false, hits: {}, name: 'The Bat Matriarch' },
   });
-  for (const p of players(w)) w.emit({ t: 'float', x: p.x, y: p.y - 130, text: 'The Bat Matriarch!', color: 0xc58cff, size: 30 });
+  for (const p of players(w)) if (p.x > a.x0 - 600 && p.x < a.x1 + 600 && Math.abs(p.y - fy) < 700) w.emit({ t: 'float', x: p.x, y: p.y - 130, text: 'The Bat Matriarch!', color: 0xc58cff, size: 30 });
   w.emit({ t: 'shake', s: 0.3 });
   return b;
-}
+};
 
-/** Nearest live player inside the arena (or anywhere, if none are). */
+/** Nearest live player inside the arena. */
 function target(w: World, m: Entity): Entity | undefined {
   const A = m.data.arena;
-  const ps = players(w);
-  const inArena = ps.filter((p) => p.x > A.x0 - 200 && p.x < A.x1 + 200);
-  return (inArena.length ? inArena : ps).sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0];
+  return players(w)
+    .filter((p) => p.x > A.x0 - 200 && p.x < A.x1 + 200 && Math.abs(p.y - A.fy) < 700)
+    .sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0];
 }
+
+/** With nobody left to fight her for this long, she leaves (and can be summoned again). */
+const BOSS_LEAVE = 20;
 
 export const bossBehavior: Behavior = {
   update(w, m, dt) {
@@ -159,6 +170,12 @@ export const bossBehavior: Behavior = {
     const fy = A.fy;
     const hy = fy - 230;
     const p = target(w, m);
+    d.alone = p ? 0 : (d.alone ?? 0) + dt;
+    if (d.alone > BOSS_LEAVE) {
+      m.gone = true;
+      w.emit({ t: 'splat', x: m.x, y: m.y - 56, color: 0x3b2758, n: 12 });
+      return;
+    }
     d.bt -= dt;
     if (d.stag >= 100 && d.state !== 'down') {
       d.state = 'down';
@@ -258,7 +275,9 @@ export function bossDefeated(w: World, m: Entity) {
   w.emit({ t: 'splat', x: m.x, y: m.y - 56, color: 0x3b2758, n: 30 });
   w.emit({ t: 'shake', s: 0.5 });
   const hits: Record<number, number> = m.data.hits ?? {};
+  const A = m.data.arena;
   for (const p of players(w)) {
+    if (!hits[p.id] && !(p.x > A.x0 - 600 && p.x < A.x1 + 600 && Math.abs(p.y - A.fy) < 800)) continue;
     w.emit({ t: 'float', x: p.x, y: p.y - 150, text: 'The Matriarch is driven off!', color: COLORS.gold, size: 30 });
     const c = hits[p.id] ?? 0;
     if (c <= 0) continue;
@@ -315,18 +334,28 @@ export function rockLanding(w: World, r: Entity): number {
 
 // ---------------------------------------------------------------- bats
 
-export function makeBat(w: World, x: number, y: number, swift = false, from = 0): Entity {
-  const hp = swift ? 46 : 35;
+/** Bat kinds: plain, swift (faster, reaches further) and brood (big and tough). */
+export type BatKind = 'bat' | 'swift' | 'brood';
+const BAT_KINDS: Record<BatKind, { hp: number; size: number; spd: number; rng: number }> = {
+  bat: { hp: 35, size: 0.8, spd: 1, rng: 1 },
+  swift: { hp: 46, size: 0.8, spd: 1.5, rng: 1.5 },
+  brood: { hp: 91, size: 1.05, spd: 1.1, rng: 1.3 },
+};
+
+export function makeBat(w: World, x: number, y: number, kind: BatKind | boolean = 'bat', from = 0): Entity {
+  const type: BatKind = kind === true ? 'swift' : kind === false ? 'bat' : kind;
+  const k = BAT_KINDS[type];
+  const s = k.size / 0.8;
   return w.add('bat', x, y, {
-    hw: 12,
-    h: 24,
-    hitHw: 22,
-    size: 0.8,
-    hp,
-    maxHp: hp,
+    hw: 12 * s,
+    h: 24 * s,
+    hitHw: 22 * s,
+    size: k.size,
+    hp: k.hp,
+    maxHp: k.hp,
     bounce: 0.35,
     flags: { grabbable: true, hittable: true },
-    data: { state: 'hang', roostX: x, roostY: y, cd: w.rng.range(0, 2), st: 0, spd: swift ? 1.5 : 1, rng: swift ? 1.5 : 1, swift, from },
+    data: { state: 'hang', roostX: x, roostY: y, cd: w.rng.range(0, 2), st: 0, spd: k.spd, rng: k.rng, swift: type === 'swift', brood: type === 'brood', from },
   });
 }
 

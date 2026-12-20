@@ -203,12 +203,13 @@ function splatColor(e: Entity) {
 }
 
 // What happens when a kind of thing is destroyed (e.g. a barrel drops its key) is in registry.ts.
-import { ON_DESTROY } from './registry';
+import { ON_DESTROY, ON_KILL } from './registry';
 export { ON_DESTROY };
 
 function burst(w: World, e: Entity) {
   if (e.gone) return;
   e.gone = true;
+  if (e.maxHp > 0 && e.kind !== 'player') for (const k of ON_KILL) k(w, e);
   const special = ON_DESTROY[e.kind];
   if (special) return special(w, e);
   w.emit({ t: 'splat', x: e.x, y: e.y - 28, color: splatColor(e), n: 14 });

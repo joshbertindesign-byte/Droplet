@@ -20,18 +20,42 @@ export function canStep(a: Surface, b: Surface, rise = MAX_RISE): boolean {
   return a.y - b.y <= rise && g <= MAX_GAP_UP;
 }
 
+/** The walkable surface right under a spot (a door, a start point). */
+export const surfaceUnder = (map: TileMap, x: number, y: number) =>
+  map.surfaces.filter((s) => s.w > 0 && x >= s.x && x <= s.x + s.w && s.y >= y - 4).sort((a, b) => a.y - b.y)[0];
+
 /**
  * Surfaces that can't be reached from `start` (jumping freely), or from which you
- * can't get back to it carrying a chest.
+ * can't get back to it carrying a chest. `links` are doors: pairs of spots you can
+ * go between both ways.
  */
-export function strandedSurfaces(map: TileMap, start: Surface, reachRise = REACH_RISE, backRise = MAX_RISE): { unreachable: Surface[]; trapped: Surface[] } {
-  const all = map.surfaces;
+export function strandedSurfaces(
+  map: TileMap,
+  start: Surface,
+  reachRise = REACH_RISE,
+  backRise = MAX_RISE,
+  links: [{ x: number; y: number }, { x: number; y: number }][] = [],
+): { unreachable: Surface[]; trapped: Surface[] } {
+  const all = map.surfaces.filter((s) => s.w > 0 && s.y > 0); // nothing stands on the map's top edge
+  const linked = new Map<Surface, Surface[]>();
+  for (const [a, b] of links) {
+    const sa = surfaceUnder(map, a.x, a.y);
+    const sb = surfaceUnder(map, b.x, b.y);
+    if (!sa || !sb) continue;
+    linked.set(sa, [...(linked.get(sa) ?? []), sb]);
+    linked.set(sb, [...(linked.get(sb) ?? []), sa]);
+  }
   const walk = (from: Surface, forward: boolean) => {
     const rise = forward ? reachRise : backRise;
     const seen = new Set<Surface>([from]);
     const queue = [from];
     while (queue.length) {
       const s = queue.pop()!;
+      for (const o of linked.get(s) ?? [])
+        if (!seen.has(o)) {
+          seen.add(o);
+          queue.push(o);
+        }
       for (const o of all) if (!seen.has(o) && (forward ? canStep(s, o, rise) : canStep(o, s, rise))) {
         seen.add(o);
         queue.push(o);

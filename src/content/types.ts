@@ -1,3 +1,4 @@
+import type { QuestDef } from '../game/quests';
 import type { ObjectSpec } from '../game/registry';
 import type { LedgeSpec } from '../sim/tiles';
 
@@ -18,6 +19,22 @@ export interface Area {
   objects?: ObjectSpec[];
   /** Where a new player appears (otherwise the 'P' marker). */
   start?: { x: number; y: number };
+  /** How it looks: 'outdoor' (sky and hills, the default) or 'cave'. */
+  style?: string;
+}
+
+/**
+ * A whole world: areas laid side by side in one map, each its own room (the camera
+ * stays inside the room you're in). Doors in the areas' objects join them up.
+ * Coordinates inside an area are its own; the engine shifts them into place.
+ */
+export interface WorldDef {
+  id: string;
+  areas: { area: Area; col: number; row: number }[];
+  /** Where a new player appears: an area id and a spot in it (otherwise the first area's start). */
+  start?: { area: string; x: number; y: number };
+  /** The world's quests (see game/quests.ts). */
+  quests?: QuestDef[];
 }
 
 export interface ZoneDef {
@@ -35,4 +52,6 @@ export interface ZoneDef {
   base?: number;
   /** Regions: how tough its monsters are (1 = easiest). Independent of player level. */
   toughness?: number;
+  /** A named place with no burrows (a boss's lair, a quiet corner). */
+  calm?: boolean;
 }

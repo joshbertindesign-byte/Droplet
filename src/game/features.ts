@@ -1,10 +1,10 @@
-import { altarBehavior, altarPrompt, altarUse, batBehavior, bossBehavior, bossDefeated, makeAltar, makeBat, maybeDropToken, rockBehavior } from './altar';
-import { beeBehavior, beekeeper, hiveBehavior } from './beekeeper';
+import { altarBehavior, altarPrompt, altarUse, batBehavior, bossBehavior, bossDefeated, makeAltar, makeBat, maybeDropToken, rockBehavior, summonMatriarch } from './altar';
+import { beeBehavior, beekeeper, hiveBehavior, packHive } from './beekeeper';
 import { collisions } from './combat';
 import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, itemBehavior, keyBehavior, makeChest } from './loot';
 import { luchador } from './luchador';
 import { ballBehavior, pirate } from './pirate';
-import { playerBehavior } from './player';
+import { dropHeld, playerBehavior } from './player';
 import { makeCrate } from './props';
 import { burrowBehavior, pickupBehavior, regionSystem, sackBehavior } from './regions';
 import { register, type Feature, type RegionInfo } from './registry';
@@ -15,6 +15,8 @@ import { decorFeature } from './decor';
 import { npcFeature } from './npcs';
 import { spikesFeature } from './spikes';
 import { skillsFeature } from './skills';
+import { roomsFeature } from './rooms';
+import { questsFeature } from './quests';
 
 /**
  * Every part of the game, as a list. To add something new (a class, a monster,
@@ -34,6 +36,8 @@ export const classes: Feature = {
   name: 'classes',
   classes: { lucha: luchador, pirate, bee: beekeeper },
   behaviors: { ball: ballBehavior, hive: hiveBehavior, bee: beeBehavior },
+  // Going through a door: let go of a grabbed monster, and pack the hive up.
+  onTravel: [(w, p) => dropHeld(w, p, 0.4), (w, p) => w.get(p.data.hive) && packHive(w, p, 'hive packed up')],
 };
 
 /** Nearest roost to a spot, or a point above it if the region has none. */
@@ -54,7 +58,14 @@ export const monsters: Feature = {
     },
     swift: (w, x, y, r) => {
       const roost = roostNear(x, y, r);
-      const b = makeBat(w, roost.x, roost.y, true);
+      const b = makeBat(w, roost.x, roost.y, 'swift');
+      Object.assign(b, { x, y: y - 24, px: x, py: y - 24 });
+      b.data.state = 'rise';
+      return b;
+    },
+    brood: (w, x, y, r) => {
+      const roost = roostNear(x, y, r);
+      const b = makeBat(w, roost.x, roost.y, 'brood');
       Object.assign(b, { x, y: y - 24, px: x, py: y - 24 });
       b.data.state = 'rise';
       return b;
@@ -94,11 +105,12 @@ export const altar: Feature = {
   name: 'altar',
   behaviors: { token: chestBehavior, altar: altarBehavior, boss: bossBehavior, rock: rockBehavior },
   onDestroy: { boss: bossDefeated },
+  bosses: { matriarch: summonMatriarch },
   onSeal: [maybeDropToken],
   spawners: { altar: (w, s) => makeAltar(w, s.x, s.y, s.arena as { x0: number; x1: number } | undefined) },
   markers: { A: 'altar' },
   use: { priority: 50, act: (w, p) => altarUse(w, p), prompt: altarPrompt },
 };
 
-export const ALL_FEATURES: Feature[] = [core, classes, monsters, props, burrows, loot, altar, townsFeature, bankFeature, decorFeature, npcFeature, spikesFeature, skillsFeature];
+export const ALL_FEATURES: Feature[] = [core, classes, monsters, props, burrows, loot, altar, townsFeature, bankFeature, decorFeature, npcFeature, spikesFeature, skillsFeature, roomsFeature, questsFeature];
 for (const f of ALL_FEATURES) register(f);

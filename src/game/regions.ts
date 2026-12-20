@@ -294,6 +294,7 @@ export const burrowBehavior: Behavior = {
         // Tougher regions, tougher monsters (independent of anyone's level).
         m.maxHp = m.hp = Math.round(m.maxHp * (1 + 0.15 * (t - 1)));
         m.data.toughness = t;
+        m.data.region = st.def.id; // where it came from (quests count kills by region)
         m.spawn = 0.7;
         m.onGround = true;
         m.ground = w.map.surfaces[d.platId - 1] ?? null;

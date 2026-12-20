@@ -12,5 +12,9 @@ export type SimEvent =
   | { t: 'swoosh'; id: number }
   /** Ask the player's client to open a menu (e.g. the bank). */
   | { t: 'menu'; menu: string; player: number }
+  /** Something said to one player (an NPC talking): shown in a dialog box while they stay nearby. */
+  | { t: 'say'; player: number; who: string; text: string; x: number; y: number }
+  /** A player went through a door (their screen fades). */
+  | { t: 'travel'; player: number }
   /** A burrow was sealed (game systems such as altar tokens listen for this). */
   | { t: 'sealed'; x: number; y: number; rare: boolean; region: string };

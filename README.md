@@ -24,7 +24,7 @@ Then open the address it prints (usually http://localhost:5173).
 | A | X | Main action (pirate: hold to charge, release to fire) |
 | S | Y | Signature move |
 | D or Shift | B | Dash |
-| F | RB | Use: pick up / set down your chest; ↓+F opens it with a key |
+| F | RB | Use: talk, go through doors, pick up / set down a chest or relic; ↓+F opens a chest with a key |
 | C | LB | Switch class (luchador / pirate / beekeeper) |
 | K | Start | Skill trees (arrows move, A learn, S take back, K close) |
 | ` (backtick) | Select / View | Toggle the debug overlay |
@@ -69,6 +69,8 @@ rules. Each part of the game is one Feature object that says what it adds:
 | `use` | what F does near something (bank, altar) |
 | `commands` | menu actions sent to the game (`bank:take:0`, `learn:roll`) |
 | `onDestroy`, `onSeal` | hooks (a barrel drops its key; a sealed burrow may drop a token) |
+| `onKill`, `onTravel` | hooks for any kill (quests count them) and for going through a door |
+| `bosses` | bosses that can be summoned by name (an altar, or a quest lair) |
 
 Write a Feature in its own file, add it to the list in `features.ts`, and it's in.
 Features find each other's things by name at run time, so they don't need to
@@ -90,6 +92,36 @@ same bank everywhere): F while carrying a chest banks it (5 chests), F otherwise
 opens the bank to take chests out or move keys between your ring and the bank.
 Other adventurers wander the towns and chat. Spike walls push their thorns out on a
 timer; touching them hurts, and a monster thrown into them takes far more damage.
+
+## The world, rooms and doors
+
+`src/content/world.ts` lists the areas and where each sits in one big map: the
+overworld, then the cave beside it. Each area is a room: the camera stays inside
+the room you're in, and each has its own look (`style: 'outdoor'` or `'cave'`).
+Coordinates inside an area are its own; the engine shifts them into place.
+
+To add a dungeon: write an area like `cave.ts`, add it to `world.ts`, and join it
+up with a pair of doors (`{ kind: 'door', id, to, needs? }`). A door with `needs`
+stays sealed until that world flag is set. Gate tiles (`+` in a grid) are solid
+until a `{ kind: 'gate', flag, x, y, w, h }` over them sees its flag set; then they
+vanish and the floor around them reshapes. Flags are world-wide.
+
+## Quests
+
+Quests are data on the world (`src/content/quests.ts`), handed out by a giver
+placed as `{ kind: 'giver', id, name }`. A quest is a list of stages; each has a
+goal (`talk`, `kill` some kind in a zone, `deliver` a relic, `end`), what the giver
+says if you ask early, and what happens when it's done (the giver's reply, flags to
+set, keys, an item at a named spot). A stage can keep a relic on its pedestal
+while someone is on it (it reforms there if lost) and wake a boss when someone on
+it walks into its lair. Progress is per player; the quest tracker is top right.
+
+Elder Drip's quest (from the toy): defeat 4 bats in Windy Peaks, then he opens the
+cave door by the bank. Carry the Echo Crystal, the Dripstone Heart and the Roost
+Feather up to him one by one (each opens the next gate down and gives a silver
+key), then defeat the Bat Matriarch in her nest at the bottom. She leaves Bat Wings
+(a jump boost: equipment boosts are capped, see `game/gear.ts`); report back for a
+gold key.
 
 ## Adding something to the field
 
