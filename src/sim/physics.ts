@@ -46,8 +46,9 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
   e.y += e.vy * dt;
   e.onGround = false;
   let best: Surface | null = null;
-  const c0 = Math.floor((e.x - R + 3) / TS);
-  const c1 = Math.floor((e.x + R - 3) / TS);
+  const F = e.foot ?? R;
+  const c0 = Math.floor((e.x - Math.max(F - 3, 0)) / TS);
+  const c1 = Math.floor((e.x + Math.max(F - 3, 0)) / TS);
   const cm = Math.floor(e.x / TS);
   if (e.vy >= 0) {
     // Solid ground crossed this step.
@@ -85,7 +86,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
     e.vy = 0;
     e.onGround = true;
     e.ground = best;
-  }
+  } else e.ground = null;
   // Stay inside the map sideways.
   if (e.x < R) { e.x = R; e.wallHit = Math.max(e.wallHit, Math.abs(e.vx)); e.vx *= -e.bounce; }
   if (e.x > map.width - R) { e.x = map.width - R; e.wallHit = Math.max(e.wallHit, Math.abs(e.vx)); e.vx *= -e.bounce; }

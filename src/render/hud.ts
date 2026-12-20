@@ -1,8 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
+import type { World } from '../sim/world';
+import { MAX_BALLS } from '../game/pirate';
 import { OUTLINE } from './art';
 
-/** The in-game HUD: health and heat. Kept small; everything else lives on the field. */
+/** The in-game HUD: health, plus the class's own resource. Kept small; everything else lives on the field. */
 export class Hud {
   root = new Container();
   private g = new Graphics();
@@ -17,14 +19,31 @@ export class Hud {
     this.root.addChild(this.g, this.ready);
   }
 
-  draw(p: Entity | undefined, uiScale: number, T: number) {
+  draw(w: World, p: Entity | undefined, uiScale: number, T: number) {
     this.root.scale.set(uiScale);
     const g = this.g.clear();
+    this.ready.visible = false;
     if (!p) return;
     const hp = Math.max(0, p.hp / p.maxHp);
-    const heat = p.data.heat / 100;
     g.roundRect(16, 14, 208, 14, 7).fill({ color: OUTLINE, alpha: 0.75 });
     g.roundRect(18, 16, 204 * hp, 10, 5).fill(hp < 0.3 ? 0xff6b6b : 0x3fa3f0);
+
+    if (p.data.cls === 'pirate') {
+      // Reload bar, then one pip per ball you can fire before the oldest is retired.
+      const d = p.data;
+      const ready = d.reload > 0 ? 1 - d.reload / d.reloadMax : 1;
+      g.roundRect(16, 32, 208, 10, 5).fill({ color: OUTLINE, alpha: 0.75 });
+      g.roundRect(18, 34, 204 * ready, 6, 3).fill(ready >= 1 ? 0xe9ecf7 : 0x8a93b3);
+      const out = w.ents.filter((e) => e.kind === 'ball' && e.data.owner === p.id && !e.gone).length;
+      for (let i = 0; i < MAX_BALLS; i++) {
+        const x = 236 + i * 18;
+        if (i < MAX_BALLS - out) g.circle(x, 37, 6).fill(0x2f3448).stroke({ width: 2, color: OUTLINE });
+        else g.circle(x, 37, 6).fill({ color: OUTLINE, alpha: 0.3 }).stroke({ width: 2, color: OUTLINE });
+      }
+      return;
+    }
+
+    const heat = p.data.heat / 100;
     g.roundRect(16, 32, 208, 10, 5).fill({ color: OUTLINE, alpha: 0.75 });
     if (heat > 0) g.roundRect(18, 34, 204 * heat, 6, 3).fill(heat >= 0.5 ? 0xff7a2e : 0xffab4a);
     g.rect(16 + 104, 32, 2, 10).fill({ color: 0xffffff, alpha: 0.5 });

@@ -1,10 +1,14 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Entity } from '../sim/entity';
+import type { TileMap } from '../sim/tiles';
+import { aimAngle, ballSpec, CHARGE_MAX, predictBall } from '../game/pirate';
 import { ART, OUTLINE, SC, type Art } from './art';
 
 /** A drawable for one entity. `sync` is called every frame with the smoothed position. */
 export interface View {
   root: Container;
+  /** For players: the class this view draws. A class switch gets a fresh view. */
+  cls?: string;
   sync(e: Entity, x: number, y: number, time: number): void;
 }
 
@@ -21,10 +25,28 @@ function limb(g: Graphics, x1: number, y1: number, x2: number, y2: number, col: 
   g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 18, color: col, cap: 'round' });
 }
 
+/** Squash, stretch, lean, blink and the flattened splash when knocked out. Shared by every class. */
+function syncDroplet(outer: Container, inner: Container, p: Entity, x: number, y: number, T: number) {
+  const d = p.data;
+  outer.position.set(x, y);
+  if (d.dead > 0) {
+    outer.alpha = Math.max(0, d.dead - 0.6);
+    outer.scale.set(SC * p.face * 1.5, SC * 0.35);
+    inner.rotation = 0;
+    return;
+  }
+  outer.alpha = d.inv > 0 && d.dash <= 0 && !d.dive && Math.floor(d.inv * 16) % 2 ? 0.45 : 1;
+  let st = p.onGround ? 1 - d.sq * 1.4 + 0.03 * Math.sin(T * (Math.abs(p.vx) > 20 ? 16 : 4)) : 1 + Math.min(0.16, Math.abs(p.vy) / 4000);
+  if (d.dash > 0) st = 0.82;
+  outer.scale.set((SC * p.face) / st, SC * st);
+  inner.rotation = Math.max(-0.14, Math.min(0.14, (p.vx * p.face) / 1800));
+}
+
 // ---------------------------------------------------------------- luchador
 
 export class LuchadorView implements View {
   root = new Container();
+  cls = 'lucha';
   private outer = new Container();
   private inner = new Container();
   private flames = new Graphics();
@@ -43,7 +65,7 @@ export class LuchadorView implements View {
   sync(p: Entity, x: number, y: number, T: number) {
     const d = p.data;
     const dead = d.dead > 0;
-    this.outer.position.set(x, y);
+    syncDroplet(this.outer, this.inner, p, x, y, T);
 
     // Dash and dive streaks, in world space.
     const trailing = !dead && (d.dash > 0 || !!d.dive);
@@ -54,18 +76,6 @@ export class LuchadorView implements View {
       if (d.dive) for (const o of [-18, 0, 18]) tr.moveTo(x + o, y - 70).lineTo(x + o, y - 120);
       else for (const o of [-48, -30, -12]) tr.moveTo(x - d.dashDir * 20, y + o).lineTo(x - d.dashDir * 70, y + o);
       tr.stroke({ width: 5, color: d.dive ? 0xffd84a : 0xc9ecff, alpha: 0.5, cap: 'round' });
-    }
-
-    if (dead) {
-      this.outer.alpha = Math.max(0, d.dead - 0.6);
-      this.outer.scale.set(SC * p.face * 1.5, SC * 0.35);
-      this.inner.rotation = 0;
-    } else {
-      this.outer.alpha = d.inv > 0 && d.dash <= 0 && !d.dive && Math.floor(d.inv * 16) % 2 ? 0.45 : 1;
-      let st = p.onGround ? 1 - d.sq * 1.4 + 0.03 * Math.sin(T * (Math.abs(p.vx) > 20 ? 16 : 4)) : 1 + Math.min(0.16, Math.abs(p.vy) / 4000);
-      if (d.dash > 0) st = 0.82;
-      this.outer.scale.set((SC * p.face) / st, SC * st);
-      this.inner.rotation = Math.max(-0.14, Math.min(0.14, (p.vx * p.face) / 1800));
     }
 
     // Heat flames behind the body.
@@ -98,7 +108,8 @@ export class LuchadorView implements View {
     if (swinging) {
       const pr = Math.min(1, Math.max(0, d.swing));
       const ext = Math.sin(pr * Math.PI) * 90;
-      s.arc(70, -60, 60 + ext * 0.5, -1.1, 1.0).stroke({ width: 12, color: 0xffffff, alpha: (1 - pr) * 0.9, cap: 'round' });
+      const rr = 60 + ext * 0.5;
+      s.moveTo(70 + rr * Math.cos(-1.1), -60 + rr * Math.sin(-1.1)).arc(70, -60, rr, -1.1, 1.0).stroke({ width: 12, color: 0xffffff, alpha: (1 - pr) * 0.9, cap: 'round' });
     }
   }
 }
@@ -202,8 +213,118 @@ export class CrateView implements View {
   }
 }
 
-export function makeView(e: Entity, art: Art): View {
-  if (e.kind === 'player') return new LuchadorView(art);
+export function makeView(e: Entity, art: Art, map: TileMap): View {
+  if (e.kind === 'player') return e.data.cls === 'pirate' ? new PirateView(art, map) : new LuchadorView(art);
   if (e.kind === 'zombie') return new ZombieView(art);
+  if (e.kind === 'ball') return new BallView();
   return new CrateView();
+}
+
+// ---------------------------------------------------------------- pirate
+
+const DARK = 0x14182c;
+
+export class PirateView implements View {
+  root = new Container();
+  cls = 'pirate';
+  private arc = new Graphics(); // aiming arc, world space
+  private cannon = new Graphics(); // barrel, local to its own transform
+  private wheel = new Graphics();
+  private outer = new Container();
+  private inner = new Container();
+  private meter = new Graphics();
+  private label: Text;
+  private lastBarrel = '';
+
+  constructor(art: Art, private map: TileMap) {
+    this.inner.addChild(dropletSprite(art.hero), dropletSprite(art.face));
+    this.outer.addChild(this.inner);
+    this.wheel.circle(0, 0, 9).fill(0x7a5230).stroke({ width: 3, color: DARK });
+    this.label = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 12, fill: 0xffd84a, stroke: { color: DARK, width: 3.5, join: 'round' } } });
+    this.label.anchor.set(0.5, 1);
+    this.root.addChild(this.arc, this.cannon, this.wheel, this.outer, this.meter, this.label);
+  }
+
+  sync(p: Entity, x: number, y: number, T: number) {
+    const d = p.data;
+    const dead = d.dead > 0;
+    syncDroplet(this.outer, this.inner, p, x, y, T);
+    this.cannon.visible = this.wheel.visible = !dead;
+    const k = d.charging ? Math.min(1, d.ch / CHARGE_MAX) : 0;
+
+    // The cannon sits behind the pirate so his face stays clear.
+    const L = 54 + 10 * k;
+    const R = 12 + 5 * k;
+    const flash = d.charging && k >= 1 && Math.floor(T * 10) % 2 === 1;
+    const key = `${L.toFixed(1)}${flash}`;
+    if (key !== this.lastBarrel) {
+      this.lastBarrel = key;
+      const g = this.cannon.clear();
+      g.moveTo(-18, -R).lineTo(L, -R * 0.8).lineTo(L, R * 0.8).lineTo(-18, R).quadraticCurveTo(-30, 0, -18, -R).closePath()
+        .fill(flash ? 0x5a4a6a : 0x3a3f55).stroke({ width: 3, color: DARK, join: 'round' });
+      g.ellipse(L, 0, 4, R * 0.8).fill(DARK);
+      g.moveTo(8, -R * 0.95).lineTo(8, R * 0.95).moveTo(L - 8, -R * 0.8).lineTo(L - 8, R * 0.8).stroke({ width: 3, color: 0xc9a24a });
+    }
+    this.cannon.position.set(x + p.face * (16 - d.kick * 18), y - 18);
+    this.cannon.scale.set(p.face, 1);
+    this.cannon.rotation = -d.aim * p.face;
+    this.wheel.position.set(x + p.face * 10, y - 8);
+
+    // While charging: the arc to where the ball lands, and a ring showing the charge.
+    const a = this.arc.clear();
+    const m = this.meter.clear();
+    this.label.visible = d.charging && !dead;
+    if (!d.charging || dead) return;
+    const spec = ballSpec(p, d.ch, d.aim);
+    const path = predictBall(this.map, spec);
+    for (const pt of path.pts) a.circle(pt.x, pt.y, 3);
+    a.fill({ color: 0xffffff, alpha: 0.85 });
+    if (path.end) a.circle(path.end.x, path.end.y, spec.r).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+    const cy = y - 110;
+    m.circle(x, cy, 15).stroke({ width: 8, color: DARK });
+    m.moveTo(x, cy - 15).arc(x, cy, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k).stroke({ width: 5, color: k >= 1 ? 0xff9a3d : 0xffd84a });
+    const lob = d.aim === aimAngle(true, false) ? 'high' : d.aim === aimAngle(false, true) ? 'low' : 'mid';
+    this.label.text = `${lob} · ${Math.round(2 + 4 * k)} s`;
+    this.label.position.set(x, cy - 20);
+  }
+}
+
+// ---------------------------------------------------------------- cannonball
+
+export class BallView implements View {
+  root = new Container();
+  private shadow = new Graphics();
+  private glow = new Graphics();
+  private ball = new Graphics();
+  private bar = new Graphics();
+  private r = 0;
+
+  constructor() {
+    this.root.addChild(this.shadow, this.glow, this.ball, this.bar);
+  }
+
+  sync(b: Entity, x: number, y: number, T: number) {
+    const d = b.data;
+    if (d.r !== this.r) {
+      this.r = d.r;
+      const r = d.r;
+      this.ball.clear().circle(0, 0, r).fill(0x2f3448).stroke({ width: 3, color: DARK });
+      this.ball.circle(-r * 0.35, -r * 0.35, r * 0.35).fill({ color: 0xffffff, alpha: 0.22 });
+      this.ball.moveTo(r * 0.6, 0).arc(0, 0, r * 0.6, 0, 2).stroke({ width: 2, color: 0xffffff, alpha: 0.18 });
+      this.shadow.clear().ellipse(0, r - 2, r * 0.9, 4).fill({ color: DARK, alpha: 0.18 });
+    }
+    const cy = y - d.r;
+    this.root.alpha = Math.min(1, d.life / 0.6);
+    this.ball.position.set(x, cy);
+    this.ball.rotation = d.spin;
+    this.shadow.position.set(x, cy);
+    const gl = this.glow.clear();
+    if (d.ridden) gl.circle(x, cy, d.r + 8).fill({ color: 0xff9a3d, alpha: 0.25 + 0.15 * Math.sin(T * 20) });
+    const bar = this.bar.clear();
+    if (d.life < d.max && d.max > 3) {
+      const w = d.r * 1.4;
+      bar.rect(x - w / 2, y - 2 * d.r - 12, w, 4).fill({ color: DARK, alpha: 0.6 });
+      bar.rect(x - w / 2, y - 2 * d.r - 12, (w * Math.max(0, d.life)) / d.max, 4).fill(0xe9ecf7);
+    }
+  }
 }

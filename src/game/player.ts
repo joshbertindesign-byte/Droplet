@@ -27,10 +27,17 @@ export interface PlayerClass {
   /** Damage multiplier for things this player throws or blasts. */
   power(p: Entity): number;
   onHurt(p: Entity): void;
+  /** Called when something this player sent flying causes a collision (the luchador gains heat). */
+  credit?(p: Entity, n: number): void;
+  /** Reset class-specific state, e.g. when switching class. */
+  reset?(w: World, p: Entity): void;
 }
 
-/** Filled in by game/index.ts. */
+/** Filled in by game/index.ts, in the order the switch key cycles through. */
 export const CLASSES: Record<string, PlayerClass> = {};
+/** Skills a player starts with in this test build. The skill trees will hand these out later. */
+export const STARTING_SKILLS = ['roll'];
+export const hasSkill = (p: Entity, s: string) => (p.data.skills as string[]).includes(s);
 
 const BUFFER = 0.12;
 export const JUMP_HEIGHT = 125;
@@ -57,7 +64,15 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       dashDir: 1,
       cd: 0,
       regen: 0,
-      buf: { jump: 0, action: 0, sig: 0, dash: 0, use: 0 },
+      buf: { jump: 0, action: 0, sig: 0, dash: 0, use: 0, swap: 0 },
+      skills: [...STARTING_SKILLS],
+      // pirate
+      charging: false,
+      ch: 0,
+      reload: 0,
+      reloadMax: 1,
+      kick: 0,
+      aim: 0.7,
       heat: 0,
       heatT: 0,
       swing: -1,
@@ -73,11 +88,20 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
 export const classOf = (p: Entity) => CLASSES[p.data.cls as string];
 export const power = (e: Entity) => (e.kind === 'player' ? classOf(e).power(e) : 1);
 
-/** Heat: the luchador's resource. Builds on every collision you cause, fades when you stall. */
-export function addHeat(p: Entity, n: number) {
+/** Something this player sent flying hit something. What that's worth is up to the class. */
+export function credit(p: Entity, n: number) {
   if (p.kind !== 'player' || p.data.dead > 0) return;
-  p.data.heat = Math.min(100, p.data.heat + n);
-  p.data.heatT = 1.6;
+  classOf(p).credit?.(p, n);
+}
+
+function switchClass(w: World, p: Entity) {
+  const names = Object.keys(CLASSES);
+  const next = names[(names.indexOf(p.data.cls) + 1) % names.length];
+  dropHeld(w, p, 0.4);
+  classOf(p).reset?.(w, p);
+  p.data.cls = next;
+  classOf(p).reset?.(w, p);
+  w.emit({ t: 'float', x: p.x, y: p.y - 96, text: CLASSES[next].name, color: COLORS.gold, size: 22 });
 }
 
 export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: number, ky: number, lock: number) {
@@ -117,9 +141,8 @@ export const playerBehavior: Behavior = {
   update(w, p, dt) {
     const d = p.data;
     const inp = w.input(p.id);
-    const cls = classOf(p);
 
-    for (const k of ['jump', 'action', 'sig', 'dash', 'use'] as const) {
+    for (const k of ['jump', 'action', 'sig', 'dash', 'use', 'swap'] as const) {
       d.buf[k] = inp.pressed[k] ? BUFFER : Math.max(0, d.buf[k] - dt);
     }
 
@@ -135,6 +158,11 @@ export const playerBehavior: Behavior = {
       return;
     }
 
+    if (d.buf.swap > 0) {
+      d.buf.swap = 0;
+      switchClass(w, p);
+    }
+    const cls = classOf(p);
     for (const k of ['inv', 'lock', 'cd', 'sq', 'dashCd', 'heatT'] as const) d[k] = Math.max(0, d[k] - dt);
     if (d.heatT <= 0) d.heat = Math.max(0, d.heat - 6 * dt);
     d.coyote = p.onGround ? 0.09 : Math.max(0, d.coyote - dt);

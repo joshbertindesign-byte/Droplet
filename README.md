@@ -21,10 +21,11 @@ Then open the address it prints (usually http://localhost:5173).
 | --- | --- | --- |
 | ← → | Left stick / D-pad | Move |
 | ↑ or Space | A | Jump (↓ + jump drops through a ledge) |
-| A | X | Main action |
+| A | X | Main action (pirate: hold to charge, release to fire) |
 | S | Y | Signature move |
 | D or Shift | B | Dash |
 | F | RB | Use |
+| C | LB | Switch class (luchador / pirate) |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
@@ -61,6 +62,15 @@ the same way and only add behaviour where they really differ.
 
 Levels are text grids in `src/game/level.ts`: `#` ground, `=` ledge, `P` start,
 `z` zombie, `c` crate.
+
+## Classes
+
+- **Luchador** (`src/game/luchador.ts`): grab anything grabbable and throw it into
+  other things. ↑+A tosses up, ↓+A slams, S is the signature slam (50 heat).
+- **Pirate** (`src/game/pirate.ts`): hold A to charge the cannon, release to fire.
+  Hold ↑ for a high lob or ↓ for a low skim as you release. Balls bounce, roll and
+  bowl monsters over; a slow ball is a wall and anyone can stand on it. Riding a
+  rolling ball needs the `roll` skill (given to everyone for now, until skill trees exist).
 
 ## Art
 

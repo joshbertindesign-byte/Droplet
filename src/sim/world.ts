@@ -33,6 +33,8 @@ export class World {
   private byId = new Map<number, Entity>();
   private behaviors: Partial<Record<Kind, Behavior>> = {};
   private systems: System[] = [];
+  /** Optional rule for who may stand on which object (e.g. riding a rolling ball takes a skill). */
+  standRule: ((stander: Entity, top: Entity) => boolean) | null = null;
 
   constructor(map: TileMap, seed: number) {
     this.map = map;
@@ -64,7 +66,9 @@ export class World {
   /** Run the shared physics on an entity. Behaviours call this; held things skip it. */
   move(e: Entity, gravityScale = 1) {
     if (e.heldBy) return;
-    moveEntity(e, this.map, this.tops, World.DT, 1800 * gravityScale);
+    const rule = this.standRule;
+    const tops = rule ? this.tops.filter((s) => { const t = this.get(s.ent!); return !t || rule(e, t); }) : this.tops;
+    moveEntity(e, this.map, tops, World.DT, 1800 * gravityScale);
   }
 
   step(inputs?: Map<number, Input>) {
@@ -83,7 +87,7 @@ export class World {
     this.tops = [];
     for (const e of this.ents)
       if (e.flags.standable && !e.heldBy && !e.gone && e.spawn <= 0)
-        this.tops.push({ id: -e.id, x: e.x - e.hw, y: e.y - e.h, w: e.hw * 2, floor: false, ent: e.id });
+        this.tops.push({ id: -e.id, x: e.x - (e.topHalf ?? e.hw), y: e.y - e.h, w: (e.topHalf ?? e.hw) * 2, floor: false, ent: e.id });
 
     for (const e of this.ents.slice()) {
       if (e.gone) continue;

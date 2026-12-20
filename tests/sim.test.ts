@@ -140,7 +140,9 @@ describe('the whole game', () => {
         inp.up = r.chance(0.15);
         inp.down = r.chance(0.15);
         for (const k of ['jump', 'action', 'sig', 'dash'] as const) inp.pressed[k] = r.chance(0.35);
+        inp.pressed.swap = r.chance(0.03);
         inp.jump = inp.pressed.jump;
+        inp.action = r.chance(0.5);
         world.step(new Map([[playerId, inp]]));
       } else world.step(new Map([[playerId, { ...inp, pressed: emptyInput().pressed }]]));
       world.events.length = 0;
@@ -172,5 +174,114 @@ describe('the whole game', () => {
     }
     const msPerTick = (performance.now() - t0) / 3000;
     expect(msPerTick).toBeLessThan(1);
+  });
+});
+
+import { ballBehavior, canStandOn, CHARGE_MAX, MAX_BALLS } from '../src/game/pirate';
+
+function pirateWorld() {
+  const w = flatWorld();
+  w.setBehavior('ball', ballBehavior);
+  w.standRule = canStandOn;
+  return w;
+}
+const hold = (extra: Partial<Input> = {}): Input => ({ ...emptyInput(), action: true, ...extra });
+
+/** Hold A for `ticks`, then release. */
+function chargeAndFire(w: World, id: number, ticks: number, extra: Partial<Input> = {}) {
+  for (let i = 0; i < ticks; i++) w.step(new Map([[id, hold(extra)]]));
+  w.step(new Map([[id, { ...emptyInput(), ...extra }]]));
+}
+
+describe('pirate', () => {
+  it('charges, fires a ball whose size follows the charge, then reloads', () => {
+    const w = pirateWorld();
+    const p = makePlayer(w, 100, 280, 'pirate');
+    run(w, 2);
+    chargeAndFire(w, p.id, 10);
+    const small = w.ents.find((e) => e.kind === 'ball')!;
+    expect(small).toBeTruthy();
+    expect(p.data.reload).toBeGreaterThan(0);
+    run(w, 200);
+    chargeAndFire(w, p.id, Math.ceil(CHARGE_MAX * 60) + 5);
+    const big = w.ents.filter((e) => e.kind === 'ball').pop()!;
+    expect(big.data.r).toBeGreaterThan(small.data.r * 2);
+  });
+
+  it('keeps at most three balls on the field', () => {
+    const w = pirateWorld();
+    const p = makePlayer(w, 100, 280, 'pirate');
+    run(w, 2);
+    for (let i = 0; i < 5; i++) {
+      chargeAndFire(w, p.id, 60);
+      run(w, 150);
+    }
+    expect(w.ents.filter((e) => e.kind === 'ball' && !e.gone).length).toBeLessThanOrEqual(MAX_BALLS);
+  });
+
+  it('bowls over a zombie, which then flies and hurts', () => {
+    const w = pirateWorld();
+    const p = makePlayer(w, 100, 280, 'pirate');
+    const z = makeZombie(w, 420, 280, false);
+    z.spawn = 0;
+    z.data.lungeCd = 99;
+    run(w, 2);
+    chargeAndFire(w, p.id, 40, { down: true });
+    run(w, 90);
+    expect(z.hp).toBeLessThan(z.maxHp);
+  });
+
+  it('a resting ball can be stood on; a rolling one only with the roll skill', () => {
+    const w = pirateWorld();
+    const p = makePlayer(w, 100, 280, 'pirate');
+    run(w, 2);
+    chargeAndFire(w, p.id, 150, { down: true });
+    run(w, 60);
+    const b = w.ents.find((e) => e.kind === 'ball')!;
+    expect(b).toBeTruthy();
+    b.data.life = 99;
+    b.x = 900;
+    b.vx = 0; // as if it had rolled to a stop
+    run(w, 30);
+    expect(b.onGround).toBe(true);
+    const z = makeZombie(w, b.x, 0, false);
+    z.spawn = 0;
+    run(w, 60);
+    expect(z.ground?.ent).toBe(b.id);
+    // Roll it: a zombie without the skill falls off, a skilled player stays on.
+    const q = makePlayer(w, b.x, 0, 'pirate');
+    q.data.inv = 99; // the zombie sharing the ball would otherwise knock him off
+    run(w, 60);
+    expect(q.ground?.ent).toBe(b.id);
+    b.vx = 300;
+    run(w, 10);
+    expect(q.ground?.ent).toBe(b.id);
+    expect(z.ground?.ent).not.toBe(b.id);
+    q.data.skills = [];
+    run(w, 10);
+    expect(q.ground?.ent ?? 0).not.toBe(b.id);
+  });
+
+  it('switches class with the swap button', () => {
+    const w = pirateWorld();
+    const p = makePlayer(w, 100, 280, 'lucha');
+    run(w, 2);
+    run(w, 1, p.id, press('swap'));
+    expect(p.data.cls).toBe('pirate');
+    run(w, 1, p.id, press('swap'));
+    expect(p.data.cls).toBe('lucha');
+  });
+});
+
+describe('pirate edge cases', () => {
+  it('a full-charge low shot leaves the cannon cleanly and rolls along the ground', () => {
+    const w = pirateWorld();
+    const p = makePlayer(w, 100, 280, 'pirate');
+    run(w, 2);
+    chargeAndFire(w, p.id, 160, { down: true });
+    const b = w.ents.find((e) => e.kind === 'ball')!;
+    run(w, 30);
+    expect(b.x).toBeGreaterThan(300);
+    expect(b.y).toBeLessThanOrEqual(280);
   });
 });

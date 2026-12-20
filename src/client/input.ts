@@ -14,6 +14,7 @@ const KEYS: Record<string, Btn | 'left' | 'right' | 'up' | 'down' | 'debug'> = {
   d: 'dash',
   Shift: 'dash',
   f: 'use',
+  c: 'swap',
   '`': 'debug',
 };
 
@@ -27,6 +28,7 @@ const PAD: [number, Btn | 'debug'][] = [
   [3, 'sig'],
   [1, 'dash'],
   [5, 'use'],
+  [4, 'swap'],
   [8, 'debug'],
 ];
 
@@ -35,7 +37,7 @@ export class InputSource {
   private held = new Set<string>();
   private latched = emptyInput().pressed;
   private padPrev: boolean[] = [];
-  private pad = { ax: 0, up: false, down: false, jump: false };
+  private pad = { ax: 0, up: false, down: false, jump: false, action: false };
   onDebug: () => void = () => {};
 
   constructor(target: Window) {
@@ -61,7 +63,7 @@ export class InputSource {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = Array.from(pads).find((g) => g && g.connected);
     if (!gp) {
-      this.pad = { ax: 0, up: false, down: false, jump: false };
+      this.pad = { ax: 0, up: false, down: false, jump: false, action: false };
       return;
     }
     const b = (i: number) => !!gp.buttons[i]?.pressed;
@@ -70,7 +72,7 @@ export class InputSource {
     if (b(14)) ax = -1;
     if (b(15)) ax = 1;
     const ay = gp.axes[1] ?? 0;
-    this.pad = { ax, up: b(12) || ay < -0.5, down: b(13) || ay > 0.5, jump: b(0) };
+    this.pad = { ax, up: b(12) || ay < -0.5, down: b(13) || ay > 0.5, jump: b(0), action: b(2) };
     for (const [i, name] of PAD) {
       const now = b(i);
       if (now && !this.padPrev[i]) {
@@ -90,6 +92,7 @@ export class InputSource {
       up: h.has('up') || this.pad.up,
       down: h.has('down') || this.pad.down,
       jump: h.has('up') || h.has('jump') || this.pad.jump,
+      action: h.has('action') || this.pad.action,
       pressed: this.latched,
     };
     this.latched = emptyInput().pressed;

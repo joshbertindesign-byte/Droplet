@@ -19,7 +19,7 @@ export interface Flags {
   noPhysics?: boolean;
 }
 
-export type Kind = 'player' | 'zombie' | 'crate';
+export type Kind = 'player' | 'zombie' | 'crate' | 'ball';
 
 export interface Entity {
   id: number;
@@ -33,6 +33,10 @@ export interface Entity {
   vy: number;
   hw: number;
   h: number;
+  /** Half-width used to find ground under it (defaults to hw). A ball uses a small one so it rolls off edges. */
+  foot?: number;
+  /** Half-width of the top others can stand on, if standable (defaults to hw). */
+  topHalf?: number;
   mass: number;
   /** Fraction of speed kept when bouncing off a wall. */
   bounce: number;

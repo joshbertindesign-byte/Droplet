@@ -1,7 +1,7 @@
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
-import { addHeat, hurtPlayer, power } from './player';
+import { credit, hurtPlayer, power } from './player';
 
 export const COLORS = {
   white: 0xffffff,
@@ -75,7 +75,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
     }
     m.hitCd = 0.05;
   }
-  if (by && !opts.noHeat) addHeat(by, 6 + 8 * n);
+  if (by && !opts.noHeat) credit(by, 6 + 8 * n);
 }
 
 /** A big zombie bursting: hurts monsters around it and players standing too close. */
@@ -113,20 +113,21 @@ export function collisions(w: World, dt: number) {
     // Smacked into a wall.
     if (e.flying > 0 && e.wallHit > 300) {
       if (alive) strike(w, e, pct(e, 0.15 * k), COLORS.grey, 18);
-      if (thrower) addHeat(thrower, 7);
+      if (thrower) credit(thrower, 7);
       w.emit({ t: 'splat', x: e.x, y: e.y - 28, color: splatColor(e), n: 5 });
       w.emit({ t: 'hitstop', s: 0.04 });
     }
     // Hard landing.
     if (e.flying > 0 && e.onGround && e.impact > 640) {
       if (alive) strike(w, e, pct(e, 0.15 * k), COLORS.grey, 18);
-      if (thrower) addHeat(thrower, 7);
+      if (thrower) credit(thrower, 7);
       e.flying = 0;
       w.emit({ t: 'splat', x: e.x, y: e.y, color: COLORS.stone, n: 5 });
     }
     // Hit another object in flight.
     const speed = Math.hypot(e.vx, e.vy);
-    if ((e.flying > 0 || e.corpse > 0) && e.hitCd <= 0 && speed > 200) {
+    // (Cannonballs have their own hit rules in pirate.ts.)
+    if ((e.flying > 0 || e.corpse > 0) && e.hitCd <= 0 && speed > 200 && e.kind !== 'ball') {
       for (const o of w.ents) {
         if (o === e || !bumpable(o)) continue;
         const reachX = e.hw + o.hw + 6;
@@ -134,7 +135,7 @@ export function collisions(w: World, dt: number) {
         if (Math.abs(o.x - e.x) > reachX || Math.abs(o.y - o.h / 2 - (e.y - e.h / 2)) > reachY) continue;
         if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan);
         if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan);
-        if (thrower) addHeat(thrower, 14);
+        if (thrower) credit(thrower, 14);
         passCredit(e, o);
         const push = clamp(e.mass / o.mass, 0.3, 1.5);
         fling(o, e.vx * 0.7 * push, Math.min(e.vy * 0.7, -220), 0.6, 0.6);
@@ -170,6 +171,7 @@ export function collisions(w: World, dt: number) {
 
 function splatColor(e: Entity) {
   if (e.kind === 'crate') return COLORS.wood;
+  if (e.kind === 'ball') return COLORS.stone;
   return e.flags.heavy ? COLORS.bigSlime : COLORS.slime;
 }
 
