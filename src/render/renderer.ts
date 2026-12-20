@@ -7,6 +7,7 @@ import { Fx } from './fx';
 import { Hud } from './hud';
 import { Scene3D } from '../render3d/scene3d';
 import { AdaptiveQuality } from './quality';
+import { option } from '../client/options';
 import { CameraDirector } from './moments';
 import { PerfReadout } from './perf';
 import { Deck, keyringFor } from './uiart';
@@ -63,7 +64,7 @@ export class Renderer {
     this.spikes = new Spikes(world.map);
     this.scene3d = new Scene3D({ w: world, me: playerId });
     // ?res=1.5 in the address pins the resolution; otherwise it adapts.
-    const fixed = Number(new URLSearchParams(location.search).get('res')) || undefined;
+    const fixed = Number(option('res')) || undefined;
     const dpr = window.devicePixelRatio || 1;
     this.quality = new AdaptiveQuality(dpr, fixed);
     const apply = (s: number) => {

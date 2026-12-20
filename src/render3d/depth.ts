@@ -5,6 +5,7 @@ import { village } from '../basin/village.js';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
 import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
+import { flag, option } from '../client/options';
 
 /**
  * The depth look (after Donkey Kong Country: Tropical Freeze): a perspective
@@ -57,7 +58,7 @@ export const DEPTH = {
 };
 
 /** True while the depth camera is on (views use it for things like lying shadows flat). */
-export const depthOn = { value: new URLSearchParams(location.search).get('cam') !== 'flat' };
+export const depthOn = { value: option('cam') !== 'flat' && !flag('flat') };
 
 /**
  * Where each thing sits in depth. In the flat view z only ordered things; here

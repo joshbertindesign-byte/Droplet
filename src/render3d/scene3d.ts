@@ -1,5 +1,6 @@
 import { DirectionalLight, Fog, type Group, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { DEPTH, depthOf, depthOn, dressRoom } from './depth';
+import { flag, option } from '../client/options';
 import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
@@ -53,7 +54,7 @@ export class Scene3D {
   /** Render resolution (pixels per CSS pixel), set by the adaptive quality. */
   scale = 1;
   /** Bake terrain into cards (?bake=0 in the address turns it off, for comparison). */
-  bake = new URLSearchParams(location.search).get('bake') !== '0';
+  bake = option('bake') !== '0' && !flag('nobake');
   private bakedThisFrame = 0;
   private T = 0;
 
