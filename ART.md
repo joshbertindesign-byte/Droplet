@@ -46,6 +46,21 @@ Kits delivered as code are copied unchanged into `src/kits/<kit>`; their texture
 - **Briar, wall spikes (both views)**: thorns on earth, steel on stone, on each exposed side of a spike tile, driven by the tile's timer (`spikeOut`, `spikeWarning`) with the kit's warning glow; the 2D spikes stand down once these are in. Fetched when spikes come within a couple of screens.
 - **Estuary, village (both views)**: house (three colours), door, sealed door, bank, tower, tents, fountain, altar, pedestal, lamp, flag, sign, post, fire, workbench (bench), cave door, rubble and gate tiles. On the activity plane: the middle-detail library (3 MB) everywhere; the near one (6 MB) loads only where a house would want it (lod.ts, not on touch screens), then each piece shows near or middle by its size on screen (`pickDetail`). Its far cards aren't used: no village piece stands in the far row. Delta is a subset of Estuary, so it isn't used. The kits' fixed-span terrain and platform GLBs aren't shipped (built from code instead).
 
+## Layers (`render3d/layers.ts`)
+
+Every object stands on one named layer; the layer sets how far behind the activity plane it's drawn and what it may do.
+
+| layer | depth behind the path | can be used | shows text | what's on it |
+|---|---|---|---|---|
+| play | 0 (the activity plane) | yes | yes | droplets, monsters, field objects, chests, ledges |
+| path | 40 | yes | yes, on it | doors, bank, altar, workbench, burrows, hive, relic pedestal |
+| props | 80 | no | yes, on it | signs, signposts, lamps, flags, fountain, campfire |
+| scenery | 190 | no | no | houses, trees, tents, tower, rocks, cave spires |
+| back | the back rows (360–650) | no | no | the room's dressing |
+| far | the far row (1150–1550) | no | no | the room's dressing, in the haze |
+
+Depths are at Scenery depth 1 (the setting scales them); in the flat view layers only order the drawing. Rules: anything a player uses is on `play` or `path`; text and labels belong to their object and are drawn where it really is (the overlay is scaled by D/(D + depth) about the eye, so a sign's words sit on its board at any lens and angle), and objects on `scenery`, `back` or `far` show no text at all. A house is scenery, but its front is pulled onto the play plane so its roof is where you land. Overlays that mark the play plane itself (the hive's ring, a burrow's seal ring and threads) stay put (`OVERLAY_STAYS`). Each kind has a default layer (`KIND_LAYER`, and `DECOR_LAYER` for scenery by type); a placed object can name its own (`"layer": "back"` in the map data) and the rules follow. The village sign's and signpost's words sit on the models' own boards (`MODEL_TEXT` in views3d.ts: the signpost has two arrows, so the two places to the right share the top one; long names shrink to fit). A test checks every placed object has a layer and everything used is on a usable one.
+
 ## Players: one body, worn equipment (`render3d/equipment.ts`)
 
 Every droplet (the three classes, the adventurers and Elder Drip) is the same body: Tarn's `player.glb` (the SourceDrop body plus Elder's Greet), one rig with all 30 moves (each class's moves; the beekeeper's recall is `BeeRecall`). What makes a class look like itself is what it wears, from the Headgear kit's low-poly set: the pirate's tricorn and the beekeeper's straw hat on `HatMount` (closed hats: the body's `SpikeCovered` shape key tucks the spike in), and the luchador's mask, skinned to the body's Body and Crest bones at load so it follows the face through squash and tilt (the kit's `wear.mjs`). Elder wears his kit (glasses, moustache, staff) on the Body bone and no hat. `EQUIPMENT` is an open table: one entry and a GLB per new hat, cape or accessory; one piece per slot (headgear is one slot, mask included). `COSTUME` is what each class wears by default; `wornBy(cls, extra)` lets the gear system put something else on later. What a droplet wears never changes how it plays (`cls` still picks the moves). Adventurers' colours tint their headgear too. The pirate's cannon stays its own model.

@@ -1,5 +1,7 @@
 import { type BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LAYERS, type LayerName, depthOnLayer, OVERLAY_STAYS } from './layers';
+import { Container, Text } from 'pixi.js';
 import { CAVE_SCENERY, DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
@@ -393,9 +395,58 @@ export class Scene3D {
     slot.frame = this.frame;
     slot.view.obj.visible = true;
     slot.view.sync(e, v2d, x, y, T, dt);
-    // Perspective: squeeze it onto the play plane (or set it back, if it's scenery).
-    if (this.depth && !slot.view.placed) slot.view.obj.position.z = depthOf(slot.view.obj.position.z, CAMERA.spread);
+    const view = slot.view;
+    const layer = view.layer ?? 'play';
+    // Perspective: to its layer's depth (play things squeezed onto the play plane, a few px apart to keep their order).
+    if (this.depth && !view.placed) {
+      const z = view.obj.position.z;
+      const L = LAYERS[layer];
+      view.obj.position.z = layer === 'play' ? depthOf(z, CAMERA.spread) : depthOnLayer(layer, CAMERA.spread) + (z - L.flatZ) * 8 * CAMERA.spread;
+    }
+    this.overlay(e.kind, view, layer, v2d);
   }
+
+  /**
+   * The 2D overlay of a thing behind the play plane (its labels, a sign's
+   * words) goes where the thing really is: in perspective a point at depth z
+   * shows at the eye's spot plus D/(D − z) of its offset from it, so the whole
+   * overlay is scaled by that about the eye. Its layer decides whether it may
+   * show text at all (layers.ts). Overlays that mark the play plane itself
+   * (OVERLAY_STAYS) stay put.
+   */
+  private overlay(kind: string, view: View3D, layer: LayerName, v2d: unknown) {
+    const root = (v2d as { root?: Container } | undefined)?.root;
+    if (!root) return;
+    const L = LAYERS[layer];
+    let texts = this.texts.get(root);
+    if (!texts) {
+      texts = [];
+      const find = (c: Container) => {
+        for (const k of c.children) {
+          if (k instanceof Text) texts!.push(k);
+          else find(k as Container);
+        }
+      };
+      find(root);
+      this.texts.set(root, texts);
+    }
+    for (const t of texts) t.renderable = L.text;
+    const z = view.obj.position.z;
+    const k = this.depth && L.depth > 0 && !view.placed && !OVERLAY_STAYS.has(kind) && z < 0 ? VIEW.D / (VIEW.D - z) : 1;
+    if (k === 1) {
+      if (root.scale.x !== 1) {
+        root.scale.set(1);
+        root.position.set(0, 0);
+      }
+      return;
+    }
+    const ex = this.persp.position.x;
+    const ey = -this.persp.position.y;
+    root.scale.set(k);
+    root.position.set((1 - k) * ex, (1 - k) * ey);
+  }
+  /** Each overlay's text objects (found once). */
+  private texts = new WeakMap<Container, Text[]>();
 
   /** Draw calls and triangles in the last frame (sky and world), and the canvas size. */
   stats() {

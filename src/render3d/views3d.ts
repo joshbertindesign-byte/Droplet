@@ -12,6 +12,7 @@ import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species,
 import { depthOf } from './depth';
 import { follow } from '../kits/hollow/drive.js';
 import { equipmentFiles, wear, wornBy } from './equipment';
+import { LAYERS, type LayerName, layerOf } from './layers';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -42,6 +43,8 @@ export interface View3D {
    * camera (a house whose roof you stand on), so the scene leaves its depth alone.
    */
   placed?: boolean;
+  /** The layer it stands on (layers.ts); the play plane if not set. The scene places it and its overlay by this. */
+  layer?: LayerName;
   dispose(): void;
 }
 export interface View3DContext {
@@ -655,10 +658,13 @@ interface Look {
    * front stays on the play plane, so the top you land on is where it's drawn.
    */
   standable?: boolean;
+  /** The layer it's on (layers.ts): sets its depth (unless `z` is given) and what its overlay may show. */
+  layer?: LayerName;
 }
 class ModelView implements View3D {
   obj = new Group();
   placed = false;
+  layer?: LayerName;
   protected model?: Object3D;
   protected name = '';
   /** How far the model reaches toward the camera (its front), unscaled; worked out once per model. */
@@ -677,7 +683,8 @@ class ModelView implements View3D {
     }
     const s = L.scale ?? 1;
     this.placed = !!L.standable && perspectiveOn();
-    let z = L.z ?? 40;
+    this.layer = L.layer;
+    let z = L.z ?? LAYERS[L.layer ?? 'play'].flatZ;
     if (this.placed) {
       if (this.front === undefined) {
         this.obj.updateMatrixWorld(true);
@@ -715,20 +722,23 @@ export const setWind = (T: number) => {
  */
 class TreeView implements View3D {
   obj = new Group();
+  layer: LayerName;
   private species: Species;
   private level = -1;
   private shown = -1;
   constructor(e: Entity) {
+    this.layer = layerOf(e);
     this.species = speciesFor(e.x * 0.37 + e.y);
     this.obj.rotation.y = ((e.x * 0.618 + e.y * 0.31) % 1) * Math.PI * 2;
   }
   sync(e: Entity, v: any, x: number, y: number) {
     hide(v.g);
     const s = Math.abs(e.data.s ?? 1);
-    this.obj.position.set(x, -y, -480 - (e.x % 7));
+    // Its layer's place, each tree a hair apart so overlapping ones don't flicker.
+    this.obj.position.set(x, -y, LAYERS[this.layer].flatZ - (e.x % 7));
     this.obj.scale.setScalar(s);
     // Height on screen (about 250 tall), smaller the further back it stands.
-    const z = perspectiveOn() ? depthOf(-480, CAMERA.spread) : 0;
+    const z = perspectiveOn() ? depthOf(LAYERS[this.layer].flatZ, CAMERA.spread) : 0;
     const px = 250 * s * VIEW.pxPerUnit * (VIEW.D ? VIEW.D / (VIEW.D - z) : 1);
     this.level = chooseLevel(GROVE_DETAIL, 'activity', px, perspectiveOn() ? CAMERA.angle : 0, this.level);
     if (!groveLoaded(this.species, this.level)) wantGrove(this.species, this.level);
@@ -745,12 +755,43 @@ class TreeView implements View3D {
   }
 }
 
+/**
+ * Where a model's own boards are, for the words the 2D view writes on them
+ * (in the order the 2D view makes them; px from the model's base, font size,
+ * and the widest a line may be: longer names shrink to fit).
+ * The village sign's board is lower and larger than the old 2D one; the
+ * village signpost has two arrows, right (top) and left, where the 2D one had
+ * three boards, so the two places to the right share the top arrow.
+ */
+const MODEL_TEXT: Record<string, { x: number; y: number; size: number; w: number }[]> = {
+  sign: [{ x: 0, y: -69, size: 17, w: 132 }],
+  post: [
+    { x: 8, y: -82, size: 9, w: 120 },
+    { x: 8, y: -72, size: 9, w: 120 },
+    { x: -6, y: -50, size: 12, w: 112 },
+  ],
+};
+/** Put the 2D view's words where this model's boards are (once). */
+function writeOnModel(v: any, model: string) {
+  const at = MODEL_TEXT[model];
+  if (!at || !v.spot || v.spot.writtenFor === model) return;
+  v.spot.writtenFor = model;
+  const texts = (v.spot.children as any[]).filter((c) => c.text !== undefined && c.style);
+  texts.forEach((t, i) => {
+    const a = at[i];
+    if (!a) return;
+    t.position.set(a.x, a.y);
+    t.style.fontSize = a.size;
+    // Long names shrink to fit the board (w: px across).
+    t.scale.set(Math.min(1, a.w / Math.max(1, t.width)));
+  });
+}
+
 const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
   hide(v.g);
   let name = d.t;
-  let z = -480;
   let sx = 1;
   let sy = 1;
   let angle = 0;
@@ -764,25 +805,26 @@ const decorStill = still((e, v, x, y, T) => {
   if (name === 'tent' && d.col === '#81b29a') name = 'tent2';
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
-  if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
-  return { name: villageName(name), x, y, z, scale, sx, sy, angle, standable };
+  const model = villageName(name);
+  if (model.startsWith('Estuary')) writeOnModel(v, name);
+  return { name: model, x, y, scale, sx, sy, angle, standable, layer: layerOf(e) };
 });
 VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
-VIEWS3D.bank = still((_e, v, x, y) => {
+VIEWS3D.bank = still((e, v, x, y) => {
   hide(v.spot?.children?.[0]);
-  return { name: villageName('bank'), x, y, z: -145 };
+  return { name: villageName('bank'), x, y, layer: layerOf(e) };
 });
-VIEWS3D.bench = still((_e, v, x, y) => {
+VIEWS3D.bench = still((e, v, x, y) => {
   hide(v.g);
-  return { name: villageName('bench'), x, y, z: -100 };
+  return { name: villageName('bench'), x, y, layer: layerOf(e) };
 });
-VIEWS3D.door = still((_e, v, x, y) => {
+VIEWS3D.door = still((e, v, x, y) => {
   hide(v.g, v.glow);
-  return { name: villageName(v.sealed?.visible ? 'sealed' : 'door'), x, y, z: -145 };
+  return { name: villageName(v.sealed?.visible ? 'sealed' : 'door'), x, y, layer: layerOf(e) };
 });
-VIEWS3D.altar = still((_e, v, _x, y) => {
+VIEWS3D.altar = still((e, v, _x, y) => {
   hide(v.stone);
-  return { name: villageName('altar'), x: v.stone.x, y, z: -145 };
+  return { name: villageName('altar'), x: v.stone.x, y, layer: layerOf(e) };
 });
 /**
  * Burrows (the Hollow kit): sealed, rumbling and open, plain or rare (purple,
@@ -803,7 +845,7 @@ const burrowLook = (e: Entity, v: any, y: number): Look => {
     request(name);
     name = sealed ? 'sprout' : d.state === 'open' ? 'burrow' : d.rare ? 'rare' : 'mound';
   }
-  return { name, x: v.mound.x, y, z: -140, scale: d.rare && !sealed ? 1.35 : 1, alpha: Math.min(1, v.root.alpha), visible: v.root.alpha > 0.02 };
+  return { name, x: v.mound.x, y, layer: layerOf(e), scale: d.rare && !sealed ? 1.35 : 1, alpha: Math.min(1, v.root.alpha), visible: v.root.alpha > 0.02 };
 };
 class BurrowView3D extends ModelView {
   private aim = new Vector3();
@@ -930,9 +972,9 @@ VIEWS3D.rubble = still((_e, v, x, y) => {
 });
 
 // Props from the motion library.
-VIEWS3D.hive = still((_e, v, x, y) => {
+VIEWS3D.hive = still((e, v, x, y) => {
   hide(v.hive);
-  return { name: 'hive', x, y, z: -110 };
+  return { name: 'hive', x, y, layer: layerOf(e) };
 });
 VIEWS3D.rock = still((_e, v, x, y) => {
   hide(v.rock);
