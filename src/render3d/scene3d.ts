@@ -1,5 +1,5 @@
-import { DirectionalLight, Fog, type Group, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
-import { DEPTH, depthOf, dressRoom } from './depth';
+import { DirectionalLight, Fog, type Group, type Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
+import { DEPTH, depthOf, dressRoom, frontGround } from './depth';
 import { aimPerspective, CAMERA, perspectiveOn } from './camera';
 import { flag, option } from '../client/options';
 import type { Entity } from '../sim/entity';
@@ -44,6 +44,8 @@ export class Scene3D {
   private fog = new Fog(DEPTH.haze.outdoor, 1, 2);
   /** The depth view's dressing (deck, background rows, foreground), per room. */
   private dressings = new Map<string, { group: Group; trees: boolean }>();
+  /** The ground in front of the activity plane, per room (see frontGround), and the map version it was built from. */
+  private fronts = new Map<string, { mesh?: Mesh; version: number }>();
   private sky = new Sky3D();
   /** Terrain baked into flat cards (see terrain.ts). */
   private terrain: TerrainCards;
@@ -88,8 +90,9 @@ export class Scene3D {
       this.scene.add(m);
     }
     m.visible = true;
-    // In the depth view the ground's front stands on the play plane.
-    m.position.set(x, -y, this.depth ? (z <= -200 ? 0 : depthOf(z, CAMERA.spread)) : z);
+    // In perspective the ground's front face stands on the play plane, or in
+    // front of it by the Activity plane setting (ledges you stand on stay on it).
+    m.position.set(x, -y, this.depth ? (z <= -250 ? (CAMERA.front ? CAMERA.front - 5 : 0) : z <= -200 ? 0 : depthOf(z, CAMERA.spread)) : z);
     m.rotation.set(0, 0, 0);
     m.scale.setScalar(1);
     return m;
@@ -135,6 +138,7 @@ export class Scene3D {
     }
     this.bakedThisFrame = this.terrain.baked;
     for (const d of this.dressings.values()) d.group.visible = false;
+    for (const f of this.fronts.values()) if (f.mesh) f.mesh.visible = false;
     // Count only this frame's drawing (not the baking) in the stats.
     this.gl.info.reset();
   }
@@ -170,6 +174,22 @@ export class Scene3D {
       this.scene.add(d.group);
     }
     for (const [k, v] of this.dressings) v.group.visible = k === key;
+    // The ground between the activity plane and the ground's front face.
+    const here = room.id ?? 'world';
+    let f = this.fronts.get(here);
+    if (CAMERA.front > 0 && (!f || f.version !== map.version)) {
+      f?.mesh?.removeFromParent();
+      f = { mesh: frontGround({ ...room, x1: room.x1 ?? map.width }, map), version: map.version };
+      if (f.mesh) this.scene.add(f.mesh);
+      this.fronts.set(here, f);
+    }
+    for (const [k, v] of this.fronts)
+      if (v.mesh) {
+        v.mesh.visible = k === here && CAMERA.front > 0;
+        // One unit deep, stretched from just behind the plane to just behind the front face.
+        v.mesh.scale.z = CAMERA.front + 5;
+        v.mesh.position.z = -8;
+      }
   }
 
   /**

@@ -14,6 +14,10 @@
  * - Scenery depth: how far behind the path the scenery stands (houses, trees,
  *   lamps, the bank), as a multiple of the prototype's spacing. 0 puts it all on
  *   the play plane.
+ * - Activity plane: how far back from the ground's front edge the characters
+ *   and monsters walk. 0 is the edge (as today); further back, the ground's
+ *   front face comes toward the camera and its top shows in front of them, so
+ *   the action sits inside the scene instead of at its front.
  * - Ground surface & back rows, distance haze, zoom on big moves: the depth
  *   prototype's extras, each on its own switch.
  *
@@ -25,17 +29,18 @@ export interface CameraSettings {
   fov: number;
   angle: number;
   spread: number;
+  front: number;
   dressing: boolean;
   haze: boolean;
   moments: boolean;
 }
 
 /** Today's look: the flat view, no extras. */
-export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, dressing: false, haze: false, moments: false };
+export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: false, moments: false };
 /** What the depth prototype used. */
-export const PROTOTYPE: CameraSettings = { fov: 18, angle: 12, spread: 1, dressing: true, haze: true, moments: true };
+export const PROTOTYPE: CameraSettings = { fov: 18, angle: 12, spread: 1, front: 0, dressing: true, haze: true, moments: true };
 
-type NumKey = 'fov' | 'angle' | 'spread';
+type NumKey = 'fov' | 'angle' | 'spread' | 'front';
 type BoolKey = 'dressing' | 'haze' | 'moments';
 
 /** The panel's sliders, in order. Add a row here to add a slider. */
@@ -51,6 +56,7 @@ export const SLIDERS: { key: NumKey; label: string; min: number; max: number; st
     needsPerspective: true,
   },
   { key: 'spread', label: 'Scenery depth', min: 0, max: 3, step: 0.1, show: (v) => `${v.toFixed(1)}×`, needsPerspective: true },
+  { key: 'front', label: 'Activity plane', min: 0, max: 200, step: 5, show: (v) => (v ? `${v} px back from the front` : 'At the front edge'), needsPerspective: true },
 ];
 
 /** The panel's switches. */

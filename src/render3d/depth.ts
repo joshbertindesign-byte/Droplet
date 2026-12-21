@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, Color, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
+import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { finish, group, kit } from '../basin/tools.js';
 import { village } from '../basin/village.js';
@@ -46,7 +46,69 @@ export const DEPTH = {
   minDeck: 120,
   /** Haze: starts this far behind the play plane and is total this far back. */
   haze: { near: 150, far: 2000, outdoor: 0xb8dcef, cave: 0x1c1a42 },
+  /**
+   * The ground in front of the path (Activity plane setting): its top and its
+   * sides, by the kind of ground. The top matches the deck's front colour, so
+   * the two read as one surface.
+   */
+  front: {
+    dirt: [0x7fb23c, 0x8a402c],
+    stone: [0x6e7894, 0x546885],
+    rock: [0x2b2450, 0x373068],
+  } as Record<string, [number, number]>,
 };
+
+/**
+ * The solid ground of one room as boxes one unit deep (z 0..1), merged into one
+ * mesh: stretched in z, it becomes the ground between the activity plane and
+ * the ground's front face, when that face is moved toward the camera (the
+ * Activity plane setting). Columns with the same run of solid tiles are joined.
+ */
+export function frontGround(room: { x0: number; y0: number; x1: number; y1: number; style?: string }, map: TileMap): Mesh | undefined {
+  const cave = room.style === 'cave';
+  const c0 = Math.max(0, Math.floor(room.x0 / TS));
+  const c1 = Math.min(map.cols, Math.ceil(room.x1 / TS));
+  const r0 = Math.max(0, Math.floor(room.y0 / TS) - 2);
+  const r1 = Math.min(map.rows, Math.ceil(room.y1 / TS) + 1);
+  const kindOf = (c: number, r: number) => {
+    if (cave) return 'rock';
+    const n = TILE_BY_ID[map.tile(c, r)]?.name;
+    return n === 'dirt' || n === 'rock' ? n : 'stone';
+  };
+  const parts: BufferGeometry[] = [];
+  const box = (x0: number, x1: number, top: number, bottom: number, kind: string) => {
+    const [t, s] = DEPTH.front[kind] ?? DEPTH.front.stone;
+    const g = new BoxGeometry(x1 - x0, (bottom - top) * TS, 1).toNonIndexed();
+    g.translate((x0 + x1) / 2, -((top + bottom) / 2) * TS, 0.5);
+    const n = g.attributes.normal;
+    const col = new Float32Array(n.count * 3);
+    const top3 = new Color(t);
+    const side3 = new Color(s);
+    for (let i = 0; i < n.count; i++) (n.getY(i) > 0.5 ? top3 : side3).toArray(col, i * 3);
+    g.setAttribute('color', new BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    parts.push(g);
+  };
+  // Open boxes, by run: extended while the next column has the same run.
+  let open = new Map<string, { x0: number; top: number; bottom: number; kind: string }>();
+  for (let c = c0; c <= c1; c++) {
+    const next = new Map<string, { x0: number; top: number; bottom: number; kind: string }>();
+    if (c < c1)
+      for (let r = r0; r < r1; r++) {
+        if (!map.solid(c, r) || (r > r0 && map.solid(c, r - 1))) continue;
+        let b = r;
+        while (b < r1 && map.solid(c, b)) b++;
+        const kind = kindOf(c, r);
+        const key = `${r}:${b}:${kind}`;
+        next.set(key, open.get(key) ?? { x0: c * TS, top: r, bottom: b, kind });
+        r = b;
+      }
+    for (const [key, o] of open) if (!next.has(key)) box(o.x0, c * TS, o.top, o.bottom, o.kind);
+    open = next;
+  }
+  if (!parts.length) return undefined;
+  return new Mesh(mergeGeometries(parts), new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+}
 
 /**
  * Where each thing sits in depth. In the flat view z only ordered things; here
