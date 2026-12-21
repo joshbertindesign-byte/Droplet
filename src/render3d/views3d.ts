@@ -243,7 +243,10 @@ export class DropletView extends RigView {
         this.shot(mode === 'swoop' ? 'SendDown' : mode === 'thrown' ? (b?.data.toss ? 'TossUp' : 'Throw') : ground ? 'SetBee' : 'Release');
       }
     }
-    if (ground && !m.ground && e.impact > 200 && !this.once) this.shot('Land');
+    // A hard landing, unless the hands are full: Land is a whole-body clip that drops the arms,
+    // so anyone holding something (a monster, a bee, a chest or relic) keeps their holding pose.
+    const holding = !!(d.grab || d.carry || d.chest);
+    if (ground && !m.ground && e.impact > 200 && !this.once && !holding) this.shot('Land');
     // A one-shot keeps playing until it ends.
     if (this.once && r.current === this.once && !r.finished()) return remember();
     this.once = '';
