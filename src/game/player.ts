@@ -6,7 +6,7 @@ import type { Behavior, World } from '../sim/world';
 import { COLORS, releaseHeld } from './combat';
 import { carrierHurt, carryChest, useAction } from './loot';
 import { runCommand } from './registry';
-import { boost } from './gear';
+import { boost, starterHats } from './gear';
 
 /**
  * What a class plugs into the shared player. Every class moves, jumps, drops and
@@ -50,7 +50,7 @@ export const CARRY_JUMP = 110;
 const RUN = 216;
 
 export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entity {
-  return w.add('player', x, y, {
+  const p = w.add('player', x, y, {
     hw: 14,
     h: 40,
     hp: 100,
@@ -99,6 +99,9 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       diveY: 0,
     },
   });
+  // Everyone starts with each class's level 1 hat.
+  starterHats(p);
+  return p;
 }
 
 export const classOf = (p: Entity) => CLASSES[p.data.cls as string];

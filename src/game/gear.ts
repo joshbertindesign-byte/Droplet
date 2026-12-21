@@ -1,4 +1,4 @@
-import { ADVENTURE_SLOTS, BOOST_NAMES, GEAR_TIERS } from '../content/gear';
+import { ADVENTURE_SLOTS, BOOST_NAMES, GEAR_TIERS, HAT_IN_CHEST, HAT_LEVELS, HATS } from '../content/gear';
 import type { Entity } from '../sim/entity';
 import type { Rng } from '../sim/math';
 import type { World } from '../sim/world';
@@ -30,7 +30,34 @@ export const equipOf = (p: Entity): Record<string, Item> => (p.data.equip ??= {}
 export const classSlots = (cls: string): string[] => ['hat', ...(CLASSES[cls]?.weapon?.slots ?? [])];
 export const weaponName = (cls: string) => CLASSES[cls]?.weapon?.name ?? 'weapon';
 
-/** Makes a piece of gear of a tier for a slot ('any' class = adventure gear). */
+/**
+ * A class hat of a level (1 to the top of the ladder: content/gear.ts). `look`
+ * names what it looks like on the droplet (the renderer's hat models). Hats are
+ * a look for now; what they do isn't designed yet.
+ */
+export function makeHat(cls: string, rank: number): Item {
+  const n = Math.max(1, Math.min(HAT_LEVELS.length, Math.round(rank)));
+  const who = CLASSES[cls]?.name ?? cls;
+  const name = HATS[cls]?.[n - 1];
+  // Chests colour their drops by gear tier: levels 1-2 plain, 3-4 fine, 5 grand.
+  const tier = Math.min(GEAR_TIERS.length - 1, Math.floor(n / 2));
+  if (!name) return { type: 'hat', cls, slot: 'hat', tier, rank: n, level: HAT_LEVELS[n - 1].level, name: `Level ${n} ${who} hat`, effect: `${who} hat, level ${n} of ${HAT_LEVELS.length}` };
+  return { type: 'hat', cls, slot: 'hat', tier, rank: n, look: `${cls}${n}`, level: HAT_LEVELS[n - 1].level, name, effect: `${who} hat, level ${n} of ${HAT_LEVELS.length}` };
+}
+
+/** The hat a player has on for a class (their current one by default), if any. */
+export const hatOf = (p: Entity, cls: string = p.data.cls): Item | undefined => (p.data.equip as Record<string, Item> | undefined)?.[`${cls}:hat`];
+
+/** A new player's hats: level 1 for every class, in the bag and on. */
+export function starterHats(p: Entity) {
+  for (const cls of Object.keys(HATS)) {
+    const hat = makeHat(cls, 1);
+    ((p.data.bag ??= []) as Item[]).push(hat);
+    equipOf(p)[slotKey(hat)] = hat;
+  }
+}
+
+/** Makes a piece of gear of a tier for a slot ('any' class = adventure gear). For the hat slot, `tier` counts up the hat ladder (0 = level 1). */
 export function makeGear(tier: number, slot: string, cls: string): Item {
   const T = GEAR_TIERS[Math.max(0, Math.min(GEAR_TIERS.length - 1, tier))];
   if (cls === 'any') {
@@ -38,8 +65,7 @@ export function makeGear(tier: number, slot: string, cls: string): Item {
     const amount = S.amount[tier] ?? S.amount[S.amount.length - 1];
     return { type: 'equipment', cls, slot, tier, level: T.level, name: `${T.name} ${S.noun}`, boosts: { [S.boost]: amount }, effect: `+${amount} ${BOOST_NAMES[S.boost] ?? S.boost}` };
   }
-  const who = CLASSES[cls]?.name ?? cls;
-  if (slot === 'hat') return { type: 'hat', cls, slot, tier, level: T.level, name: `${T.name} ${who} hat`, effect: `${who} boost: to be designed` };
+  if (slot === 'hat') return makeHat(cls, tier + 1);
   return { type: 'attachment', cls, slot, tier, level: T.level, name: `${T.name} ${slot}`, effect: `changes how the ${weaponName(cls)} acts: to be designed` };
 }
 
@@ -48,7 +74,10 @@ export function rollGear(rng: Rng, cls: string, tier: number): Item {
   const others = Object.keys(CLASSES).filter((c) => c !== cls);
   if (rng.chance(0.4)) return makeGear(tier, rng.pick(Object.keys(ADVENTURE_SLOTS)), 'any');
   const owner = rng.chance(0.75) || !others.length ? cls : rng.pick(others);
-  return makeGear(tier, rng.pick(classSlots(owner)), owner);
+  const slot = rng.pick(classSlots(owner));
+  // Hats have their own levels: better chests hold higher ones.
+  if (slot === 'hat') return makeHat(owner, rng.pick(HAT_IN_CHEST[Math.max(0, Math.min(HAT_IN_CHEST.length - 1, tier))]));
+  return makeGear(tier, slot, owner);
 }
 
 /** Put on an item (replacing what's in its slot). Returns why not, if it can't. */

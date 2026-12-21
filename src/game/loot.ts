@@ -181,6 +181,10 @@ export interface Item {
   /** Adventurer level needed to wear it. */
   level: number;
   tier?: number;
+  /** A class hat's level on the hat ladder (1 to 5). */
+  rank?: number;
+  /** What it looks like when worn (a hat: '<class><level>'; the renderer has a model per look). */
+  look?: string;
   /** Mild boosts while worn, e.g. { jump: 25 }; each kind is capped. */
   boosts?: Record<string, number>;
   /** What it does, in words. */
