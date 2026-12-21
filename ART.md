@@ -71,8 +71,9 @@ Every droplet (the three classes, the adventurers and Elder Drip) is the same bo
 - **Shoal**: bee (rests at a three-quarter turn, 0.99, turning to 1.28 to attack: the kit's patch), bats, swift and brood bats, brute.
 - **Tarn**: skull zombies, the crowned big skull, the Kite Knight and its shield, the Stone and Quarry golems (Strata), the shared player body and Elder's kit.
 - **Mantle**: the Bat Matriarch.
-- **Tributary**: wood, silver and gold keys, the three item drops, the three relics (Echo Crystal, Dripstone Heart, Roost Feather), and cave spires: `stal` hangs from ceilings, `stalagmite` and `cryst` stand in the cave's rows (asked for on entering a cave; the built-in ones stand in until they arrive). Its hive is left out: a separate hive kit owns the hive.
+- **Tributary**: wood, silver and gold keys, the three item drops, the three relics (Echo Crystal, Dripstone Heart, Roost Feather), and cave spires: `stal` hangs from ceilings, `stalagmite` and `cryst` stand in the cave's rows (asked for on entering a cave; the built-in ones stand in until they arrive). Its hive is left out: the Mead kit owns the hive.
 - **Slip**: crate, sack and the pirate's cannon.
+- **Mead**: the keeper's hive (609 triangles, an open doorway facing the camera, bees return into it); it replaces the motion library's hive and Tributary's.
 
 Files a later kit replaces aren't loaded or shipped (the old class rigs, the original and revised creatures, the old props). Start download on a phone went from about 15 MB to 8.5 MB, and village draws from 103 to 74.
 
