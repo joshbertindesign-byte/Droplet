@@ -1,6 +1,6 @@
 import { type BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
+import { CAVE_SCENERY, DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
 import { DistancePass } from './post';
@@ -15,7 +15,7 @@ import { TerrainCards } from './terrain';
 import { needsIn, NEEDS3D, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
 import { groveLoaded, groveTree, SPECIES, speciesFor, wantGrove } from './grove';
 import { chooseLevel, GROVE_DETAIL } from './lod';
-import { modelCounts, ready, request } from './models';
+import { MODELS, modelCounts, ready, request } from './models';
 
 /**
  * The haze's curve. three.js's linear fog is an S-curve between near and far,
@@ -242,7 +242,9 @@ export class Scene3D {
     };
     this.farLevel = levels.far;
     if (key) for (const sp of SPECIES) for (const l of [levels.back, levels.far]) if (!groveLoaded(sp, l)) wantGrove(sp, l);
-    const trees = `${art ? 'kit' : ''}:${levels.back}${levels.far}:${SPECIES.map((sp) => +groveLoaded(sp, levels.back) + +groveLoaded(sp, levels.far)).join('')}`;
+    // In caves the rows are spires and crystal clusters (Tributary): asked for on entry, rebuilt once they arrive.
+    if (key && cave) for (const n of CAVE_SCENERY) request(n);
+    const trees = `${art ? 'kit' : ''}:${levels.back}${levels.far}:${SPECIES.map((sp) => +groveLoaded(sp, levels.back) + +groveLoaded(sp, levels.far)).join('')}:${cave ? CAVE_SCENERY.map((n) => +!!MODELS[n]).join('') : ''}`;
     if (key && room.id && (!d || d.trees !== trees)) {
       d?.group.removeFromParent();
       const tree = (seed: number, plane: 'back' | 'far') => groveTree(speciesFor(seed), levels[plane]);

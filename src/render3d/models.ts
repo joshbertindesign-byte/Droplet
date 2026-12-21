@@ -2,22 +2,36 @@ import { AnimationClip, Group, Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import motions from '../../assets/droplet-motion/motions.json';
 import revised from '../../assets/droplet-models/motions.json';
+import tarn from '../../assets/Tarn/motions.json';
+import mantleBoss from '../../assets/Mantle/boss.glb?url';
 
 /**
- * The model library, found automatically (drop a new GLB in and it loads):
- * - assets/droplet-motion: the players' rigs, the original creatures and props;
- * - assets/droplet-models: the revised models (creatures, barrel, chests). A
- *   revised model replaces the original with the same name.
+ * The model library, found automatically (drop a new GLB in and it loads), in
+ * order, a later file replacing an earlier one of the same name:
+ * - assets/droplet-motion: the original props (and motion data for the rigs);
+ * - assets/droplet-models: the revised models (barrel, chests, the World set);
+ * - the art kits' model files, named "<Kit>.<file>" (see KIT);
+ * - the kits that replace models by name (each kit's HANDOFF.md): Tributary
+ *   (keys, item drops, relics, cave spires; not its hive, which another kit
+ *   will own), Slip (crate, sack, cannon), Eddy (every cannonball skin,
+ *   boulder, ingredient pickups, altar token, fallen droplet), Shoal (bee,
+ *   bats, brute), Tarn (the shared player body, Elder's kit, skull zombies,
+ *   knight and shield, both golems) and Mantle (the Bat Matriarch);
+ * - Headgear: the class hats and mask, worn on that body (equipment.ts).
+ *   (SourceDrop is the body's authoring copy: Tarn's player.glb, which adds
+ *   Elder's Greet, is the one used.)
  * Each folder's motions.json gives clip lengths and loop/once.
+ *
+ * Files a later kit replaces aren't loaded (or shipped) at all.
  *
  * Models are loaded once; views clone them (rigs with SkeletonUtils.clone).
  */
-// Every creature in droplet-motion/Enemies has a revised version, so that folder
-// isn't loaded (or shipped) at all.
-// (Its shield is replaced by the Kite Knight's, so that one isn't shipped either.)
-const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/{Rigs,Props}/*.glb', '!../../assets/droplet-motion/Props/shield.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-// The Watershed Rainwood is replaced by the Grove kit's trees (render3d/grove.ts), so it isn't shipped.
-const REVISED = import.meta.glob(['../../assets/droplet-models/{Enemies,Props,World}/*.glb', '!../../assets/droplet-models/World/Rainwood.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// The players' old class rigs are replaced by the shared body (Tarn) and its equipment; the old
+// props by Eddy (ball, boulder) and Slip (cannon); the old shield by Tarn's.
+const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/Props/*.glb', '!../../assets/droplet-motion/Props/{shield,ball,boulder,cannon}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// The revised creatures are all replaced by Shoal, Tarn, Eddy and Mantle, and the shield by Tarn's.
+// The Watershed Rainwood is replaced by the Grove kit's trees (render3d/grove.ts).
+const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.glb', '!../../assets/droplet-models/Props/shield.glb', '!../../assets/droplet-models/World/Rainwood.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /**
  * The art kits' model files (assets/<Kit>, see their HANDOFF.md), named
  * "<Kit>.<file>": Hollow's burrows ('Hollow.Open'...), Briar's wall spikes
@@ -28,13 +42,20 @@ const REVISED = import.meta.glob(['../../assets/droplet-models/{Enemies,Props,Wo
  * which Estuary includes) aren't used either: those kits are built from code.
  */
 const KIT = import.meta.glob(['../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/** Kits whose files replace models by plain name (the hive stays the motion library's for now). */
+const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn}/*.glb', '!../../assets/Tributary/hive.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/** The Headgear kit's three pieces, as 'hat.pirate', 'hat.beekeeper', 'hat.luchador' (its player.glb is a review copy of Tarn's). */
+const HEADGEAR = import.meta.glob('../../assets/Headgear/{pirate,beekeeper,luchador}.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');
 const kitName = (path: string) => path.split('/').slice(-2).join('.').replace('.glb', '');
-/** One URL per model name, revised winning. */
+/** One URL per model name, later kits winning. */
 const URLS: Record<string, string> = {};
 for (const [path, url] of Object.entries(ORIGINAL)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(REVISED)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(KIT)) URLS[kitName(path)] = url;
+for (const [path, url] of Object.entries(REPLACING)) URLS[nameOf(path)] = url;
+for (const [path, url] of Object.entries(HEADGEAR)) URLS['hat.' + nameOf(path)] = url;
+URLS.boss = mantleBoss;
 /**
  * A host that can't serve .glb files beside the page (a Claude test page) can
  * store them elsewhere and set window.DROPLET_MODEL_URLS = { name: url } before
@@ -52,13 +73,14 @@ export interface ClipInfo {
   loop: boolean;
 }
 
-/** Loaded models by file name without extension: 'lucha', 'zombie', 'cannon'... */
+/** Loaded models by file name without extension: 'player', 'zombie', 'cannon'... */
 export const MODELS: Record<string, ModelSource> = {};
 /** Clip info by model name, then clip name. */
 export const CLIPS: Record<string, Record<string, ClipInfo>> = {};
 
 type Manifest = Record<string, { file: string; clips: Record<string, [number, string]> }>;
-for (const list of [motions, revised] as unknown as Manifest[])
+// The shared player's clips (Tarn) come last: they're the ones its file has.
+for (const list of [motions, revised, tarn] as unknown as Manifest[])
   for (const m of Object.values(list)) {
     const base = nameOf(m.file);
     CLIPS[base] = {};

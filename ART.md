@@ -46,6 +46,25 @@ Kits delivered as code are copied unchanged into `src/kits/<kit>`; their texture
 - **Briar, wall spikes (both views)**: thorns on earth, steel on stone, on each exposed side of a spike tile, driven by the tile's timer (`spikeOut`, `spikeWarning`) with the kit's warning glow; the 2D spikes stand down once these are in. Fetched when spikes come within a couple of screens.
 - **Estuary, village (both views)**: house (three colours), door, sealed door, bank, tower, tents, fountain, altar, pedestal, lamp, flag, sign, post, fire, workbench (bench), cave door, rubble and gate tiles. On the activity plane: the middle-detail library (3 MB) everywhere; the near one (6 MB) loads only where a house would want it (lod.ts, not on touch screens), then each piece shows near or middle by its size on screen (`pickDetail`). Its far cards aren't used: no village piece stands in the far row. Delta is a subset of Estuary, so it isn't used. The kits' fixed-span terrain and platform GLBs aren't shipped (built from code instead).
 
+## Players: one body, worn equipment (`render3d/equipment.ts`)
+
+Every droplet (the three classes, the adventurers and Elder Drip) is the same body: Tarn's `player.glb` (the SourceDrop body plus Elder's Greet), one rig with all 30 moves (each class's moves; the beekeeper's recall is `BeeRecall`). What makes a class look like itself is what it wears, from the Headgear kit's low-poly set: the pirate's tricorn and the beekeeper's straw hat on `HatMount` (closed hats: the body's `SpikeCovered` shape key tucks the spike in), and the luchador's mask, skinned to the body's Body and Crest bones at load so it follows the face through squash and tilt (the kit's `wear.mjs`). Elder wears his kit (glasses, moustache, staff) on the Body bone and no hat. `EQUIPMENT` is an open table: one entry and a GLB per new hat, cape or accessory; one piece per slot (headgear is one slot, mask included). `COSTUME` is what each class wears by default; `wornBy(cls, extra)` lets the gear system put something else on later. What a droplet wears never changes how it plays (`cls` still picks the moves). Adventurers' colours tint their headgear too. The pirate's cannon stays its own model.
+
+## The other kits from 2026-12-21 (each `assets/<Kit>/HANDOFF.md`)
+
+- **Eddy**: a model per shot (`ballModel`: grape, spiked, hot, shadow, plain, in that order; the glow and the shadow's fade stay effects on top), the boulder, the three ingredient pickups, the altar token and the fallen droplet (Held in a luchador's hands, Thrown in the air, Defeat once it lands).
+- **Shoal**: bee (rests at a three-quarter turn, 0.99, turning to 1.28 to attack: the kit's patch), bats, swift and brood bats, brute.
+- **Tarn**: skull zombies, the crowned big skull, the Kite Knight and its shield, the Stone and Quarry golems (Strata), the shared player body and Elder's kit.
+- **Mantle**: the Bat Matriarch.
+- **Tributary**: wood, silver and gold keys, the three item drops, the three relics (Echo Crystal, Dripstone Heart, Roost Feather), and cave spires: `stal` hangs from ceilings, `stalagmite` and `cryst` stand in the cave's rows (asked for on entering a cave; the built-in ones stand in until they arrive). Its hive is left out: a separate hive kit owns the hive.
+- **Slip**: crate, sack and the pirate's cannon.
+
+Files a later kit replaces aren't loaded or shipped (the old class rigs, the original and revised creatures, the old props). Start download on a phone went from about 15 MB to 8.5 MB, and village draws from 103 to 74.
+
+## Loading screen (`client/loading.ts`)
+
+The painted luchador loop (`assets/loading`, its two paintings as WebP: 5 MB of PNG to 0.6 MB) shows while the game starts, with the real progress (each start model, the 2D art, the sky and the UI art), and fades out a few frames after the game first draws.
+
 ## Performance
 
 Measured on an emulated phone (844×390 screen, 3× density) in Dewdrop Village: 458 draw calls per frame on a 1688×780 canvas before, 86 draw calls on an 844×390 canvas now (a quarter of the pixels). Stone Hollow went from 223 to 50 and the cave from 81 to 28.
@@ -62,27 +81,25 @@ Measured on an emulated phone (844×390 screen, 3× density) in Dewdrop Village:
 
 Simulation timing is the authority: clips follow what the sim is doing and never delay it.
 
-- **Droplets:** Knockout when down, Hurt when hit. One-shots for moments: luchador Throw / TossUp / Chop / Slam / Signature, pirate Fire / Lob / Skim / FireDown (Through the Deck), beekeeper PlaceHive / LiftHive / Grab / SetBee / Release / SendDown / Throw / TossUp, Land on hard landings. Holds: Grab / Carry, Dive, Charge (posed by charge time), Recall (Call of Iron), Ride (on a ball), Dash. Then Jump / Fall / Run / Idle. Elder Drip waves when you walk up.
+- **Droplets:** Knockout when down, Hurt when hit. One-shots for moments: luchador Throw / TossUp / Chop / Slam / Signature, pirate Fire / Lob / Skim / FireDown (Through the Deck), beekeeper PlaceHive / LiftHive / Grab / SetBee / Release / SendDown / Throw / TossUp / BeeRecall (calling the bees home), Land on hard landings. Holds: Grab / Carry, Dive, Charge (posed by charge time), Recall (Call of Iron), Ride (on a ball), Dash. Then Jump / Fall / Run / Idle. Elder Drip waves when you walk up.
 - **Zombies:** Held, Thrown, WindUp, Lunge, Recover, Hit, Walk, Idle; brute Lift and Hurl; shieldbearer Guard, Plant, Retrieve. A limp body swaps to the corpse model.
 - **Golems:** Hop, Down, WindUp, Slam, Walk, Idle.
 - **Bats:** Held, Thrown, Hang, Unfold then Swoop, Rise, Hover. **Matriarch:** Down, Summon, WindUp, Swoop, CarryRock (with the boulder), DropRock, Hover. **Bees:** Held, Thrown, Swoop, Patrol, Still, Hover.
-- **Bees attack, they don't tumble:** thrown, tossed or swooping, a bee turns three-quarters side-on, points along its flight path, holds its Swoop pose and plays Sting on each hit; it turns back to face you when it settles.
-- **Ground monsters (revised):** zombies and big zombies are bouncing skulls, the shieldbearer a Kite Knight (1.1), all turned 0.49 toward their side and mirrored by facing; the brute (Rainjaw) is 1.5 and turned 0.67. Billboard parts (wisp, plume, cape) turn back to face the camera. Golems are articulated rock with loose fists, at entity size.
+- **Bees attack, they don't tumble:** thrown, tossed or swooping, a bee turns side-on (1.28), points along its flight path, holds its Swoop pose and plays Sting on each hit; settled, it rests at a three-quarter turn (0.99).
+- **Ground monsters:** zombies and big zombies are bouncing skulls, the shieldbearer a Kite Knight, all turned 0.49 toward their side and mirrored by facing; the brute (Rainjaw) is 1.5 and turned 0.67. The wisp, plume and cape are fixed double-sided sheets (Tarn). Golems are articulated rock with loose fists, at entity size (the Quarry Golem above size 1).
 - **The knight's shield** is its own model: planted (33 up, turned 0.87), carried (40 up, turned 1.08, tipped -0.165), flat (6 up, lying down), and spinning around its centre when held or thrown. Plant stretches to fit the 0.35 s warning (0.9 s when turning round).
 - **Chests and barrels** are drawn larger (chests 1.35×, barrels 1.15×) so they don't read as flat sprites. Chests turn on one axis to show a side (alternating by entity); barrels are tipped to show their tops and slowly sway back and forth through 90° (`PROP_LOOK` in views3d.ts). Collision is unchanged.
 - **Chests:** wood, silver and gold models; a cracked chest swaps down a tier, and an opened chest plays its lid opening (Open, 0.38 s) after the entity is gone.
-- **Trees:** the Rainwood model; `assets/droplet-models/World/wind.js` turns its 29 leaf cards to the camera and sways them each frame.
-- **Props:** the cannon follows the 2D cannon's aim and recoil; balls scale with radius and spin, red for hot, faded for shadow.
+- **Props:** the cannon follows the 2D cannon's aim and recoil; balls scale with radius and spin, each shot type its own model, glowing red when hot, faded when shadow.
 
 The keyring hangs at each player's `KeyringSocket`, projected to the screen, at 24% of body height, showing their keys in order (W wood, S silver, G gold).
 
 ## Adding art
 
-Follow the [asset pipeline](assets/PIPELINE.md) for silhouette, UV layout and painted surface review. See the [Tarn handoff](assets/Tarn/HANDOFF.md) for the fixed wisp, plume and cape, the Strata golems and Elder Drip. These are staged assets awaiting renderer integration.
+Follow the [asset pipeline](assets/PIPELINE.md) for silhouette, UV layout and painted surface review.
 
-
-A new monster: put its GLB in `assets/droplet-motion/Enemies`, its clips in `motions.json`, and register `VIEWS3D.<kind>` in `views3d.ts` (copy a nearby view). A new still prop: add it to `creatures.js` or as a GLB in `Props` and register a `still(...)` view. Anything without a 3D view keeps its 2D drawing.
+A kit that replaces models by name goes in `REPLACING` in `models.ts` (later kits win; leave out files a kit says not to use). A new monster: its GLB, its clips in a `motions.json`, and `VIEWS3D.<kind>` and `NEEDS3D.<kind>` in `views3d.ts` (copy a nearby view). A new still prop: a GLB, a `still(...)` view and its `NEEDS3D` line. A new hat or accessory: a GLB and an `EQUIPMENT` entry (equipment.ts). Anything without a 3D view keeps its 2D drawing.
 
 ## Limits
 
-Run `npm test` for the simulation and the Watershed mesh checks. `Viewer.html` and the `.blend` sources in the handoff are not bundled. The build is about 18 MB, mostly the four character rigs.
+Run `npm test` for the simulation and the Watershed mesh checks. `Viewer.html` and the `.blend` sources in the handoff are not bundled. Superseded model files aren't shipped.

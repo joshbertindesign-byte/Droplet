@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cover, scatter } from '../kits/sedge/cover.js';
 import { finish, group, kit } from '../basin/tools.js';
 import { village } from '../basin/village.js';
+import { MODELS } from './models';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
 import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
@@ -293,9 +294,18 @@ export function depthOf(z: number, spread = 1): number {
 
 const rng = (seed: number) => new Rng(seed >>> 0);
 const protos = new Map<string, Object3D>();
+/**
+ * The cave's spires and crystal clusters (Tributary): the rows stand on the
+ * floor, so a spire is the upward stalagmite (the hanging stal is for ceilings).
+ * Until they've arrived the village's built-in versions stand in (scene3d.ts
+ * asks for them on entering a cave and rebuilds the rows once they're here).
+ */
+export const CAVE_SCENERY = ['stalagmite', 'cryst'];
 const scenery = (name: string) => {
-  let p = protos.get(name);
-  if (!p) protos.set(name, (p = village(name)));
+  const file = name === 'stal' ? 'stalagmite' : name;
+  const key = MODELS[file] ? file : 'village:' + name;
+  let p = protos.get(key);
+  if (!p) protos.set(key, (p = MODELS[file] ? MODELS[file].scene : village(name)));
   return p!.clone();
 };
 const between = (r: Rng, a: number, b: number) => a + r.next() * (b - a);

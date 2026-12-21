@@ -1,6 +1,6 @@
 import { loadSky } from './render3d/sky3d';
 import { loadModels } from './render3d/models';
-import { needsIn } from './render3d/views3d';
+import { dropletNeeds, needsIn } from './render3d/views3d';
 import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
@@ -12,8 +12,12 @@ import { loadArt } from './render/art';
 import { Renderer } from './render/renderer';
 import { World } from './sim/world';
 import { MENUS } from './render/menus';
+import { LoadingScreen } from './client/loading';
 
 async function boot() {
+  // The painted loading screen, first thing, until the game's ready to draw.
+  const loading = new LoadingScreen();
+  document.body.appendChild(loading.root);
   // The game fills a full-screen box, not the window: launched from an iPhone's Home
   // Screen, the page runs under the status bar but window.innerHeight comes up short
   // by about that much, which left a strip of page showing at the bottom.
@@ -35,12 +39,17 @@ async function boot() {
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
   const { world, playerId } = createGame(Date.now() >>> 0);
-  // Only what the start needs: the three class rigs (you can switch any time) and
-  // the models of whatever is around the starting spot. The rest loads as you
-  // get near it.
+  // Only what the start needs: the droplet body and all three classes' costumes
+  // (you can switch any time), and the models of whatever is around the starting
+  // spot. The rest loads as you get near it.
   const me = world.get(playerId)!;
-  const start = ['lucha', 'pirate', 'beekeeper', ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)];
-  const [art] = await Promise.all([loadArt(), loadSky(), loadModels(start), loadUiArt()]);
+  const start = [...new Set([...['lucha', 'pirate', 'bee'].flatMap(dropletNeeds), ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
+  // Progress: each start model counts one, and the 2D art, sky and UI art one each.
+  let done = 0;
+  const total = start.length + 3;
+  const step = <T>(p: Promise<T>) => p.then((v) => (loading.set(++done / total), v));
+  loading.set(0);
+  const [art] = await Promise.all([step(loadArt()), step(loadSky()), loadModels(start, () => loading.set(++done / total)), step(loadUiArt())]);
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);
@@ -93,6 +102,7 @@ async function boot() {
   let acc = 0;
   let hitstop = 0;
   let simMs = 0;
+  let frames = 0;
   app.ticker.add((tk) => {
     const dt = Math.min(tk.deltaMS / 1000, 0.25);
     input.pollGamepad();
@@ -119,6 +129,8 @@ async function boot() {
     const me = world.get(playerId);
     if (me) touch.update(me.data.cls);
     renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
+    // A few frames in (the first ones compile shaders), the loading screen fades away.
+    if (++frames === 3) loading.done();
   });
 
   // Handy in the browser console while developing.

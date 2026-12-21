@@ -30,18 +30,7 @@ export class Rig {
     this.name = name;
     this.root = clone(src.scene);
     // Each copy gets its own materials, so it can flash and tint on its own.
-    this.root.traverse((o) => {
-      const m = o as Mesh;
-      if (!m.isMesh) return;
-      m.frustumCulled = false;
-      const own = (mat: Material) => {
-        const c = mat.clone() as MeshStandardMaterial;
-        if (c.emissive) this.materials.push(c);
-        this.all.push({ m: c, transparent: c.transparent, opacity: c.opacity });
-        return c;
-      };
-      m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
-    });
+    this.adopt(this.root);
     this.mixer = new AnimationMixer(this.root);
     this.info = CLIPS[name] ?? {};
     for (const clip of src.clips) {
@@ -51,6 +40,37 @@ export class Rig {
       a.clampWhenFinished = !loop;
       this.actions[clip.name] = a;
     }
+  }
+
+  /**
+   * Take on something added to the model (worn equipment): its own materials,
+   * flashing, tinting and fading with the rest.
+   */
+  adopt(obj: Object3D) {
+    obj.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      m.frustumCulled = false;
+      const own = (mat: Material) => {
+        const c = mat.clone() as MeshStandardMaterial;
+        if (c.emissive) {
+          this.materials.push(c);
+          if (this.tint) this.hueOf(c, this.tint);
+        }
+        this.all.push({ m: c, transparent: c.transparent, opacity: c.opacity });
+        return c;
+      };
+      m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
+    });
+  }
+
+  /** Set a shape key (morph target) by name on every mesh that has it. */
+  morph(key: string, value: number) {
+    this.root.traverse((o) => {
+      const m = o as Mesh;
+      const i = m.morphTargetDictionary?.[key];
+      if (i !== undefined && m.morphTargetInfluences) m.morphTargetInfluences[i] = value;
+    });
   }
 
   has(clip: string) {
@@ -105,19 +125,22 @@ export class Rig {
   /** Rotate the hue of every material (other adventurers come in different colours). h: turns, -0.5..0.5. */
   hue(h: number) {
     if (!h) return;
-    for (const m of this.materials) {
-      m.customProgramCacheKey = () => `hue${h}`;
-      m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `vec3 axis = normalize(vec3(1.0));
-           float a = ${(h * 6.283).toFixed(4)};
-           outgoingLight = outgoingLight * cos(a) + cross(axis, outgoingLight) * sin(a) + axis * dot(axis, outgoingLight) * (1.0 - cos(a));
-           #include <opaque_fragment>`,
-        );
-      };
-      m.needsUpdate = true;
-    }
+    this.tint = h;
+    for (const m of this.materials) this.hueOf(m, h);
+  }
+  private tint = 0;
+  private hueOf(m: MeshStandardMaterial, h: number) {
+    m.customProgramCacheKey = () => `hue${h}`;
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `vec3 axis = normalize(vec3(1.0));
+         float a = ${(h * 6.283).toFixed(4)};
+         outgoingLight = outgoingLight * cos(a) + cross(axis, outgoingLight) * sin(a) + axis * dot(axis, outgoingLight) * (1.0 - cos(a));
+         #include <opaque_fragment>`,
+      );
+    };
+    m.needsUpdate = true;
   }
 
   /** Fade the whole model (corpses fading out, shadows). */

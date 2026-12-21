@@ -11,6 +11,7 @@ import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
 import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species, wantGrove } from './grove';
 import { depthOf } from './depth';
 import { follow } from '../kits/hollow/drive.js';
+import { equipmentFiles, wear, wornBy } from './equipment';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -100,7 +101,13 @@ class RigView implements View3D {
 
 // ---------------------------------------------------------------- droplets: players, adventurers, Elder Drip
 
-const RIG_OF: Record<string, string> = { lucha: 'lucha', pirate: 'pirate', bee: 'beekeeper', elder: 'elder' };
+/**
+ * Every droplet is the same body (assets/Tarn/player.glb: one rig, all 30
+ * moves) wearing its class's costume (equipment.ts): the luchador's mask, the
+ * pirate's captain hat, the beekeeper's sunflower hat, Elder Drip's glasses,
+ * moustache and staff.
+ */
+const BODY = 'player';
 const HUE: Record<string, number> = { pink: 0.35, teal: -0.09, green: -0.24, purple: 0.19, orange: -0.48 };
 const PX_PER_UNIT = 25;
 const SIDE_TURN = 0.49;
@@ -116,20 +123,22 @@ interface Memory {
   dive: string | null;
   swing: number;
   calling: boolean;
+  recalled: number;
   greetT: number;
 }
 
 export class DropletView extends RigView {
   private cls: string;
-  private mem: Memory = { ground: true, grab: 0, carry: 0, hive: 0, kick: 0, lock: 0, dive: null, swing: -1, calling: false, greetT: 0 };
+  private mem: Memory = { ground: true, grab: 0, carry: 0, hive: 0, kick: 0, lock: 0, dive: null, swing: -1, calling: false, recalled: 0, greetT: 0 };
   private once = '';
   private shade = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial({ color: 0x271734, transparent: true, opacity: 0.31, depthWrite: false }));
   private cannon?: Object3D;
   private socket?: Object3D;
   private at = new Vector3();
   constructor(cls: string, tint: string | undefined, private ctx: View3DContext) {
-    super(RIG_OF[cls] ?? 'lucha', { scale: PX_PER_UNIT, turn: SIDE_TURN });
+    super(BODY, { scale: PX_PER_UNIT, turn: SIDE_TURN });
     this.cls = cls;
+    for (const id of wornBy(cls)) wear(this.rig, id);
     if (tint && HUE[tint]) this.rig.hue(HUE[tint]);
     this.shade.scale.set(27, 4, 1);
     this.obj.add(this.shade);
@@ -191,7 +200,7 @@ export class DropletView extends RigView {
     const ground = e.onGround;
     const speed = Math.abs(e.vx);
     const remember = () => {
-      Object.assign(m, { ground, grab: d.grab ?? 0, carry: d.carry ?? 0, hive: d.hive ?? 0, kick: d.kick ?? 0, lock: d.lock ?? 0, dive: d.dive ?? null, swing: d.swing ?? -1, calling: !!d.calling });
+      Object.assign(m, { ground, grab: d.grab ?? 0, carry: d.carry ?? 0, hive: d.hive ?? 0, kick: d.kick ?? 0, lock: d.lock ?? 0, dive: d.dive ?? null, swing: d.swing ?? -1, calling: !!d.calling, recalled: d.recalled ?? 0 });
     };
 
     // Knocked out, then hurt: these interrupt anything.
@@ -217,6 +226,7 @@ export class DropletView extends RigView {
         this.shot(!ground && aim < 0.3 && hasSkill(e, 'through') ? 'FireDown' : aim > 1 ? 'Lob' : aim < 0.3 ? 'Skim' : 'Fire');
       }
     } else if (this.cls === 'bee') {
+      if ((d.recalled ?? 0) > m.recalled) this.shot('BeeRecall');
       if (d.hive && d.hive !== m.hive) this.shot('PlaceHive');
       if (!d.hive && m.hive) this.shot('LiftHive');
       if (d.carry && !m.carry) this.shot('Grab');
@@ -321,7 +331,8 @@ class ZombieView3D extends RigView {
     const r = this.rig;
     const hit = flashing(e) && !this.prevFlash;
     this.prevFlash = flashing(e);
-    if (this.model === 'corpse') r.play(e.flying > 0 || !e.onGround ? 'Thrown' : 'Defeat');
+    // The fallen droplet (Eddy): limp in a luchador's hands, tumbling through the air, then flat once it lands.
+    if (this.model === 'corpse') r.play(e.heldBy ? 'Held' : e.flying > 0 || !e.onGround ? 'Thrown' : 'Defeat');
     else if (e.heldBy) r.play('Held');
     else if (e.flying > 0) r.play('Thrown');
     else if (d.ai === 'brute' && d.held) r.play('Lift');
@@ -475,13 +486,15 @@ VIEWS3D.boss = () => new BossView3D();
 // ---------------------------------------------------------------- the beekeeper's bees
 
 /** How far an attacking bee turns from facing you to side-on (radians). */
-const BEE_PROFILE = 0.95;
+const BEE_REST = 0.99;
+const BEE_PROFILE = 1.28;
 
 class BeeView3D extends RigView {
   private hits = 0;
   private angle = 0;
   constructor() {
     super('bee');
+    this.inner.rotation.y = BEE_REST;
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
     hide(v.body);
@@ -493,7 +506,7 @@ class BeeView3D extends RigView {
     // Thrown, tossed or swooping, a bee is an attacker: it turns side-on (face
     // first, stinger behind), points along its flight, holds its dive pose and
     // jabs (Sting) each time it hits something. It never tumbles like a thrown
-    // body. Settled again, it turns back to face you.
+    // body. Settled again, it returns to a three-quarter view.
     const attacking = !e.heldBy && (d.mode === 'thrown' || d.mode === 'swoop');
     let face = d.dir || e.face || 1;
     let target = 0;
@@ -512,7 +525,7 @@ class BeeView3D extends RigView {
     // Turn smoothly toward the flight path (and back to level after).
     const ease = Math.min(1, dt * 18);
     this.angle += (target - this.angle) * ease;
-    this.inner.rotation.y += ((attacking ? BEE_PROFILE : 0) - this.inner.rotation.y) * ease;
+    this.inner.rotation.y += ((attacking ? BEE_PROFILE : BEE_REST) - this.inner.rotation.y) * ease;
     this.obj.scale.set(face, 1, 1);
     this.obj.rotation.z = this.angle;
     r.glow(flashing(e) ? 0xffffff : 0);
@@ -965,13 +978,21 @@ class ShieldView implements View3D {
   }
 }
 VIEWS3D.shield = (_e, ctx) => new ShieldView(ctx);
+/**
+ * Each kind of shot has its own model (the Eddy kit): grape pellets, spiked
+ * balls, red-hot balls, shadow shells and plain balls, in that order of
+ * precedence. The glow and the shadow's see-through look stay effects on top,
+ * as before (a spiked shadow shell is the spiked model, faded and dark).
+ */
+function ballModel(e: Entity) {
+  const d = e.data;
+  return d.grape ? 'grape' : d.spikes ? 'spiked' : d.hot ? 'hot' : d.shadow ? 'shadow' : 'ball';
+}
 VIEWS3D.ball = still((e, v, x, y) => {
   hide(v.ball);
   const d = e.data;
-  // Grape pellets and spiked balls keep the Watershed models; the rest use the library's ball.
-  const name = d.grape ? 'grape' : d.spikes ? 'spiked' : 'ball';
   return {
-    name,
+    name: ballModel(e),
     x,
     y: y - d.r,
     scale: d.r / 19,
@@ -984,10 +1005,11 @@ VIEWS3D.ball = still((e, v, x, y) => {
 
 // ---------------------------------------------------------------- which models each view needs
 
-const dropletRig = (cls: string) => [RIG_OF[cls] ?? 'lucha', ...(cls === 'pirate' ? ['cannon'] : [])];
-NEEDS3D.player = (e) => dropletRig(e.data.cls);
-NEEDS3D.npc = (e) => dropletRig(e.data.cls);
-NEEDS3D.giver = () => ['elder'];
+/** What a droplet of this class needs: the shared body, its costume, and the pirate's cannon. */
+export const dropletNeeds = (cls: string) => [BODY, ...equipmentFiles(wornBy(cls)), ...(cls === 'pirate' ? ['cannon'] : [])];
+NEEDS3D.player = (e) => dropletNeeds(e.data.cls);
+NEEDS3D.npc = (e) => dropletNeeds(e.data.cls);
+NEEDS3D.giver = () => dropletNeeds('elder');
 NEEDS3D.zombie = (e) => [zombieModel(e), 'corpse'];
 NEEDS3D.golem = (e) => [e.size > 1 ? 'quarry' : 'golem'];
 NEEDS3D.bat = (e) => [e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'];
@@ -995,14 +1017,23 @@ NEEDS3D.boss = () => ['boss', 'boulder'];
 NEEDS3D.bee = () => ['bee'];
 NEEDS3D.hive = () => ['hive'];
 NEEDS3D.shield = () => ['shield'];
-NEEDS3D.ball = () => ['ball'];
+NEEDS3D.ball = (e) => [ballModel(e)];
 NEEDS3D.rock = () => ['boulder'];
 NEEDS3D.barrel = () => ['barrel'];
 NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 // A cracked chest swaps to the tier below, so it needs those too.
 NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
 // A tree waits for its species' middle detail (small); the other levels follow as wanted.
-NEEDS3D.decor = (e) => (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : []);
+// Cave spires and crystal clusters are model files (Tributary); the rest of the decor is the village's.
+NEEDS3D.decor = (e) => (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : e.data.t === 'stal' || e.data.t === 'cryst' ? [e.data.t] : []);
+// Keys, item drops and relics (Tributary); ingredient pickups and the altar token (Eddy); crates and sacks (Slip).
+NEEDS3D.key = (e) => ['key' + (e.data.tier ?? 0)];
+NEEDS3D.item = (e) => [e.data.item?.type ?? 'equipment'];
+NEEDS3D.relic = (e) => [e.data.relic];
+NEEDS3D.pickup = (e) => ['pickup' + (e.data.k ?? 0)];
+NEEDS3D.token = () => ['token'];
+NEEDS3D.crate = () => ['crate'];
+NEEDS3D.sack = () => ['sack'];
 
 /** Every model the things in a rectangle need (for loading ahead). */
 export function needsIn(ents: readonly Entity[], x0: number, y0: number, x1: number, y1: number): Set<string> {
