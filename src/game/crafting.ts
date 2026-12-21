@@ -1,4 +1,4 @@
-import { ADVENTURE_SLOTS, GEAR_TIERS } from '../content/gear';
+import { ADVENTURE_SLOTS, GEAR_TIERS, HAT_LEVELS } from '../content/gear';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { COLORS } from './combat';
@@ -9,8 +9,8 @@ import type { Feature } from './registry';
 /**
  * Crafting, at a workbench in town: ingredients into gear. Two kinds:
  *   adventure gear  any class: a cape, earring or boots, each with one capped boost
- *   class gear      your current class: its hat, or an attachment for one of the
- *                   fixed slots on its weapon
+ *   class gear      your current class: its hat (five levels, on their own
+ *                   ladder), or an attachment for one of the fixed slots on its weapon
  * Each tier costs more ingredients and needs a higher adventurer level (the gate
  * isn't enforced yet; see game/levels.ts). Costs and tiers are in content/gear.ts.
  *
@@ -31,7 +31,11 @@ export function recipesFor(p: Entity): Recipe[] {
   const out: Recipe[] = [];
   GEAR_TIERS.forEach((T, tier) => {
     for (const slot of Object.keys(ADVENTURE_SLOTS)) out.push({ tier, slot, cls: 'any', name: makeGear(tier, slot, 'any').name, cost: T.cost, level: T.level });
-    for (const slot of classSlots(p.data.cls)) out.push({ tier, slot, cls: p.data.cls, name: makeGear(tier, slot, p.data.cls).name, cost: T.cost, level: T.level });
+    for (const slot of classSlots(p.data.cls)) if (slot !== 'hat') out.push({ tier, slot, cls: p.data.cls, name: makeGear(tier, slot, p.data.cls).name, cost: T.cost, level: T.level });
+  });
+  // Hats: their own ladder, from level 2 (everyone starts with level 1). `tier` counts up the ladder.
+  HAT_LEVELS.forEach((H, tier) => {
+    if (tier > 0) out.push({ tier, slot: 'hat', cls: p.data.cls, name: makeGear(tier, 'hat', p.data.cls).name, cost: H.cost, level: H.level });
   });
   return out;
 }

@@ -11,7 +11,7 @@ import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
 import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species, wantGrove } from './grove';
 import { depthOf } from './depth';
 import { follow } from '../kits/hollow/drive.js';
-import { equipmentFiles, wear, wornBy } from './equipment';
+import { equipmentFiles, hatId, takeOff, wear, wornBy } from './equipment';
 import { LAYERS, type LayerName, layerOf } from './layers';
 
 /**
@@ -115,6 +115,18 @@ class RigView implements View3D {
  * moustache and staff.
  */
 const BODY = 'player';
+/**
+ * What a droplet has on: a player wears the hat in their class's hat slot (the
+ * gear screen; bare-headed if they took it off), everyone else their costume.
+ */
+function wornOn(e: Entity): string[] {
+  const cls = e.data.cls as string;
+  if (e.kind !== 'player') return wornBy(cls);
+  const hat = (e.data.equip as Record<string, { look?: string }> | undefined)?.[`${cls}:hat`];
+  if (!hat) return wornBy(cls, [], ['hat']);
+  const id = hatId(hat.look);
+  return wornBy(cls, id ? [id] : []);
+}
 const HUE: Record<string, number> = { pink: 0.35, teal: -0.09, green: -0.24, purple: 0.19, orange: -0.48 };
 const PX_PER_UNIT = 25;
 const SIDE_TURN = 0.49;
@@ -145,8 +157,8 @@ export class DropletView extends RigView {
   constructor(cls: string, tint: string | undefined, private ctx: View3DContext) {
     super(BODY, { scale: PX_PER_UNIT, turn: SIDE_TURN });
     this.cls = cls;
-    for (const id of wornBy(cls)) wear(this.rig, id);
     if (tint && HUE[tint]) this.rig.hue(HUE[tint]);
+    // Dressed on its first sync (wornOn), and again whenever what it wears changes.
     this.shade.scale.set(27, 4, 1);
     this.obj.add(this.shade);
     this.socket = findNode(this.rig.root, 'KeyringSocket');
@@ -154,6 +166,27 @@ export class DropletView extends RigView {
       this.cannon = prop('cannon');
       this.obj.add(this.cannon);
     }
+  }
+
+  /** What it has on (equipment IDs), and the pieces on the body. */
+  private worn = '';
+  private bagSeen = 0;
+  private pieces: Object3D[] = [];
+  /**
+   * Put on exactly these (a player changing hats): only once every model is
+   * here, so the old hat stays on until the new one can replace it.
+   */
+  private dress(ids: string[]) {
+    const want = ids.join(',');
+    if (want === this.worn) return;
+    const files = equipmentFiles(ids);
+    if (!files.every((f) => MODELS[f])) {
+      for (const f of files) request(f);
+      return;
+    }
+    takeOff(this.rig, this.pieces);
+    this.pieces = ids.flatMap((id) => wear(this.rig, id));
+    this.worn = want;
   }
 
   /** Play a one-shot clip that the next frames let finish (unless something more important comes). */
@@ -166,6 +199,16 @@ export class DropletView extends RigView {
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
     const d = e.data;
     const isPlayer = e.kind === 'player';
+    this.dress(wornOn(e));
+    // The hats in a player's bag load as they arrive, so putting one on is instant.
+    const bag = isPlayer ? (d.bag as { look?: string }[] | undefined) : undefined;
+    if (bag && bag.length !== this.bagSeen) {
+      this.bagSeen = bag.length;
+      for (const it of bag) {
+        const id = hatId(it.look);
+        if (id) request(id);
+      }
+    }
     if (isPlayer) hide(...(v.inner?.children ?? []).filter((o: any) => o.texture), v.wheel, v.cannon);
     else hide(v.outer, v.staff);
     this.obj.position.set(x, -y, isPlayer ? 340 : 0);
@@ -1078,7 +1121,7 @@ VIEWS3D.ball = still((e, v, x, y) => {
 
 /** What a droplet of this class needs: the shared body, its costume, and the pirate's cannon. */
 export const dropletNeeds = (cls: string) => [BODY, ...equipmentFiles(wornBy(cls)), ...(cls === 'pirate' ? ['cannon'] : [])];
-NEEDS3D.player = (e) => dropletNeeds(e.data.cls);
+NEEDS3D.player = (e) => [BODY, ...equipmentFiles(wornOn(e)), ...(e.data.cls === 'pirate' ? ['cannon'] : [])];
 NEEDS3D.npc = (e) => dropletNeeds(e.data.cls);
 NEEDS3D.giver = () => dropletNeeds('elder');
 NEEDS3D.zombie = (e) => [zombieModel(e)];

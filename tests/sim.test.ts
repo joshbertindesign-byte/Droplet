@@ -1530,10 +1530,11 @@ describe('brutes, shieldbearers and golems', () => {
 import { MONSTERS } from '../src/game/registry';
 
 import { canAfford, craft, recipesFor } from '../src/game/crafting';
-import { boost as gearBoost, equipOf, makeGear, wear } from '../src/game/gear';
+import { boost as gearBoost, equipOf, hatOf, makeGear, wear } from '../src/game/gear';
+import type { Item } from '../src/game/loot';
 import { gainXp, LEVELS, levelGate, levelOf } from '../src/game/levels';
 import { chestTier, DROP_CHANCE, dropChestOnKill } from '../src/game/loot';
-import { GEAR_TIERS } from '../src/content/gear';
+import { GEAR_TIERS, HAT_IN_CHEST, HAT_LEVELS } from '../src/content/gear';
 
 describe('adventurer level, gear, crafting and chest drops', () => {
   const town = () => {
@@ -1588,7 +1589,7 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     expect(gearBoost(p, 'jump')).toBe(22); // a pirate hat does nothing for a luchador
     p.data.cls = 'pirate';
     expect(gearBoost(p, 'jump')).toBe(40); // capped
-    expect(Object.keys(equipOf(p))).toEqual(['back', 'pirate:hat']);
+    expect(Object.keys(equipOf(p)).sort()).toEqual(['back', 'bee:hat', 'lucha:hat', 'pirate:hat']); // the starter hats, and the cape
   });
 
   it('crafting at a workbench turns ingredients into adventure gear or class gear', () => {
@@ -1596,7 +1597,7 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     const bench = w.ents.find((e) => e.kind === 'bench')!;
     const r = recipesFor(p);
     expect(r.filter((q) => q.cls === 'any').length).toBe(9); // 3 slots × 3 tiers
-    expect(r.filter((q) => q.cls === 'lucha').length).toBe(18); // hat + 5 belt slots, × 3 tiers
+    expect(r.filter((q) => q.cls === 'lucha').length).toBe(19); // 5 belt slots × 3 tiers, and hat levels 2 to 5
     p.data.ing = [20, 0, 0];
     expect(craft(w, p, 0, 'feet', 'any')).toBe(false); // not at the bench
     Object.assign(p, { x: bench.x, px: bench.x, y: bench.y, py: bench.y });
@@ -1608,10 +1609,23 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     // Through the command, as the menu sends it: a belt attachment for the luchador.
     run(w, 1, p.id, { ...emptyInput(), cmds: ['craft:1:buckle'] });
     const names = (p.data.bag as { name: string; cls: string; slot: string }[]).map((i) => `${i.name}/${i.cls}/${i.slot}`);
-    expect(names).toEqual(['Plain boots/any/feet', 'Fine buckle/lucha/buckle']);
+    expect(names.slice(3)).toEqual(['Plain boots/any/feet', 'Fine buckle/lucha/buckle']); // after the three starter hats
     // And wear it from the bag.
-    run(w, 1, p.id, { ...emptyInput(), cmds: ['gear:wear:1'] });
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['gear:wear:4'] });
     expect(equipOf(p)['lucha:buckle']?.name).toBe('Fine buckle');
+    // Hats: everyone starts in level 1 of each class's; the bench makes the higher levels, on their own ladder.
+    expect(hatOf(p)?.name).toBe('Canvas stripe');
+    expect(hatOf(p, 'pirate')?.look).toBe('pirate1');
+    p.data.ing = [200, 100, 100];
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['craft:3:hat'] });
+    const hat = (p.data.bag as Item[]).at(-1)!;
+    expect([hat.name, hat.rank, hat.level, hat.look]).toEqual(['Night jaguar', 4, 15, 'lucha4']);
+    expect(p.data.ing).toEqual([200 - 75, 100 - 22, 100 - 6]);
+    run(w, 1, p.id, { ...emptyInput(), cmds: [`gear:wear:${(p.data.bag as Item[]).length - 1}`] });
+    expect(hatOf(p)).toBe(hat);
+    // Chests hold hats above level 1, higher from better chests.
+    expect(HAT_IN_CHEST.flat().every((n) => n >= 2 && n <= HAT_LEVELS.length)).toBe(true);
+    expect(Math.max(...HAT_IN_CHEST[0])).toBeLessThan(Math.max(...HAT_IN_CHEST[2]));
     // F at the bench opens the crafting menu for this player.
     run(w, 1, p.id, press('use'));
     expect(w.events.some((e) => e.t === 'menu' && e.menu === 'craft' && e.player === p.id)).toBe(true);

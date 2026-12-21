@@ -15,9 +15,10 @@ import type { Rig } from './rig';
  *   the body's Body and Crest bones at load (see fit below).
  * KeyringSocket is the keyring's (the HUD draws it there).
  *
- * The headgear is the Headgear kit's low-poly set (assets/Headgear), loaded as
- * 'hat.pirate', 'hat.beekeeper', 'hat.luchador'. The mask takes the hat slot:
- * one piece of headgear at a time.
+ * The headgear is the Regalia kit (assets/Regalia): five levels of hat per
+ * class, loaded as 'hat.pirate1' ... 'hat.lucha5'. A player wears the hat in
+ * their class's hat slot (game/gear.ts); adventurers wear level 1. A mask takes
+ * the hat slot: one piece of headgear at a time.
  *
  * An open table: a new hat or cape is an entry here and a GLB. One thing per
  * slot: wearing a new hat replaces the hat. A class's costume is what it wears
@@ -36,27 +37,45 @@ export interface Equipment {
 }
 
 export const EQUIPMENT: Record<string, Equipment> = {
-  'hat.pirate': { file: 'hat.pirate', mount: 'HatMount', slot: 'hat', morphs: { SpikeCovered: 1 } },
-  'hat.beekeeper': { file: 'hat.beekeeper', mount: 'HatMount', slot: 'hat', morphs: { SpikeCovered: 1 } },
-  'hat.luchador': { file: 'hat.luchador', mount: 'fit', slot: 'hat' },
   elder: { file: 'elderKit', mount: 'Body', slot: 'face' },
 };
 
-/** What each kind of droplet wears by default: its costume. Elder wears no hat. */
+/**
+ * Class hats (the Regalia kit): one model per class and hat level, named by the
+ * hat's look ('<class><level>': game/gear.ts makeHat), as 'hat.<look>'. Closed
+ * hats sit on HatMount with the spike tucked in; the luchador's masks are fitted.
+ * A new class's hats: its GLBs in the kit and a row here.
+ */
+export const HAT_LEVELS_ART = 5;
+const HAT_MOUNT: Record<string, 'HatMount' | 'fit'> = { pirate: 'HatMount', bee: 'HatMount', lucha: 'fit' };
+for (const [cls, mount] of Object.entries(HAT_MOUNT))
+  for (let n = 1; n <= HAT_LEVELS_ART; n++) {
+    const id = `hat.${cls}${n}`;
+    EQUIPMENT[id] = mount === 'fit' ? { file: id, mount, slot: 'hat' } : { file: id, mount, slot: 'hat', morphs: { SpikeCovered: 1 } };
+  }
+
+/** The equipment a hat item's look names, if there's a model for it. */
+export const hatId = (look: string | undefined) => (look && EQUIPMENT['hat.' + look] ? 'hat.' + look : undefined);
+
+/** What each kind of droplet wears by default: its costume (the class's level 1 hat). Elder wears no hat. */
 export const COSTUME: Record<string, string[]> = {
-  lucha: ['hat.luchador'],
-  pirate: ['hat.pirate'],
-  bee: ['hat.beekeeper'],
+  lucha: ['hat.lucha1'],
+  pirate: ['hat.pirate1'],
+  bee: ['hat.bee1'],
   elder: ['elder'],
 };
 
-/** What a droplet of this class wears: its costume, with anything in `extra` taking over its slot. */
-export function wornBy(cls: string, extra: string[] = []): string[] {
+/**
+ * What a droplet of this class wears: its costume, with anything in `extra`
+ * taking over its slot. `bare` lists slots left empty (a player who took their hat off).
+ */
+export function wornBy(cls: string, extra: string[] = [], bare: string[] = []): string[] {
   const out = new Map<string, string>();
   for (const id of [...(COSTUME[cls] ?? []), ...extra]) {
     const eq = EQUIPMENT[id];
     if (eq) out.set(eq.slot, id);
   }
+  for (const slot of bare) out.delete(slot);
   return [...out.values()];
 }
 
@@ -130,7 +149,7 @@ function fit(scene: Object3D, body: SkinnedMesh): SkinnedMesh {
   g.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
   g.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
   const mask = new SkinnedMesh(g, src!.material);
-  mask.name = 'LuchadorFit';
+  mask.name = 'FittedMask';
   mask.bind(body.skeleton, body.bindMatrix);
   mask.frustumCulled = false;
   return mask;
