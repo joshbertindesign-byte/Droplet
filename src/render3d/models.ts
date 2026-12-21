@@ -4,6 +4,7 @@ import motions from '../../assets/droplet-motion/motions.json';
 import revised from '../../assets/droplet-models/motions.json';
 import tarn from '../../assets/Tarn/motions.json';
 import mantleBoss from '../../assets/Mantle/boss.glb?url';
+import meadHive from '../../assets/Mead/hive.glb?url';
 
 /**
  * The model library, found automatically (drop a new GLB in and it loads), in
@@ -16,7 +17,8 @@ import mantleBoss from '../../assets/Mantle/boss.glb?url';
  *   will own), Slip (crate, sack, cannon), Eddy (every cannonball skin,
  *   boulder, ingredient pickups, altar token, fallen droplet), Shoal (bee,
  *   bats, brute), Tarn (the shared player body, Elder's kit, skull zombies,
- *   knight and shield, both golems) and Mantle (the Bat Matriarch);
+ *   knight and shield, both golems), Mantle (the Bat Matriarch) and Mead
+ *   (the keeper's hive);
  * - Headgear: the class hats and mask, worn on that body (equipment.ts).
  *   (SourceDrop is the body's authoring copy: Tarn's player.glb, which adds
  *   Elder's Greet, is the one used.)
@@ -27,8 +29,8 @@ import mantleBoss from '../../assets/Mantle/boss.glb?url';
  * Models are loaded once; views clone them (rigs with SkeletonUtils.clone).
  */
 // The players' old class rigs are replaced by the shared body (Tarn) and its equipment; the old
-// props by Eddy (ball, boulder) and Slip (cannon); the old shield by Tarn's.
-const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/Props/*.glb', '!../../assets/droplet-motion/Props/{shield,ball,boulder,cannon}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// props by Eddy (ball, boulder), Slip (cannon) and Mead (hive); the old shield by Tarn's.
+const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/Props/*.glb', '!../../assets/droplet-motion/Props/{shield,ball,boulder,cannon,hive}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 // The revised creatures are all replaced by Shoal, Tarn, Eddy and Mantle, and the shield by Tarn's.
 // The Watershed Rainwood is replaced by the Grove kit's trees (render3d/grove.ts).
 const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.glb', '!../../assets/droplet-models/Props/shield.glb', '!../../assets/droplet-models/World/Rainwood.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -42,7 +44,7 @@ const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.g
  * which Estuary includes) aren't used either: those kits are built from code.
  */
 const KIT = import.meta.glob(['../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-/** Kits whose files replace models by plain name (the hive stays the motion library's for now). */
+/** Kits whose files replace models by plain name (Tributary's hive is left out: the Mead kit owns the hive). */
 const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn}/*.glb', '!../../assets/Tributary/hive.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** The Headgear kit's three pieces, as 'hat.pirate', 'hat.beekeeper', 'hat.luchador' (its player.glb is a review copy of Tarn's). */
 const HEADGEAR = import.meta.glob('../../assets/Headgear/{pirate,beekeeper,luchador}.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -56,6 +58,8 @@ for (const [path, url] of Object.entries(KIT)) URLS[kitName(path)] = url;
 for (const [path, url] of Object.entries(REPLACING)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(HEADGEAR)) URLS['hat.' + nameOf(path)] = url;
 URLS.boss = mantleBoss;
+// The keeper's hive (the Mead kit) answers to 'hive', over the motion library's and Tributary's.
+URLS.hive = meadHive;
 /**
  * A host that can't serve .glb files beside the page (a Claude test page) can
  * store them elsewhere and set window.DROPLET_MODEL_URLS = { name: url } before
