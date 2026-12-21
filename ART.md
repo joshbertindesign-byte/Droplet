@@ -77,6 +77,10 @@ Every droplet (the three classes, the adventurers and Elder Drip) is the same bo
 
 Files a later kit replaces aren't loaded or shipped (the old class rigs, the original and revised creatures, the old props). Start download on a phone went from about 15 MB to 8.5 MB, and village draws from 103 to 74.
 
+## Shaders compile off the frame (`render3d/warm.ts`)
+
+The first time a new kind of material is drawn, the graphics driver compiles its shader and three.js waits for it: a stall of a tenth of a second to over a second on a real graphics card, right as something new comes into view (four of them in the first few seconds of walking out of the village). Now a renderer rule: each frame, before drawing, meshes whose material is new or changed are handed to the driver to compile in the background (`WebGLRenderer.compile`, for the target the world is drawn into); a mesh whose shader is already there draws the same frame, and one still compiling is kept out of the draw (camera layer 31) and comes in when it's ready. Things in the scene but out of view are compiled ahead too. The loading screen stays until the first shaders are done. Nothing per model: new kits and monsters get it for free.
+
 ## Loading screen (`client/loading.ts`)
 
 The painted luchador loop (`assets/loading`, its two paintings as WebP: 5 MB of PNG to 0.6 MB) shows while the game starts, with the real progress (each start model, the 2D art, the sky and the UI art), and fades out a few frames after the game first draws. Then the loot models (chests, keys, pickups, sacks, the altar token, item drops: `LOOT_MODELS` in views3d.ts) load in the background, since loot can drop anywhere the moment something dies; a chest is never first seen as its 2D drawing.

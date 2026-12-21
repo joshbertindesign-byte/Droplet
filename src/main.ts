@@ -103,6 +103,7 @@ async function boot() {
   let hitstop = 0;
   let simMs = 0;
   let frames = 0;
+  let started = false;
   app.ticker.add((tk) => {
     const dt = Math.min(tk.deltaMS / 1000, 0.25);
     input.pollGamepad();
@@ -131,7 +132,9 @@ async function boot() {
     renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
     // A few frames in (the first ones compile shaders), the loading screen fades away,
     // and the loot models start loading in the background.
-    if (++frames === 3) {
+    // It also waits for the first shaders to finish compiling (up to ten seconds), so the world is all there.
+    if (!started && ++frames >= 3 && (renderer.scene3d.warming === 0 || frames > 600)) {
+      started = true;
       loading.done();
       for (const n of LOOT_MODELS) request(n);
     }

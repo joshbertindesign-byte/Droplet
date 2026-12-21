@@ -99,7 +99,8 @@ export interface DistanceLook {
 }
 
 export class DistancePass {
-  private target: WebGLRenderTarget;
+  /** What the world is drawn into (shaders are compiled for it: warm.ts). */
+  readonly target: WebGLRenderTarget;
   private size = new Vector2();
   private quadScene = new Scene();
   private quadCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);

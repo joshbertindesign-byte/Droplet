@@ -5,6 +5,7 @@ import { Container, Text } from 'pixi.js';
 import { CAVE_SCENERY, DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
+import { Warmup } from './warm';
 import { DistancePass } from './post';
 import { GateFixtures } from './gates3d';
 import { aimPerspective, CAMERA, perspectiveOn, VIEW } from './camera';
@@ -78,6 +79,11 @@ export class Scene3D {
   /** The far row's detail level last frame (for the kit's margin around its camera-angle limit). */
   private farLevel = 2;
   /** Contrast and haze by distance (perspective only). */
+  private warm = new Warmup();
+  /** Meshes still waiting for their shader to compile (the loading screen waits for none). */
+  get warming() {
+    return this.warm.pending;
+  }
   private post = new DistancePass(4); // multisampled, as the canvas is: leaf cards' edges need it
   /** Wall spikes (Briar kit). */
   readonly spikes = new WallSpikes();
@@ -484,7 +490,10 @@ export class Scene3D {
       return false;
     });
     for (const { view } of this.views.values()) if (view.obj.visible) view.beforeRender?.(this.camera, this.T);
-    if (this.depth && CAMERA.contrast > 0) {
+    const posted = this.depth && CAMERA.contrast > 0;
+    // Nothing is drawn with a shader that's still compiling (warm.ts): no stalls when something new comes into view.
+    this.warm.update(this.gl, this.scene, posted ? this.persp : this.camera, posted ? this.post.target : null);
+    if (posted) {
       const c = DEPTH.contrast;
       this.post.render(this.gl, this.sky, this.scene, this.persp, VIEW.D, {
         contrast: CAMERA.contrast,
