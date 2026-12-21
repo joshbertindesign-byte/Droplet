@@ -46,7 +46,14 @@ export const DEPTH = {
   /** Runs narrower than this (pillar tops) get no deck. */
   minDeck: 120,
   /** Haze: starts this far behind the play plane and is total this far back. */
-  haze: { near: 150, far: 2000, outdoor: 0xb8dcef, cave: 0x1c1a42 },
+  /**
+   * Haze: none on the activity plane, then thickening smoothly with distance
+   * behind it (1 − e^(−d / length), d the distance beyond `start`): about 10%
+   * at the houses and trees beside the path, a quarter at the back rows, half at
+   * the far row. So the playable plane is always the crispest thing on screen.
+   * The Haze setting scales it (length / setting).
+   */
+  haze: { start: 30, length: 1800, outdoor: 0xa8cfd0, cave: 0x1c1a42 },
   /**
    * The ground in front of the path (Activity plane setting): its top and its
    * sides, by the kind of ground. The top matches the deck's front colour, so
@@ -361,8 +368,11 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
     const far = new Group();
     for (const s of wide) {
       const kind = cave ? 'cave' : deckKind(s);
-      const g = art.ground(s.w, 400, 0, 560, kind, s.x);
-      g.position.set(s.x, -(s.y + (DEPTH.farRow.drop ?? 0)), DEPTH.farRow.z0 + 60);
+      // From just behind where the ground under the path ends, back past the far row:
+      // no gap for the backdrop to show through between them.
+      const front = deckOf(s) + 20;
+      const g = art.ground(s.w, 400, 0, Math.max(560, -DEPTH.farRow.z1 + 100 - front), kind, s.x);
+      g.position.set(s.x, -(s.y + (DEPTH.farRow.drop ?? 0)), -front);
       far.add(g);
     }
     out.add(mergeStatic(far));

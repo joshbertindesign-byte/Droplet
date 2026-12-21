@@ -26,7 +26,8 @@ The game starts in today's flat view. The Camera panel (V, or the Camera button:
 - **Perspective** (0–60°): 0 is the flat orthographic view; above 0 a perspective camera with that lens. Whatever the lens and **Angle** (−20° looking up to 45° looking down at the middle of the screen), `aimPerspective` frames the play plane (z = 0) exactly as the flat view does, so gameplay, names, bars, warnings and aiming arcs line up as before (tests/camera.test.ts checks this).
 - **Scenery depth** (0–3×) scales `depthOf`: characters, monsters, props and the ground's front sit on the play plane; doors, the bank, the altar and burrows just behind the path; lamps and signs further back; trees further still. Things you stand on stay on the plane: a house (its roof is a ledge) keeps its front face there (`Look.standable`).
 - **Activity plane** (0–200 px): how far back from the ground's front edge characters and monsters walk; the ground's front face comes toward the camera by that much. Ledges, roofs, gates and spikes stay on the plane.
-- **Switches**: Back rows (trees and rock banks behind the path, and a far row on ground of its own), Haze, Zoom on big moves (camera moments: `MOMENTS`, display only).
+- **Haze behind the path** (0–3×): none on the activity plane, then thickening smoothly with distance behind it (1 − e^(−d/1800), d beyond 30 px behind the plane: about 10% at the trees and houses beside the path, a quarter at the back rows, half at the far row), so the playable plane is always the crispest thing on screen. It replaces three.js's linear fog curve (`ShaderChunk.fog_fragment` in scene3d.ts), which went from clear to hazy over a short stretch.
+- **Switches**: Back rows (trees and rock banks behind the path, and a far row on ground of its own that starts where the ground under the path ends), Zoom on big moves (camera moments: `MOMENTS`, display only).
 
 ## Art kits (`src/kits`, `render3d/kits.ts`; handoffs in `assets/<Kit>/HANDOFF.md`)
 

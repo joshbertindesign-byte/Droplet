@@ -1,4 +1,4 @@
-import { type BufferGeometry, DirectionalLight, Fog, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
+import { type BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEPTH, depthOf, dressRoom, frontGround, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
@@ -15,6 +15,25 @@ import { needsIn, NEEDS3D, setWind, VIEWS3D, type View3D, type View3DContext } f
 import { groveLoaded, groveTree, SPECIES, speciesFor, wantGrove } from './grove';
 import { chooseLevel, GROVE_DETAIL } from './lod';
 import { modelCounts, ready, request } from './models';
+
+/**
+ * The haze's curve. three.js's linear fog is an S-curve between near and far,
+ * so things went from clear to hazy over a short stretch. Here there's none in
+ * front of fog.near (just behind the activity plane), then 1 − e^(−d / fog.far),
+ * d being the distance beyond it: it starts gently and keeps thickening, so the
+ * playable plane stays the crispest thing and the distance melts away without
+ * a step. (Exponential fog, FogExp2, is unchanged.)
+ */
+ShaderChunk.fog_fragment = /* glsl */ `
+#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = 1.0 - exp( - max( 0.0, vFogDepth - fogNear ) / fogFar );
+  #endif
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif
+`;
 
 /** The Watershed lights: a soft sky fill and two warm suns. */
 export function lighting(scene: Scene) {
@@ -135,7 +154,7 @@ export class Scene3D {
     setWind(T);
     this.depth = perspectiveOn();
     if (!this.depth) VIEW.D = 0;
-    this.scene.fog = this.depth && CAMERA.haze ? this.fog : null;
+    this.scene.fog = this.depth && CAMERA.haze > 0 ? this.fog : null;
     this.platforms(map, room);
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time);
     this.gates.update(map, this.depth);
@@ -182,8 +201,9 @@ export class Scene3D {
     VIEW.D = D;
     const cave = room.style === 'cave';
     this.fog.color.setHex(cave ? DEPTH.haze.cave : DEPTH.haze.outdoor);
-    this.fog.near = D + DEPTH.haze.near;
-    this.fog.far = D + DEPTH.haze.far;
+    // See HAZE_FRAGMENT: near is where the haze starts, far its length.
+    this.fog.near = D + DEPTH.haze.start;
+    this.fog.far = DEPTH.haze.length / Math.max(0.05, CAMERA.haze);
     this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor');
     this.terrain.hide();
     const here = room.id ?? 'world';

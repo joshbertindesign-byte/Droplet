@@ -18,8 +18,10 @@
  *   and monsters walk. 0 is the edge (as today); further back, the ground's
  *   front face comes toward the camera and its top shows in front of them, so
  *   the action sits inside the scene instead of at its front.
+ * - Haze behind the path: none on the activity plane, thickening smoothly
+ *   with distance behind it (see DEPTH.haze); 0 turns it off.
  * - Back rows (trees and rocks behind the path, and a far row on its own
- *   ground), distance haze, zoom on big moves: each on its own switch. The
+ *   ground) and zoom on big moves: each on its own switch. The
  *   ground itself is the painted ground (render3d/kits.ts, depth.ts).
  *
  * The choices are remembered on this device.
@@ -32,17 +34,17 @@ export interface CameraSettings {
   spread: number;
   front: number;
   dressing: boolean;
-  haze: boolean;
+  haze: number;
   moments: boolean;
 }
 
 /** Today's look: the flat view, no extras. */
-export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: false, moments: false };
+export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: 1, moments: false };
 /** Where the depth art kits suggest starting (Rill's handoff: 22° lens, 15° angle, 90 px in front, 1.2× scenery depth). */
-export const SUGGESTED: CameraSettings = { fov: 22, angle: 15, spread: 1.2, front: 90, dressing: true, haze: true, moments: false };
+export const SUGGESTED: CameraSettings = { fov: 22, angle: 15, spread: 1.2, front: 90, dressing: true, haze: 1, moments: false };
 
-type NumKey = 'fov' | 'angle' | 'spread' | 'front';
-type BoolKey = 'dressing' | 'haze' | 'moments';
+type NumKey = 'fov' | 'angle' | 'spread' | 'front' | 'haze';
+type BoolKey = 'dressing' | 'moments';
 
 /** The panel's sliders, in order. Add a row here to add a slider. */
 export const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: number; show: (v: number) => string; needsPerspective?: boolean }[] = [
@@ -58,12 +60,12 @@ export const SLIDERS: { key: NumKey; label: string; min: number; max: number; st
   },
   { key: 'spread', label: 'Scenery depth', min: 0, max: 3, step: 0.1, show: (v) => `${v.toFixed(1)}×`, needsPerspective: true },
   { key: 'front', label: 'Activity plane', min: 0, max: 200, step: 5, show: (v) => (v ? `${v} px back from the front` : 'At the front edge'), needsPerspective: true },
+  { key: 'haze', label: 'Haze behind the path', min: 0, max: 3, step: 0.1, show: (v) => (v ? `${v.toFixed(1)}×` : 'Off'), needsPerspective: true },
 ];
 
 /** The panel's switches. */
 export const TOGGLES: { key: BoolKey; label: string; needsPerspective?: boolean }[] = [
   { key: 'dressing', label: 'Back rows', needsPerspective: true },
-  { key: 'haze', label: 'Haze', needsPerspective: true },
   { key: 'moments', label: 'Zoom on big moves' },
 ];
 
