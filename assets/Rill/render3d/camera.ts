@@ -1,0 +1,127 @@
+/**
+ * Camera settings you can change while playing (the Camera panel, V or the
+ * Camera button). The game's rules never see any of this: only how the world is
+ * drawn changes, and the play plane (where every character, monster and the
+ * ground's front stand) always lines up exactly with the 2D overlay, so names,
+ * bars and aiming arcs stay where they belong.
+ *
+ * - Perspective: 0 is today's flat view (an orthographic camera). Above 0 the
+ *   camera becomes a perspective one with that lens: small numbers are a long
+ *   lens (gentle depth), big numbers a wide one (strong depth).
+ * - Angle: how steeply the camera looks down at the middle of the screen (its
+ *   eye moves up while the lens shifts to keep the same framing). 0 looks
+ *   straight on; negative looks up from below.
+ * - Scenery depth: how far behind the path the scenery stands (houses, trees,
+ *   lamps, the bank), as a multiple of the prototype's spacing. 0 puts it all on
+ *   the play plane.
+ * - Activity plane: how far back from the ground's front edge the characters
+ *   and monsters walk. 0 is the edge (as today); further back, the ground's
+ *   front face comes toward the camera and its top shows in front of them, so
+ *   the action sits inside the scene instead of at its front.
+ * - Ground surface & back rows, distance haze, zoom on big moves: the depth
+ *   prototype's extras, each on its own switch.
+ *
+ * The choices are remembered on this device.
+ */
+import type { PerspectiveCamera } from 'three';
+
+export interface CameraSettings {
+  fov: number;
+  angle: number;
+  spread: number;
+  front: number;
+  dressing: boolean;
+  haze: boolean;
+  moments: boolean;
+}
+
+/** Today's look: the flat view, no extras. */
+export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: false, moments: false };
+/** What the depth prototype used. */
+export const PROTOTYPE: CameraSettings = { fov: 18, angle: 12, spread: 1, front: 0, dressing: true, haze: true, moments: true };
+
+type NumKey = 'fov' | 'angle' | 'spread' | 'front';
+type BoolKey = 'dressing' | 'haze' | 'moments';
+
+/** The panel's sliders, in order. Add a row here to add a slider. */
+export const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: number; show: (v: number) => string; needsPerspective?: boolean }[] = [
+  { key: 'fov', label: 'Perspective', min: 0, max: 60, step: 1, show: (v) => (v ? `${v}° lens` : 'Flat (today)') },
+  {
+    key: 'angle',
+    label: 'Angle',
+    min: -20,
+    max: 45,
+    step: 1,
+    show: (v) => (v > 0 ? `${v}° looking down` : v < 0 ? `${-v}° looking up` : 'Straight on'),
+    needsPerspective: true,
+  },
+  { key: 'spread', label: 'Scenery depth', min: 0, max: 3, step: 0.1, show: (v) => `${v.toFixed(1)}×`, needsPerspective: true },
+  { key: 'front', label: 'Activity plane', min: 0, max: 200, step: 5, show: (v) => (v ? `${v} px back from the front` : 'At the front edge'), needsPerspective: true },
+];
+
+/** The panel's switches. */
+export const TOGGLES: { key: BoolKey; label: string; needsPerspective?: boolean }[] = [
+  { key: 'dressing', label: 'Ground & back rows', needsPerspective: true },
+  { key: 'haze', label: 'Haze', needsPerspective: true },
+  { key: 'moments', label: 'Zoom on big moves' },
+];
+
+const STORE = 'droplet-camera';
+
+function load(): CameraSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}');
+    const out = { ...TODAY };
+    for (const s of SLIDERS) if (typeof saved[s.key] === 'number') out[s.key] = Math.min(s.max, Math.max(s.min, saved[s.key]));
+    for (const t of TOGGLES) if (typeof saved[t.key] === 'boolean') out[t.key] = saved[t.key];
+    return out;
+  } catch {
+    return { ...TODAY };
+  }
+}
+
+/** The live settings: the renderer reads them every frame. */
+export const CAMERA: CameraSettings = load();
+
+export function saveCamera() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(CAMERA));
+  } catch {
+    // No storage (private mode): the settings just last until the page closes.
+  }
+}
+
+/** Is the perspective camera on (anything above 0)? */
+export const perspectiveOn = () => CAMERA.fov > 0;
+
+/**
+ * The perspective camera's numbers for a view: its distance from the play plane
+ * (which sets the lens) and how far its eye sits above the view's top edge
+ * (negative: below it), from the Angle setting.
+ */
+export function lens(viewH: number, fov = CAMERA.fov, angle = CAMERA.angle) {
+  const D = viewH / 2 / Math.tan(((fov / 2) * Math.PI) / 180);
+  const lift = D * Math.tan((angle * Math.PI) / 180) - viewH / 2;
+  return { D, lift };
+}
+
+/**
+ * Aim a perspective camera so its view of the play plane (z = 0) is exactly the
+ * rectangle camX..camX+viewW, camY..camY+viewH (world pixels, y down), like the
+ * flat view's. The eye sits `lift` above the view's top; the picture is a
+ * part of a bigger frustum centred on the eye, H being half that frustum's
+ * height (enough to reach both the view's top and its bottom from the eye).
+ * Returns the camera's distance from the play plane.
+ */
+export function aimPerspective(cam: PerspectiveCamera, camX: number, camY: number, viewW: number, viewH: number, fov = CAMERA.fov, angle = CAMERA.angle) {
+  const { D, lift } = lens(viewH, fov, angle);
+  const H = Math.max(viewH + lift, -lift, 1);
+  cam.fov = (2 * Math.atan(H / D) * 180) / Math.PI;
+  cam.aspect = viewW / (2 * H); // of the whole frustum
+  cam.setViewOffset(viewW, 2 * H, 0, H + lift, viewW, viewH);
+  cam.near = Math.max(20, D - 900);
+  cam.far = D + 6000;
+  cam.position.set(camX + viewW / 2, -(camY - lift), D);
+  cam.updateProjectionMatrix();
+  return D;
+}
