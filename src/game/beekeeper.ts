@@ -90,6 +90,8 @@ function recallBees(w: World, p: Entity) {
     Object.assign(b.data, { mode: 'home', hit: [] });
     n++;
   }
+  // Counted, so the drawing can play the recall gesture (it never affects play).
+  p.data.recalled = (p.data.recalled ?? 0) + 1;
   say(w, p, n ? 'bees, home!' : 'no bees out', COLORS.gold, 15);
 }
 

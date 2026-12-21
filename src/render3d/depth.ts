@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cover, scatter } from '../kits/sedge/cover.js';
 import { finish, group, kit } from '../basin/tools.js';
 import { village } from '../basin/village.js';
+import { MODELS } from './models';
+import { depthOnLayer } from './layers';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
 import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
@@ -285,17 +287,27 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
  * depth setting) stretches or squeezes all of it.
  */
 export function depthOf(z: number, spread = 1): number {
-  if (z >= 0) return z * 0.04 * spread; // players, monsters, props, held things: 0..18
-  if (z > -200) return (-30 - (-z - 100) * 0.3) * spread; // bank, doors, altar, burrows, hive, bench: about -30..-45
-  if (z > -400) return -80 * spread; // lamps, signs, posts, the fountain
-  return (-190 - (-z - 480) * 8) * spread; // houses and trees: -190 and a little beyond
+  if (z >= 0) return z * 0.04 * spread; // the play layer: players, monsters, props, held things: 0..18 (order only)
+  // The flat view's bands for the other layers (layers.ts): path, props, scenery (a little beyond, by its order).
+  if (z > -200) return depthOnLayer('path', spread);
+  if (z > -400) return depthOnLayer('props', spread);
+  return depthOnLayer('scenery', spread) - (-z - 480) * 8 * spread;
 }
 
 const rng = (seed: number) => new Rng(seed >>> 0);
 const protos = new Map<string, Object3D>();
+/**
+ * The cave's spires and crystal clusters (Tributary): the rows stand on the
+ * floor, so a spire is the upward stalagmite (the hanging stal is for ceilings).
+ * Until they've arrived the village's built-in versions stand in (scene3d.ts
+ * asks for them on entering a cave and rebuilds the rows once they're here).
+ */
+export const CAVE_SCENERY = ['stalagmite', 'cryst'];
 const scenery = (name: string) => {
-  let p = protos.get(name);
-  if (!p) protos.set(name, (p = village(name)));
+  const file = name === 'stal' ? 'stalagmite' : name;
+  const key = MODELS[file] ? file : 'village:' + name;
+  let p = protos.get(key);
+  if (!p) protos.set(key, (p = MODELS[file] ? MODELS[file].scene : village(name)));
   return p!.clone();
 };
 const between = (r: Rng, a: number, b: number) => a + r.next() * (b - a);
