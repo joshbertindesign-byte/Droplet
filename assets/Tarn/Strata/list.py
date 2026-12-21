@@ -1,0 +1,1 @@
+names=['golem','quarry']

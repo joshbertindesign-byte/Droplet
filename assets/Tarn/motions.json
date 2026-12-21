@@ -1,0 +1,127 @@
+{
+  "player": {
+    "file": "player.glb",
+    "clips": {
+      "Idle": [
+        2,
+        "loop"
+      ],
+      "Run": [
+        0.54,
+        "loop"
+      ],
+      "Jump": [
+        0.24,
+        "once"
+      ],
+      "Fall": [
+        0.64,
+        "loop"
+      ],
+      "Land": [
+        0.28,
+        "once"
+      ],
+      "Dash": [
+        0.16,
+        "once"
+      ],
+      "Hurt": [
+        0.3,
+        "once"
+      ],
+      "Knockout": [
+        1.4,
+        "once"
+      ],
+      "Grab": [
+        0.26,
+        "once"
+      ],
+      "Carry": [
+        0.92,
+        "loop"
+      ],
+      "Throw": [
+        0.25,
+        "once"
+      ],
+      "TossUp": [
+        0.29,
+        "once"
+      ],
+      "Chop": [
+        0.18,
+        "once"
+      ],
+      "Slam": [
+        0.31,
+        "once"
+      ],
+      "Dive": [
+        0.32,
+        "loop"
+      ],
+      "Signature": [
+        0.65,
+        "once"
+      ],
+      "Charge": [
+        2.4,
+        "once"
+      ],
+      "Fire": [
+        0.2,
+        "once"
+      ],
+      "Lob": [
+        0.2,
+        "once"
+      ],
+      "Skim": [
+        0.2,
+        "once"
+      ],
+      "FireDown": [
+        0.2,
+        "once"
+      ],
+      "Ride": [
+        0.85,
+        "loop"
+      ],
+      "Recall": [
+        0.55,
+        "once"
+      ],
+      "PlaceHive": [
+        0.52,
+        "once"
+      ],
+      "LiftHive": [
+        0.45,
+        "once"
+      ],
+      "SetBee": [
+        0.41,
+        "once"
+      ],
+      "Release": [
+        0.33,
+        "once"
+      ],
+      "SendDown": [
+        0.28,
+        "once"
+      ],
+      "BeeRecall": [
+        0.72,
+        "once"
+      ],
+      "Greet": [
+        1.3,
+        "once"
+      ]
+    }
+  }
+}

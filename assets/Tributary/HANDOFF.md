@@ -1,11 +1,11 @@
 # Integrating Tributary on main and camera
 
-See [the ID and pivot table](README.md#runtime-map) and [game-scale preview](Scale.png). Only the 13 GLBs are runtime assets. The viewer, Blender project, source maps and previews are authoring files.
+See [the ID and pivot table](README.md#runtime-map) and [game-scale preview](Scale.png). Use the 12 non-hive GLBs. The separate hive kit owns the hive ID. The viewer, Blender project, source maps and previews are authoring files.
 
-1. In src/render3d/models.ts add the following after registering REVISED. This preserves plain IDs and gives the new hive precedence over the original motion prop. The KIT loop prefixes names, so keep these files out of that loop.
+1. In src/render3d/models.ts add the following after registering REVISED. Preserve the separate hive kit registration. The KIT loop prefixes names, so keep these files out of that loop.
 
 ```ts
-const tributary = import.meta.glob('../../assets/Tributary/*.glb', {
+const tributary = import.meta.glob(['../../assets/Tributary/*.glb', '!../../assets/Tributary/hive.glb'], {
   query: '?url', import: 'default', eager: true
 }) as Record<string, string>;
 for (const [path, url] of Object.entries(tributary)) URLS[nameOf(path)] = url;

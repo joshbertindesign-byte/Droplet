@@ -78,6 +78,9 @@ The keyring hangs at each player's `KeyringSocket`, projected to the screen, at 
 
 ## Adding art
 
+Follow the [asset pipeline](assets/PIPELINE.md) for silhouette, UV layout and painted surface review. See the [Tarn handoff](assets/Tarn/HANDOFF.md) for the fixed wisp, plume and cape, the Strata golems and Elder Drip. These are staged assets awaiting renderer integration.
+
+
 A new monster: put its GLB in `assets/droplet-motion/Enemies`, its clips in `motions.json`, and register `VIEWS3D.<kind>` in `views3d.ts` (copy a nearby view). A new still prop: add it to `creatures.js` or as a GLB in `Props` and register a `still(...)` view. Anything without a 3D view keeps its 2D drawing.
 
 ## Limits
