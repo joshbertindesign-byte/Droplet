@@ -93,7 +93,7 @@ export function saveCamera() {
 }
 
 /** About the frame being drawn: CSS pixels per world pixel on the play plane (for choosing a level of detail). */
-export const VIEW = { pxPerUnit: 1 };
+export const VIEW = { pxPerUnit: 1, /** The perspective camera's distance from the play plane (0 in the flat view). */ D: 0 };
 
 /** Is the perspective camera on (anything above 0)? */
 export const perspectiveOn = () => CAMERA.fov > 0;

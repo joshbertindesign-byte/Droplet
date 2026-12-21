@@ -6,8 +6,8 @@ import revised from '../../assets/droplet-models/motions.json';
 /**
  * The model library, found automatically (drop a new GLB in and it loads):
  * - assets/droplet-motion: the players' rigs, the original creatures and props;
- * - assets/droplet-models: the revised models (creatures, barrel, chests, the
- *   Rainwood tree). A revised model replaces the original with the same name.
+ * - assets/droplet-models: the revised models (creatures, barrel, chests). A
+ *   revised model replaces the original with the same name.
  * Each folder's motions.json gives clip lengths and loop/once.
  *
  * Models are loaded once; views clone them (rigs with SkeletonUtils.clone).
@@ -16,7 +16,8 @@ import revised from '../../assets/droplet-models/motions.json';
 // isn't loaded (or shipped) at all.
 // (Its shield is replaced by the Kite Knight's, so that one isn't shipped either.)
 const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/{Rigs,Props}/*.glb', '!../../assets/droplet-motion/Props/shield.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const REVISED = import.meta.glob('../../assets/droplet-models/{Enemies,Props,World}/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// The Watershed Rainwood is replaced by the Grove kit's trees (render3d/grove.ts), so it isn't shipped.
+const REVISED = import.meta.glob(['../../assets/droplet-models/{Enemies,Props,World}/*.glb', '!../../assets/droplet-models/World/Rainwood.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /**
  * The art kits' model files (assets/<Kit>, see their HANDOFF.md), named
  * "<Kit>.<file>": Hollow's burrows ('Hollow.Open'...), Briar's wall spikes
@@ -26,7 +27,7 @@ const REVISED = import.meta.glob('../../assets/droplet-models/{Enemies,Props,Wor
  * Other kits' example files (Rill's fixed terrain spans, Reach's modules, Delta,
  * which Estuary includes) aren't used either: those kits are built from code.
  */
-const KIT = import.meta.glob(['../../assets/{Hollow,Briar}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const KIT = import.meta.glob(['../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');
 const kitName = (path: string) => path.split('/').slice(-2).join('.').replace('.glb', '');
 /** One URL per model name, revised winning. */

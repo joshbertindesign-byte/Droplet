@@ -11,8 +11,10 @@ import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
 import { TerrainCards } from './terrain';
-import { depthTreeCopy, needsIn, NEEDS3D, rainwoodCopy, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
-import { MODELS, modelCounts, ready, request } from './models';
+import { needsIn, NEEDS3D, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { groveLoaded, groveTree, SPECIES, speciesFor, wantGrove } from './grove';
+import { chooseLevel, GROVE_DETAIL } from './lod';
+import { modelCounts, ready, request } from './models';
 
 /** The Watershed lights: a soft sky fill and two warm suns. */
 export function lighting(scene: Scene) {
@@ -48,6 +50,8 @@ export class Scene3D {
   private fog = new Fog(DEPTH.haze.outdoor, 1, 2);
   /** The depth view's dressing (deck, background rows, foreground), per room. */
   private dressings = new Map<string, { group: Group; trees: string }>();
+  /** The far row's detail level last frame (for the kit's margin around its camera-angle limit). */
+  private farLevel = 2;
   /** Wall spikes (Briar kit). */
   readonly spikes = new WallSpikes();
   /** Gate tiles (Estuary kit). */
@@ -130,6 +134,7 @@ export class Scene3D {
     if (this.frame % 20 === 1) this.prefetch(camX + viewW / 2, camY + viewH / 2, viewW, viewH);
     setWind(T);
     this.depth = perspectiveOn();
+    if (!this.depth) VIEW.D = 0;
     this.scene.fog = this.depth && CAMERA.haze ? this.fog : null;
     this.platforms(map, room);
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time);
@@ -174,6 +179,7 @@ export class Scene3D {
     // The lens sets how strong the depth is, the Angle how high the eye sits;
     // either way the play plane (z = 0) is framed exactly as flat.
     const D = aimPerspective(this.persp, camX, camY, viewW, viewH);
+    VIEW.D = D;
     const cave = room.style === 'cave';
     this.fog.color.setHex(cave ? DEPTH.haze.cave : DEPTH.haze.outdoor);
     this.fog.near = D + DEPTH.haze.near;
@@ -195,11 +201,19 @@ export class Scene3D {
     // This room's dressing, if it's switched on (built once; rebuilt when its trees arrive).
     const key = CAMERA.dressing ? here : '';
     let d = this.dressings.get(key);
-    const trees = art ? 'depth' : MODELS.Rainwood ? 'rainwood' : '';
-    if (key && !trees) request('Rainwood');
+    // Trees in the rows (Grove), at the detail their plane calls for: the back
+    // rows' trees are about 200 px tall on screen, the far row's are cards
+    // unless the camera looks down steeply. Rebuilt when those change or arrive.
+    const levels = {
+      back: chooseLevel(GROVE_DETAIL, 'back', (250 * VIEW.pxPerUnit * D) / (D + 500), CAMERA.angle, 1),
+      far: chooseLevel(GROVE_DETAIL, 'far', 0, CAMERA.angle, this.farLevel),
+    };
+    this.farLevel = levels.far;
+    if (key) for (const sp of SPECIES) for (const l of [levels.back, levels.far]) if (!groveLoaded(sp, l)) wantGrove(sp, l);
+    const trees = `${art ? 'kit' : ''}:${levels.back}${levels.far}:${SPECIES.map((sp) => +groveLoaded(sp, levels.back) + +groveLoaded(sp, levels.far)).join('')}`;
     if (key && room.id && (!d || d.trees !== trees)) {
       d?.group.removeFromParent();
-      const tree = art ? depthTreeCopy : MODELS.Rainwood ? rainwoodCopy : undefined;
+      const tree = (seed: number, plane: 'back' | 'far') => groveTree(speciesFor(seed), levels[plane]);
       d = { group: dressRoom(room as Parameters<typeof dressRoom>[0], map, tree, art), trees };
       this.dressings.set(key, d);
       this.scene.add(d.group);

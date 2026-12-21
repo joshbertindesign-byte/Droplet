@@ -1,5 +1,4 @@
-import { Box3, BufferAttribute, type BufferGeometry, type Camera, CircleGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Box3, type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
@@ -7,8 +6,10 @@ import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, isModelFile, MODELS, request } from './models';
-import { perspectiveOn, VIEW } from './camera';
-import { KITS } from './kits';
+import { CAMERA, perspectiveOn, VIEW } from './camera';
+import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
+import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species, wantGrove } from './grove';
+import { depthOf } from './depth';
 import { follow } from '../kits/hollow/drive.js';
 
 /**
@@ -562,12 +563,10 @@ export function villageName(name: string) {
     return name;
   }
   if (MODELS[NEAR]) return 'Estuary2:' + name;
-  // A house drawn more than ~128 CSS px wide would show near detail: fetch it
-  // (not on a touch screen: there the 6 MB isn't worth the small difference).
-  if (VIEW.pxPerUnit * 200 > 128 && !TOUCH) request(NEAR);
+  // A house that would show near detail fetches it (lod.ts: not on a touch screen).
+  if (chooseLevel(ESTUARY_DETAIL, 'activity', VIEW.pxPerUnit * 200, 0, 1) === 0) request(NEAR);
   return 'Estuary:' + name;
 }
-const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 function estuaryPiece(name: string, both: boolean): Group {
   const out = new Group();
   out.name = 'Estuary:' + name;
@@ -594,7 +593,7 @@ export function pickDetail(model: Object3D, widthScale: number) {
   const lod = model.userData.lod as { width: number; cur: number } | undefined;
   if (!lod) return;
   const px = lod.width * widthScale * VIEW.pxPerUnit;
-  const next = px > (lod.cur === 0 ? 104 : 128) ? 0 : 1;
+  const next = Math.min(1, chooseLevel(ESTUARY_DETAIL, 'activity', px, perspectiveOn() ? CAMERA.angle : 0, lod.cur));
   if (next === lod.cur) return;
   lod.cur = next;
   model.children.forEach((c, i) => (c.visible = i === next));
@@ -689,93 +688,44 @@ class ModelView implements View3D {
 const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined): View3DFactory => () => new ModelView(look);
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
-/**
- * The Rainwood: a modelled tree with 29 leaf cards that sway in the wind.
- *
- * The model's helper (assets/droplet-models/World/wind.js) turns each card to
- * face the camera and rocks it a little each frame: 30 draws per tree. Our
- * camera never turns, and the cards already face it at rest, so the turning
- * does nothing here. All that moves is the sway, which is the same small
- * rotation of each card about the tree's base with its own phase. So the cards
- * are merged into one mesh and the sway runs on the graphics card, giving the
- * same picture in 2 draws per tree (trunk and leaves).
- */
-const wind = { value: 0 };
-let rainwood: Group | undefined;
-let depthTree: Group | undefined;
-function rainwoodTemplate(): Group {
-  return (rainwood ??= windTree(MODELS.Rainwood.scene));
-}
-/**
- * The perspective view's tree (the Rill kit's Rainwood built for depth: a round
- * crown and tilted fans of leaves). Same treatment: bark and canopy stay as they
- * are, the leaf cards merge into one swaying mesh.
- */
-function depthTreeTemplate(): Group {
-  return (depthTree ??= windTree(KITS.rill!.tree));
-}
-/** Bark and other solid parts as they are; leaf cards (userData.billboard) merged into one mesh that sways in the wind. */
-function windTree(src: Object3D): Group {
-  src.updateMatrixWorld(true);
-  const out = new Group();
-  const cards: BufferGeometry[] = [];
-  let cardMat: Material | undefined;
-  let i = 0;
-  src.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh) return;
-    const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
-    if (m.userData.billboard) {
-      // The helper's phase for this card (cards in the same order it finds them).
-      g.setAttribute('aPhase', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(i++ * 0.83), 1));
-      cards.push(g);
-      cardMat = m.material as Material;
-    } else out.add(new Mesh(g, m.material));
-  });
-  if (cards.length && cardMat) {
-    const mat = cardMat.clone();
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uWind = wind;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nuniform float uWind;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           float wa = 0.024 * sin(uWind * 1.62 + aPhase);
-           float wc = cos(wa), ws = sin(wa);
-           transformed.xy = vec2(wc * transformed.x - ws * transformed.y, ws * transformed.x + wc * transformed.y);`,
-        );
-    };
-    mat.customProgramCacheKey = () => 'rainwood-wind';
-    out.add(new Mesh(mergeGeometries(cards), mat));
-  }
-  return out;
-}
-
-/** A copy of the Rainwood (shares geometry, materials and wind with every other copy). */
-export const rainwoodCopy = () => rainwoodTemplate().clone();
-/** A copy of the depth tree (once the Rill kit has loaded). */
-export const depthTreeCopy = () => depthTreeTemplate().clone();
-/** Advance the Rainwood's wind (once a frame). */
+/** Advance the trees' wind (once a frame). */
 export const setWind = (T: number) => {
-  wind.value = T;
+  groveWind.value = T;
 };
 
+/**
+ * A tree in the world (the Grove kit, see grove.ts): its species chosen once
+ * from where it stands, turned to its own angle, and drawn at the level of
+ * detail its plane and its size on screen call for (lod.ts). Trees beside the
+ * path are on the activity plane: near or middle detail. A level that hasn't
+ * loaded yet is asked for, and the nearest level that has stands in.
+ */
 class TreeView implements View3D {
   obj = new Group();
-  private depth?: boolean;
+  private species: Species;
+  private level = -1;
+  private shown = -1;
+  constructor(e: Entity) {
+    this.species = speciesFor(e.x * 0.37 + e.y);
+    this.obj.rotation.y = ((e.x * 0.618 + e.y * 0.31) % 1) * Math.PI * 2;
+  }
   sync(e: Entity, v: any, x: number, y: number) {
-    // In perspective (once the kit is in) the tree built for depth; flat, the Rainwood.
-    // A copy shares the template's geometry and materials (and its wind).
-    const depth = perspectiveOn() && !!KITS.rill;
-    if (depth !== this.depth) {
-      this.depth = depth;
-      this.obj.clear();
-      this.obj.add(depth ? depthTreeCopy() : rainwoodTemplate().clone());
-    }
     hide(v.g);
+    const s = Math.abs(e.data.s ?? 1);
     this.obj.position.set(x, -y, -480 - (e.x % 7));
-    this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
+    this.obj.scale.setScalar(s);
+    // Height on screen (about 250 tall), smaller the further back it stands.
+    const z = perspectiveOn() ? depthOf(-480, CAMERA.spread) : 0;
+    const px = 250 * s * VIEW.pxPerUnit * (VIEW.D ? VIEW.D / (VIEW.D - z) : 1);
+    this.level = chooseLevel(GROVE_DETAIL, 'activity', px, perspectiveOn() ? CAMERA.angle : 0, this.level);
+    if (!groveLoaded(this.species, this.level)) wantGrove(this.species, this.level);
+    const show = [this.level, 1, 0, 2].find((l) => groveLoaded(this.species, l)) ?? -1;
+    if (show !== this.shown) {
+      this.shown = show;
+      this.obj.clear();
+      const t = show >= 0 ? groveTree(this.species, show) : undefined;
+      if (t) this.obj.add(t);
+    }
   }
   dispose() {
     this.obj.removeFromParent();
@@ -804,7 +754,7 @@ const decorStill = still((e, v, x, y, T) => {
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
   return { name: villageName(name), x, y, z, scale, sx, sy, angle, standable };
 });
-VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView() : decorStill(e, ctx));
+VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {
   hide(v.spot?.children?.[0]);
   return { name: villageName('bank'), x, y, z: -145 };
@@ -1051,7 +1001,8 @@ NEEDS3D.barrel = () => ['barrel'];
 NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 // A cracked chest swaps to the tier below, so it needs those too.
 NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
-NEEDS3D.decor = (e) => (e.data.t === 'tree' ? ['Rainwood'] : []);
+// A tree waits for its species' middle detail (small); the other levels follow as wanted.
+NEEDS3D.decor = (e) => (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : []);
 
 /** Every model the things in a rectangle need (for loading ahead). */
 export function needsIn(ents: readonly Entity[], x0: number, y0: number, x1: number, y1: number): Set<string> {

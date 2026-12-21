@@ -273,6 +273,9 @@ export function mergeStatic(root: Object3D): Group {
     let list = byMat.get(mat);
     if (!list) byMat.set(mat, (list = []));
     const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    // Swaying foliage keeps its own pace once merged: its phase from where it stands.
+    const ph = g.attributes.aPhase;
+    if (ph) (ph.array as Float32Array).fill(m.matrixWorld.elements[12] * 0.013);
     list.push(g.index ? g.toNonIndexed() : g);
   });
   const out = new Group();
@@ -288,7 +291,7 @@ export function mergeStatic(root: Object3D): Group {
  * Everything the depth view adds for one room: the deck, background rows and
  * foreground clumps. Built once per room, merged into as few meshes as possible.
  */
-export function dressRoom(room: Room, map: TileMap, tree: (() => Object3D) | undefined, art?: DressKit): Group {
+export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane: 'back' | 'far') => Object3D | undefined) | undefined, art?: DressKit): Group {
   const out = new Group();
   out.name = 'dressing:' + room.id;
   const cave = room.style === 'cave';
@@ -324,6 +327,8 @@ export function dressRoom(room: Room, map: TileMap, tree: (() => Object3D) | und
     return n === 'dirt' || n === 'rock' ? n : 'stone';
   };
   const deckOf = (s: (typeof floors)[number]) => (cave ? DEPTH.ground.cave[2] : (DEPTH.ground[deckKind(s)] ?? DEPTH.ground.dirt)[2]);
+  // The rows never move, so they're merged per material at the end (a few draws a room).
+  const rows = new Group();
   const back = (row: typeof DEPTH.nearRow & { drop?: number }, seed: number) => {
     for (const s of wide) {
       if (!row.drop && deckOf(s) < -row.z1) continue;
@@ -332,22 +337,24 @@ export function dressRoom(room: Room, map: TileMap, tree: (() => Object3D) | und
         const z = between(r, row.z0, row.z1);
         const y = s.y + (row.drop ?? 0);
         const k = between(r, 0.8, 1.25) * (row.drop ? 1.35 : 1);
-        let m: Object3D;
+        let m: Object3D | undefined;
         if (cave) m = scenery(r.next() < 0.6 ? 'stal' : 'cryst');
-        else if (tree && r.next() < 0.75) m = tree();
-        else if (art) m = (r.next() < 0.5 ? art.bank : art.stack).clone();
-        else m = scenery(r.next() < 0.5 ? 'rock' : 'tree');
+        else if (tree && r.next() < 0.75) m = tree(x * 0.37 + y, row.drop ? 'far' : 'back');
+        if (!m && art) m = (r.next() < 0.5 ? art.bank : art.stack).clone();
+        if (!m) m = scenery(r.next() < 0.5 ? 'rock' : 'tree');
         // On the painted ground, keep the whole footprint on the ground it stands on.
         const zz = art && !row.drop ? Math.max(z, -deckOf(s) + 100 * k) : z;
         m.position.set(x, -y, zz);
         m.scale.setScalar(k);
         if (r.next() < 0.5 && !cave) m.scale.x *= -1;
-        out.add(m);
+        m.rotation.y += r.next() * Math.PI * 2 * (cave ? 0 : 1);
+        rows.add(m);
       }
     }
   };
   back(DEPTH.nearRow, 11);
   back(DEPTH.farRow, 23);
+  out.add(mergeStatic(rows));
   // The far row gets ground of its own to stand on, lower and further back
   // (not in caves: there the painted cave wall is the distance).
   if (art && !cave) {
