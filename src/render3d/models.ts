@@ -15,7 +15,8 @@ import meadHive from '../../assets/Mead/hive.glb?url';
  * - the kits that replace models by name (each kit's HANDOFF.md): Tributary
  *   (keys, item drops, relics, cave spires; not its hive, which another kit
  *   will own), Slip (crate, sack, cannon), Eddy (every cannonball skin,
- *   boulder, ingredient pickups, altar token, fallen droplet), Shoal (bee,
+ *   boulder, ingredient pickups, altar token; not its fallen droplet: every
+ *   monster keeps its own model as a corpse), Shoal (bee,
  *   bats, brute), Tarn (the shared player body, Elder's kit, skull zombies,
  *   knight and shield, both golems), Mantle (the Bat Matriarch) and Mead
  *   (the keeper's hive);
@@ -45,7 +46,7 @@ const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.g
  */
 const KIT = import.meta.glob(['../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** Kits whose files replace models by plain name (Tributary's hive is left out: the Mead kit owns the hive). */
-const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn}/*.glb', '!../../assets/Tributary/hive.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn}/*.glb', '!../../assets/Tributary/hive.glb', '!../../assets/Eddy/corpse.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** The Headgear kit's three pieces, as 'hat.pirate', 'hat.beekeeper', 'hat.luchador' (its player.glb is a review copy of Tarn's). */
 const HEADGEAR = import.meta.glob('../../assets/Headgear/{pirate,beekeeper,luchador}.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');

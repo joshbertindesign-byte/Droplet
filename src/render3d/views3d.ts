@@ -87,15 +87,19 @@ class RigView implements View3D {
   leave(why: string) {
     if (why !== 'defeat' || !this.rig.has('Defeat')) return false;
     this.rig.play('Defeat', { fade: 0.05 });
+    this.dying = true;
     this.leaving = this.rig.duration('Defeat') + 0.15;
     return true;
   }
   update(dt: number) {
     this.rig.update(dt);
     this.leaving -= dt;
+    // Defeated: the standard corpse look as it goes.
+    if (this.dying) this.rig.corpse(this.rig.corpseAmount + CORPSE_FADE * dt);
     this.rig.opacity(Math.min(1, Math.max(0, this.leaving / 0.3)));
     return this.leaving > 0;
   }
+  private dying = false;
   dispose() {
     this.rig.dispose();
     this.obj.removeFromParent();
@@ -284,14 +288,24 @@ VIEWS3D.giver = (_e, ctx) => new DropletView('elder', undefined, ctx);
 
 // ---------------------------------------------------------------- zombies, brutes, shieldbearers
 
-const zombieModel = (e: Entity) => (e.hp <= 0 || e.corpse > 0 ? 'corpse' : e.data.ai === 'shield' ? 'shieldbearer' : e.data.ai === 'brute' ? 'brute' : e.flags.heavy ? 'big' : 'zombie');
+const zombieModel = (e: Entity) => (e.data.ai === 'shield' ? 'shieldbearer' : e.data.ai === 'brute' ? 'brute' : e.flags.heavy ? 'big' : 'zombie');
+/** A monster that has become a corpse (it can still be grabbed and thrown). */
+const isCorpse = (e: Entity) => e.hp <= 0 || e.corpse > 0;
+/** How fast the corpse look comes on (per second). */
+const CORPSE_FADE = 4;
 
 /**
  * How the rigid ground monsters stand (per the models guide): turned `yaw`
  * toward their side (mirrored when facing left), at a fixed scale or the
- * entity's size, with no procedural squash. Parts marked billboard (the skulls'
- * wisp, the knight's plume and cape) are turned back to face the camera.
- * Models not listed (the corpse) follow the 2D view's size, squash and lean.
+ * entity's size, with no procedural squash. Parts marked billboard are turned
+ * back to face the camera (the current models have none: their wisp, plume and
+ * cape are fixed double-sided sheets). Models not listed follow the 2D view's
+ * size, squash and lean.
+ *
+ * Corpses: every monster keeps its own model when it dies, with one standard
+ * change (Rig.corpse): its colours drain to grey, it hangs limp in a
+ * luchador's hands (Held), tumbles through the air (Thrown) and lies where it
+ * lands (its Defeat clip, held at the end).
  */
 const GROUND_LOOK: Record<string, { yaw: number; scale?: number }> = {
   zombie: { yaw: 0.49 },
@@ -334,8 +348,9 @@ class ZombieView3D extends RigView {
     const r = this.rig;
     const hit = flashing(e) && !this.prevFlash;
     this.prevFlash = flashing(e);
-    // The fallen droplet (Eddy): limp in a luchador's hands, tumbling through the air, then flat once it lands.
-    if (this.model === 'corpse') r.play(e.heldBy ? 'Held' : e.flying > 0 || !e.onGround ? 'Thrown' : 'Defeat');
+    const dead = isCorpse(e);
+    r.corpse(r.corpseAmount + (dead ? 1 : -1) * CORPSE_FADE * dt);
+    if (dead) r.play(e.heldBy ? 'Held' : e.flying > 0 || !e.onGround ? 'Thrown' : 'Defeat');
     else if (e.heldBy) r.play('Held');
     else if (e.flying > 0) r.play('Thrown');
     else if (d.ai === 'brute' && d.held) r.play('Lift');
@@ -377,7 +392,6 @@ class ZombieSwitcher implements View3D {
     this.obj.add(this.view.obj);
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
-    // A defeated zombie flying limp swaps to the corpse model.
     const want = zombieModel(e);
     if (want !== this.view.model) {
       this.view.dispose();
@@ -385,6 +399,9 @@ class ZombieSwitcher implements View3D {
       this.obj.add(this.view.obj);
     }
     this.view.sync(e, v, x, y, T, dt);
+    // The scene places this wrapper (its depth for the perspective camera), so it carries the depth.
+    this.obj.position.z = this.view.obj.position.z;
+    this.view.obj.position.z = 0;
   }
   leave(why: string) {
     return this.view.leave(why);
@@ -438,6 +455,7 @@ class BatView3D extends RigView {
     this.obj.position.set(x, -y, e.heldBy ? 450 : 60);
     this.obj.scale.set((e.face || 1) * s, s, s);
     const r = this.rig;
+    r.corpse(r.corpseAmount + (e.hp <= 0 ? 1 : -1) * CORPSE_FADE * dt);
     if (e.heldBy) r.play('Held');
     else if (e.flying > 0 || e.stun > 0 || e.hp <= 0) r.play('Thrown');
     else if (d.state === 'hang') r.play('Hang', { fade: 0.2 });
@@ -693,6 +711,8 @@ class ModelView implements View3D {
       }
       // Just behind the characters, with its front face on the play plane.
       z = -this.front * s - 2;
+      // Its middle, along the roof's ridge, is where anyone standing on it walks (scene3d.ts).
+      ROOF.z = z;
     }
     this.obj.position.set(L.x, -L.y, z);
     // Roll first, then the turn, then the tip toward the camera.
@@ -705,6 +725,12 @@ class ModelView implements View3D {
     this.obj.removeFromParent();
   }
 }
+/**
+ * Where someone standing on a house roof is drawn in perspective: along the
+ * middle of the roof (the houses' centre depth), not on its front edge, which
+ * is what the roof ledge lines up with. Set by the houses as they're placed.
+ */
+export const ROOF = { z: 0 };
 const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined): View3DFactory => () => new ModelView(look);
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
@@ -1052,7 +1078,7 @@ export const dropletNeeds = (cls: string) => [BODY, ...equipmentFiles(wornBy(cls
 NEEDS3D.player = (e) => dropletNeeds(e.data.cls);
 NEEDS3D.npc = (e) => dropletNeeds(e.data.cls);
 NEEDS3D.giver = () => dropletNeeds('elder');
-NEEDS3D.zombie = (e) => [zombieModel(e), 'corpse'];
+NEEDS3D.zombie = (e) => [zombieModel(e)];
 NEEDS3D.golem = (e) => [e.size > 1 ? 'quarry' : 'golem'];
 NEEDS3D.bat = (e) => [e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'];
 NEEDS3D.boss = () => ['boss', 'boulder'];
@@ -1076,6 +1102,13 @@ NEEDS3D.pickup = (e) => ['pickup' + (e.data.k ?? 0)];
 NEEDS3D.token = () => ['token'];
 NEEDS3D.crate = () => ['crate'];
 NEEDS3D.sack = () => ['sack'];
+
+/**
+ * Loot can drop anywhere, the moment something dies: these load in the
+ * background right after the game starts, so a chest, key or pickup is never
+ * first seen as its 2D drawing.
+ */
+export const LOOT_MODELS = ['chest0', 'chest1', 'chest2', 'key0', 'key1', 'key2', 'pickup0', 'pickup1', 'pickup2', 'sack', 'token', 'attachment', 'hat', 'equipment'];
 
 /** Every model the things in a rectangle need (for loading ahead). */
 export function needsIn(ents: readonly Entity[], x0: number, y0: number, x1: number, y1: number): Set<string> {
