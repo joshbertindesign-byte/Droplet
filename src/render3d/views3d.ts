@@ -1,13 +1,16 @@
-import { Box3, BufferAttribute, type BufferGeometry, type Camera, CircleGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Box3, type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
-import { findNode, isModelFile, MODELS } from './models';
-import { depthOn } from './depth';
+import { findNode, isModelFile, MODELS, request } from './models';
+import { CAMERA, perspectiveOn, VIEW } from './camera';
+import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
+import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species, wantGrove } from './grove';
+import { depthOf } from './depth';
+import { follow } from '../kits/hollow/drive.js';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -33,6 +36,11 @@ export interface View3D {
   update?(dt: number): boolean;
   /** Where a named point of the model (a socket such as 'keyring') is now, in world pixels. */
   anchor?(name: string): { x: number; y: number } | undefined;
+  /**
+   * Set when the view has put itself at its real depth for the perspective
+   * camera (a house whose roof you stand on), so the scene leaves its depth alone.
+   */
+  placed?: boolean;
   dispose(): void;
 }
 export interface View3DContext {
@@ -149,12 +157,16 @@ export class DropletView extends RigView {
     this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
     const z = this.obj.position.z;
     this.shade.visible = e.onGround;
-    if (depthOn.value) {
-      // With depth, the shadow lies on the ground's top surface.
+    if (perspectiveOn()) {
+      // With perspective, the shadow lies on the ground's top surface.
       this.shade.rotation.x = -Math.PI / 2;
       this.shade.scale.set(27, 9, 1);
       this.shade.position.set(0, 1, 0);
-    } else this.shade.position.set(0, 1, -48 - z);
+    } else {
+      this.shade.rotation.x = 0;
+      this.shade.scale.set(27, 4, 1);
+      this.shade.position.set(0, 1, -48 - z);
+    }
     if (this.cannon) {
       // The 2D view works out where the cannon sits (aim, recoil); match it. The
       // wrapper is mirrored when facing left, so undo that for the cannon's own turn.
@@ -162,7 +174,7 @@ export class DropletView extends RigView {
       const f = e.face || 1;
       this.cannon.visible = isPlayer && !(d.dead > 0) && !!c;
       if (c) {
-        this.cannon.position.set((c.x - x) * f, -(c.y - y), depthOn.value ? -6 : 220 - z);
+        this.cannon.position.set((c.x - x) * f, -(c.y - y), perspectiveOn() ? -6 : 220 - z);
         this.cannon.rotation.z = -c.rotation * f;
         this.cannon.scale.set(1 + (d.charging ? 0.15 : 0), 1, 1);
       }
@@ -518,7 +530,7 @@ export function prop(name: string): Object3D {
   if (!p) {
     // A model file that hasn't arrived: the view should have waited (NEEDS3D).
     if (!MODELS[name] && isModelFile(name)) throw new Error(`model "${name}" isn't loaded yet`);
-    p = MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name));
+    p = name.startsWith('Estuary') ? estuaryPiece(name.split(':')[1], name.startsWith('Estuary2')) : (MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name)));
     protos.set(name, p);
   }
   const c = p.clone(true);
@@ -528,6 +540,63 @@ export function prop(name: string): Object3D {
     if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
   });
   return c;
+}
+
+/**
+ * The village (the Estuary kit): 21 pieces at two levels of detail, near and
+ * middle (the kit's far cards are for distant scenery, unused here). The middle
+ * library (3 MB) loads first and is used everywhere; the near one (6 MB) loads
+ * only where pieces are big enough on screen to want it (not on a phone), and
+ * then each piece holds both and shows the one that suits its size (see
+ * pickDetail). Until the library loads, the built-in village model stands in.
+ * villageName asks for what's needed and says which model to use:
+ * 'Estuary:house' (middle only), 'Estuary2:house' (both) or plain 'house'.
+ */
+const ESTUARY = new Set('house house2 house3 door sealed bench bank tower tent tent2 fountain altar pedestal lamp flag sign post fire gate cavedoor rubble'.split(' '));
+const NEAR = 'Estuary.Estuary_LOD0';
+const MIDDLE = 'Estuary.Estuary_LOD1';
+export const estuaryReady = () => !!MODELS[MIDDLE];
+export function villageName(name: string) {
+  if (!ESTUARY.has(name)) return name;
+  if (!estuaryReady()) {
+    request(MIDDLE);
+    return name;
+  }
+  if (MODELS[NEAR]) return 'Estuary2:' + name;
+  // A house that would show near detail fetches it (lod.ts: not on a touch screen).
+  if (chooseLevel(ESTUARY_DETAIL, 'activity', VIEW.pxPerUnit * 200, 0, 1) === 0) request(NEAR);
+  return 'Estuary:' + name;
+}
+function estuaryPiece(name: string, both: boolean): Group {
+  const out = new Group();
+  out.name = 'Estuary:' + name;
+  const files = both ? [NEAR, MIDDLE] : [MIDDLE];
+  const nodes = files.map((f, i) => {
+    const lib = MODELS[f].scene;
+    const node = (lib.children.find((c) => c.name === name) ?? lib.getObjectByName(name))!.clone(true);
+    node.visible = i === 0;
+    out.add(node);
+    return node;
+  });
+  if (both) {
+    const box = new Box3().setFromObject(nodes[0]);
+    out.userData.lod = { width: box.max.x - box.min.x, cur: 0 };
+  }
+  return out;
+}
+/**
+ * Near detail when the piece is more than about 128 CSS px across on screen
+ * (back to middle below 104: a margin so it doesn't flicker), as the kit's
+ * lod.js chooses.
+ */
+export function pickDetail(model: Object3D, widthScale: number) {
+  const lod = model.userData.lod as { width: number; cur: number } | undefined;
+  if (!lod) return;
+  const px = lod.width * widthScale * VIEW.pxPerUnit;
+  const next = Math.min(1, chooseLevel(ESTUARY_DETAIL, 'activity', px, perspectiveOn() ? CAMERA.angle : 0, lod.cur));
+  if (next === lod.cur) return;
+  lod.cur = next;
+  model.children.forEach((c, i) => (c.visible = i === next));
 }
 
 function tintAll(o: Object3D, opts: { emissive?: number; opacity?: number; color?: number }) {
@@ -568,11 +637,19 @@ interface Look {
   /** Turn to show a side (radians), and tip toward the camera to show a bit of the top. */
   yaw?: number;
   pitch?: number;
+  /**
+   * Something you can stand on (a house's roof is a ledge): in perspective its
+   * front stays on the play plane, so the top you land on is where it's drawn.
+   */
+  standable?: boolean;
 }
 class ModelView implements View3D {
   obj = new Group();
-  private model?: Object3D;
-  private name = '';
+  placed = false;
+  protected model?: Object3D;
+  protected name = '';
+  /** How far the model reaches toward the camera (its front), unscaled; worked out once per model. */
+  private front?: number;
   constructor(private look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined) {}
   sync(e: Entity, v: any, x: number, y: number, T: number) {
     const L = this.look(e, v, x, y, T);
@@ -583,12 +660,25 @@ class ModelView implements View3D {
       this.model = prop(L.name);
       this.obj.add(this.model);
       this.name = L.name;
+      this.front = undefined;
     }
     const s = L.scale ?? 1;
-    this.obj.position.set(L.x, -L.y, L.z ?? 40);
+    this.placed = !!L.standable && perspectiveOn();
+    let z = L.z ?? 40;
+    if (this.placed) {
+      if (this.front === undefined) {
+        this.obj.updateMatrixWorld(true);
+        const box = new Box3().setFromObject(this.model!).applyMatrix4(this.obj.matrixWorld.clone().invert());
+        this.front = box.max.z;
+      }
+      // Just behind the characters, with its front face on the play plane.
+      z = -this.front * s - 2;
+    }
+    this.obj.position.set(L.x, -L.y, z);
     // Roll first, then the turn, then the tip toward the camera.
     this.obj.rotation.set(L.pitch ?? 0, L.yaw ?? 0, L.angle ?? 0, 'XYZ');
     this.obj.scale.set(s * (L.sx ?? 1), s * (L.sy ?? 1), s);
+    pickDetail(this.model!, s * (L.sx ?? 1));
     tintAll(this.model!, { emissive: L.glow ?? 0, opacity: L.alpha ?? 1 });
   }
   dispose() {
@@ -598,76 +688,44 @@ class ModelView implements View3D {
 const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined): View3DFactory => () => new ModelView(look);
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
-/**
- * The Rainwood: a modelled tree with 29 leaf cards that sway in the wind.
- *
- * The model's helper (assets/droplet-models/World/wind.js) turns each card to
- * face the camera and rocks it a little each frame: 30 draws per tree. Our
- * camera never turns, and the cards already face it at rest, so the turning
- * does nothing here. All that moves is the sway, which is the same small
- * rotation of each card about the tree's base with its own phase. So the cards
- * are merged into one mesh and the sway runs on the graphics card, giving the
- * same picture in 2 draws per tree (trunk and leaves).
- */
-const wind = { value: 0 };
-let rainwood: Group | undefined;
-function rainwoodTemplate(): Group {
-  if (rainwood) return rainwood;
-  const src = MODELS.Rainwood.scene;
-  src.updateMatrixWorld(true);
-  const out = new Group();
-  const cards: BufferGeometry[] = [];
-  let cardMat: Material | undefined;
-  let i = 0;
-  src.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh) return;
-    const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
-    if (m.userData.billboard) {
-      // The helper's phase for this card (cards in the same order it finds them).
-      g.setAttribute('aPhase', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(i++ * 0.83), 1));
-      cards.push(g);
-      cardMat = m.material as Material;
-    } else out.add(new Mesh(g, m.material));
-  });
-  if (cards.length && cardMat) {
-    const mat = cardMat.clone();
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uWind = wind;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aPhase;\nuniform float uWind;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           float wa = 0.024 * sin(uWind * 1.62 + aPhase);
-           float wc = cos(wa), ws = sin(wa);
-           transformed.xy = vec2(wc * transformed.x - ws * transformed.y, ws * transformed.x + wc * transformed.y);`,
-        );
-    };
-    mat.customProgramCacheKey = () => 'rainwood-wind';
-    out.add(new Mesh(mergeGeometries(cards), mat));
-  }
-  rainwood = out;
-  return out;
-}
-
-/** A copy of the Rainwood (shares geometry, materials and wind with every other copy). */
-export const rainwoodCopy = () => rainwoodTemplate().clone();
-/** Advance the Rainwood's wind (once a frame). */
+/** Advance the trees' wind (once a frame). */
 export const setWind = (T: number) => {
-  wind.value = T;
+  groveWind.value = T;
 };
 
+/**
+ * A tree in the world (the Grove kit, see grove.ts): its species chosen once
+ * from where it stands, turned to its own angle, and drawn at the level of
+ * detail its plane and its size on screen call for (lod.ts). Trees beside the
+ * path are on the activity plane: near or middle detail. A level that hasn't
+ * loaded yet is asked for, and the nearest level that has stands in.
+ */
 class TreeView implements View3D {
   obj = new Group();
-  constructor() {
-    // A copy shares the template's geometry and materials (and its wind).
-    this.obj.add(rainwoodTemplate().clone());
+  private species: Species;
+  private level = -1;
+  private shown = -1;
+  constructor(e: Entity) {
+    this.species = speciesFor(e.x * 0.37 + e.y);
+    this.obj.rotation.y = ((e.x * 0.618 + e.y * 0.31) % 1) * Math.PI * 2;
   }
   sync(e: Entity, v: any, x: number, y: number) {
     hide(v.g);
+    const s = Math.abs(e.data.s ?? 1);
     this.obj.position.set(x, -y, -480 - (e.x % 7));
-    this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
+    this.obj.scale.setScalar(s);
+    // Height on screen (about 250 tall), smaller the further back it stands.
+    const z = perspectiveOn() ? depthOf(-480, CAMERA.spread) : 0;
+    const px = 250 * s * VIEW.pxPerUnit * (VIEW.D ? VIEW.D / (VIEW.D - z) : 1);
+    this.level = chooseLevel(GROVE_DETAIL, 'activity', px, perspectiveOn() ? CAMERA.angle : 0, this.level);
+    if (!groveLoaded(this.species, this.level)) wantGrove(this.species, this.level);
+    const show = [this.level, 1, 0, 2].find((l) => groveLoaded(this.species, l)) ?? -1;
+    if (show !== this.shown) {
+      this.shown = show;
+      this.obj.clear();
+      const t = show >= 0 ? groveTree(this.species, show) : undefined;
+      if (t) this.obj.add(t);
+    }
   }
   dispose() {
     this.obj.removeFromParent();
@@ -684,6 +742,7 @@ const decorStill = still((e, v, x, y, T) => {
   let sy = 1;
   let angle = 0;
   const scale = d.s ?? 1;
+  const standable = name === 'house'; // its roof is a ledge
   if (name === 'house') {
     name = d.w === 180 ? 'house2' : d.w === 210 ? 'house3' : 'house';
     x += d.w / 2;
@@ -693,36 +752,58 @@ const decorStill = still((e, v, x, y, T) => {
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
-  return { name, x, y, z, scale, sx, sy, angle };
+  return { name: villageName(name), x, y, z, scale, sx, sy, angle, standable };
 });
-VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView() : decorStill(e, ctx));
+VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {
   hide(v.spot?.children?.[0]);
-  return { name: 'bank', x, y, z: -145 };
+  return { name: villageName('bank'), x, y, z: -145 };
 });
 VIEWS3D.bench = still((_e, v, x, y) => {
   hide(v.g);
-  return { name: 'bench', x, y, z: -100 };
+  return { name: villageName('bench'), x, y, z: -100 };
 });
 VIEWS3D.door = still((_e, v, x, y) => {
   hide(v.g, v.glow);
-  return { name: v.sealed?.visible ? 'sealed' : 'door', x, y, z: -145 };
+  return { name: villageName(v.sealed?.visible ? 'sealed' : 'door'), x, y, z: -145 };
 });
 VIEWS3D.altar = still((_e, v, _x, y) => {
   hide(v.stone);
-  return { name: 'altar', x: v.stone.x, y, z: -145 };
+  return { name: villageName('altar'), x: v.stone.x, y, z: -145 };
 });
-VIEWS3D.burrow = still((e, v, _x, y) => {
+/**
+ * Burrows (the Hollow kit): sealed, rumbling and open, plain or rare (purple,
+ * its colour built in). Their openings lean toward the camera: two morph
+ * weights, set each frame from where the camera is (see kits/hollow/drive.js),
+ * so the hole reads from a low angle and flattens out from high above. The 2D
+ * view keeps its label, seal ring and the threads to the brood; only its mound
+ * is hidden. The shake is the mound's (v.mound.x), the sealed fade its alpha.
+ */
+const burrowFile = (d: any) => 'Hollow.' + (d.state === 'sealed' ? 'Sealed' : (d.rare ? 'Rare' : '') + (d.state === 'open' ? 'Open' : 'Rumble'));
+const burrowLook = (e: Entity, v: any, y: number): Look => {
   hide(v.mound);
   const d = e.data;
-  let name = d.state === 'sealed' ? 'sprout' : d.state === 'open' ? 'burrow' : 'mound';
-  let scale = 1;
-  if (d.rare && name !== 'sprout') {
-    scale = 1.35;
-    if (name === 'mound') name = 'rare';
+  const sealed = d.state === 'sealed';
+  let name = burrowFile(d);
+  // Each state's file loads when a burrow first needs it; the built-in mound stands in meanwhile.
+  if (!MODELS[name]) {
+    request(name);
+    name = sealed ? 'sprout' : d.state === 'open' ? 'burrow' : d.rare ? 'rare' : 'mound';
   }
-  return { name, x: v.mound.x, y, z: -140, scale, visible: v.root.alpha >= 0.2, glow: d.rare ? 0x421269 : 0 };
-});
+  return { name, x: v.mound.x, y, z: -140, scale: d.rare && !sealed ? 1.35 : 1, alpha: Math.min(1, v.root.alpha), visible: v.root.alpha > 0.02 };
+};
+class BurrowView3D extends ModelView {
+  private aim = new Vector3();
+  constructor() {
+    super((e, v, _x, y) => burrowLook(e, v, y));
+  }
+  beforeRender(camera: Camera) {
+    if (!this.model || !this.name.startsWith('Hollow.') || this.name === 'Hollow.Sealed') return;
+    const mesh = this.model.getObjectByName(this.name.slice(7)) as Mesh | undefined;
+    if (mesh?.morphTargetInfluences) follow(mesh, camera, this.aim);
+  }
+}
+VIEWS3D.burrow = () => new BurrowView3D();
 VIEWS3D.crate = still((_e, v, x, y) => {
   hide(v.box);
   return { name: 'crate', x, y };
@@ -831,7 +912,8 @@ VIEWS3D.relic = still((e, v, x) => {
 });
 VIEWS3D.rubble = still((_e, v, x, y) => {
   hide(v.g);
-  return { name: 'rubble', x, y, scale: 1.55, alpha: v.g.alpha };
+  const name = villageName('rubble');
+  return { name, x, y, scale: name === 'rubble' ? 1.55 : 1, alpha: v.g.alpha };
 });
 
 // Props from the motion library.
@@ -916,9 +998,11 @@ NEEDS3D.shield = () => ['shield'];
 NEEDS3D.ball = () => ['ball'];
 NEEDS3D.rock = () => ['boulder'];
 NEEDS3D.barrel = () => ['barrel'];
+NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 // A cracked chest swaps to the tier below, so it needs those too.
 NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
-NEEDS3D.decor = (e) => (e.data.t === 'tree' ? ['Rainwood'] : []);
+// A tree waits for its species' middle detail (small); the other levels follow as wanted.
+NEEDS3D.decor = (e) => (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : []);
 
 /** Every model the things in a rectangle need (for loading ahead). */
 export function needsIn(ents: readonly Entity[], x0: number, y0: number, x1: number, y1: number): Set<string> {

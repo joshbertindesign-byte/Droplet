@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
+import { flag, option } from '../client/options';
 
 /**
  * A small performance readout, just under the HUD plate: frame rate and frame
@@ -32,11 +33,11 @@ export class PerfReadout {
     this.root.addChild(this.bg, this.text);
     this.text.position.set(8, 6);
     try {
-      const q = new URLSearchParams(location.search).get('perf');
+      const q = option('perf');
       if (q !== null) localStorage.setItem(KEY, q === '0' ? '0' : '1');
-      this.pinned = localStorage.getItem(KEY) === '1';
+      this.pinned = localStorage.getItem(KEY) === '1' || flag('perf');
     } catch {
-      this.pinned = new URLSearchParams(location.search).has('perf');
+      this.pinned = flag('perf');
     }
   }
 

@@ -74,6 +74,13 @@ export class TerrainCards {
   private texels = 0;
   private size = 0;
   private blocks = new Map<string, Block>();
+  /** What the cards include (see ground()); after changing it, call redraw(). */
+  opts: { ledges?: boolean; solids?: (name: string) => boolean } = {};
+  private stale = false;
+  /** Bake every card again (what they include changed). */
+  redraw() {
+    this.stale = true;
+  }
   private mapVersion = -1;
   private frame = 0;
   // The bake: its own scene (same lights), a camera per block, a shared antialiased target.
@@ -111,6 +118,10 @@ export class TerrainCards {
    */
   update(map: TileMap, x: number, y: number, w: number, h: number, density: number) {
     this.frame++;
+    if (this.stale) {
+      this.stale = false;
+      for (const b of this.blocks.values()) b.ready = false;
+    }
     this.baked = 0;
     // A different pixel density (resize, quality step) means new blocks.
     if (Math.abs(density - this.density) > 1e-4) this.reset(density);
@@ -254,7 +265,7 @@ export class TerrainCards {
     // Everything that can reach into this block: ground() already takes a tile
     // all round; grass, sprigs and flowers hang up to another tile above their
     // cell, and ledges are taken whole wherever they overlap.
-    ground(map, this.place, b.x, b.y - TS, b.w, b.h + TS);
+    ground(map, this.place, b.x, b.y - TS, b.w, b.h + TS, this.opts);
     let placed = 0;
     for (const row of this.pool.values()) placed += row.count;
     b.ready = true;

@@ -28,6 +28,7 @@ Then open the address it prints (usually http://localhost:5173).
 | C | LB | Switch class (luchador / pirate / beekeeper) |
 | K | Start | Skill trees (arrows move, A learn, S take back, K close) |
 | I | RT | Gear: what you wear, your bag, your adventurer level |
+| V | | Camera panel: try perspective, angle and depth while you play |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 
@@ -39,7 +40,7 @@ terrain. See ART.md, Performance.
 thumb is a stick that appears wherever you touch the left side: left and right move,
 up and down aim and do the ↑/↓ moves (↓ + Use opens a chest). The right thumb has
 Jump and the class's action (Grab, Fire, Bee; hold to charge), with Dash, Sig and Use
-around them. Class, Gear and Skills are at the top. In a menu the stick moves,
+around them. Camera, Class, Gear and Skills are at the top. In a menu the stick moves,
 Choose learns, Undo takes back and Close closes. The page can't be zoomed, scrolled
 or have its text selected while you play (`src/client/touch.ts`).
 
