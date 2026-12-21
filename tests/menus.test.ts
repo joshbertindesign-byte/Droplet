@@ -31,10 +31,15 @@ it('enables workbench commands only for affordable recipes', () => {
   const p = player();
   expect(MENUS.craft.rows(p).some((r) => r.cmd)).toBe(false);
   p.data.ing = [12, 0, 0];
-  const rows = MENUS.craft.rows(p);
-  expect(rows.find((r) => r.model === 'pirate')?.cmd).toBe('craft:0:hat');
+  let rows = MENUS.craft.rows(p);
   expect(rows.find((r) => r.slot === 'back')?.cmd).toBe('craft:0:back:any');
   expect(rows.filter((r) => r.tier === 1).some((r) => r.cmd)).toBe(false);
+  // Hats are on their own ladder: the bench makes levels 2 to 5 (everyone starts with level 1).
+  expect(rows.filter((r) => r.slot === 'hat').map((r) => r.tier)).toEqual([1, 2, 3, 4]);
+  expect(rows.find((r) => r.slot === 'hat')?.cmd).toBeUndefined();
+  p.data.ing = [20, 4, 0];
+  rows = MENUS.craft.rows(p);
+  expect(rows.find((r) => r.slot === 'hat')?.cmd).toBe('craft:1:hat');
 });
 
 it('keeps bank shelf actions tied to chest and key positions', () => {
