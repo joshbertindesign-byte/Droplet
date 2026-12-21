@@ -1,6 +1,6 @@
 import { type BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DEPTH, depthOf, dressRoom, frontGround, PAINTED, paintedGround } from './depth';
+import { DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
 import { DepthPost } from './post';
@@ -55,6 +55,9 @@ export function lighting(scene: Scene) {
  * measured in simulation pixels, so a model stands exactly where its entity is;
  * the simulation never knows any of this exists.
  */
+/** The haze's colours as they show on screen (for the backdrop's haze). */
+const HAZE_SHOWN = { outdoor: hazeShown(DEPTH.haze.outdoor), cave: hazeShown(DEPTH.haze.cave) };
+
 export class Scene3D {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGLRenderer;
@@ -208,8 +211,9 @@ export class Scene3D {
     // See HAZE_FRAGMENT: near is where the haze starts, far its length.
     this.fog.near = D + DEPTH.haze.start;
     this.fog.far = DEPTH.haze.length / Math.max(0.05, CAMERA.haze);
+    HORIZON.opacity = Math.min(1, CAMERA.haze);
     // The backdrop gets the same haze over its lower part, so the world's far edge meets haze, not bright sky.
-    this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor', { color: this.fog.color.getHex(), amount: CAMERA.haze });
+    this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor', { color: cave ? HAZE_SHOWN.cave : HAZE_SHOWN.outdoor, amount: CAMERA.haze });
     this.terrain.hide();
     const here = room.id ?? 'world';
     const box = { ...room, x1: room.x1 ?? map.width };

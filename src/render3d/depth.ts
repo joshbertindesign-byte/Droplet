@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Texture } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, SRGBColorSpace, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cover, scatter } from '../kits/sedge/cover.js';
 import { finish, group, kit } from '../basin/tools.js';
@@ -53,7 +53,7 @@ export const DEPTH = {
    * the far row. So the playable plane is always the crispest thing on screen.
    * The Haze setting scales it (length / setting).
    */
-  haze: { start: 30, length: 1800, outdoor: 0xb7d8de, cave: 0x26306a },
+  haze: { start: 30, length: 1800, outdoor: 0xa8cfd0, cave: 0x1c1a42 },
   /**
    * Distance blur (post.ts): sharp up to `focus` behind the activity plane
    * (doors, burrows, lamps), then softening until fully blurred `range`
@@ -315,12 +315,26 @@ export function mergeStatic(root: Object3D): Group {
  * strips side by side blend and none ends in a line. x, w: the run; y: its far
  * ground's top (down positive); z: how far back its edge is.
  */
+/**
+ * The colour the haze actually shows as. three.js mixes fog in after the
+ * colour is made sRGB, towards the fog colour's linear working values, so a
+ * haze of #a8cfd0 shows as a deeper teal. The curtain and backdrop haze use
+ * this so they match the hazed scenery exactly.
+ */
+export function hazeShown(hex: number): Color {
+  const working = new Color(hex);
+  return new Color().setRGB(working.r, working.g, working.b, SRGBColorSpace);
+}
+
+/** Shared by every curtain; its opacity follows the Haze setting (scene3d.ts). */
+export const HORIZON = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+
 export function horizonCurtain(runs: { x: number; w: number; y: number; z: number }[]): Mesh {
   const { height, alpha, curve, ends } = DEPTH.horizon;
   const pos: number[] = [];
   const col: number[] = [];
   const index: number[] = [];
-  const c = new Color(DEPTH.haze.outdoor);
+  const c = hazeShown(DEPTH.haze.outdoor);
   for (const r of runs) {
     const rows: [number, number][] = [[r.y + 300, alpha]];
     for (let i = 0; i <= 6; i++) rows.push([r.y - (i / 6) * height, alpha * (1 - i / 6) ** curve]);
@@ -342,7 +356,7 @@ export function horizonCurtain(runs: { x: number; w: number; y: number; z: numbe
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 4));
   g.setIndex(index);
-  const m = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  const m = new Mesh(g, HORIZON);
   m.name = 'horizon';
   return m;
 }

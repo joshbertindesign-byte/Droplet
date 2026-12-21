@@ -98,7 +98,7 @@ export class Sky3D {
   }
 
   /** x, y: camera position within the room; w, h: view size; rh: room height. */
-  draw(x: number, y: number, w: number, h: number, rh: number, t: number, style: string, haze?: { color: number; amount: number }) {
+  draw(x: number, y: number, w: number, h: number, rh: number, t: number, style: string, haze?: { color: Color; amount: number }) {
     const cam = this.camera;
     Object.assign(cam, { left: 0, right: w, top: 0, bottom: -h });
     cam.updateProjectionMatrix();
@@ -127,7 +127,7 @@ export class Sky3D {
     this.haze.visible = !!haze && haze.amount > 0;
     if (haze) {
       const u = (this.haze.material as ShaderMaterial).uniforms;
-      (u.uColor.value as Color).setHex(haze.color);
+      (u.uColor.value as Color).copy(haze.color);
       u.uAmount.value = Math.min(0.95, BACKDROP_HAZE.strength * Math.sqrt(haze.amount));
       this.haze.position.set(w / 2, -h / 2, 0.5);
       this.haze.scale.set(w, h, 1);

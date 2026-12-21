@@ -27,8 +27,9 @@ import {
  *
  * 1. Far layer (quarter size): each pixel's colour, hazed by its distance,
  *    weighted by how blurred it should be (none on the activity plane). Near
- *    things weigh nothing, so they never smear into what's behind them.
- * 2. Blur that layer (two passes, across then down).
+ *    things weigh nothing, so they never smear into what's behind them; nor
+ *    does the horizon's haze curtain, which is soft already.
+ * 2. Blur that layer (across then down, twice).
  * 3. Put it together over the backdrop: a sharp pixel stays sharp, a far one
  *    takes the blurred colour, and where the world ends against the backdrop
  *    the blurred far layer spills over the edge, so the end of the ground and
@@ -56,9 +57,13 @@ uniform float uPlane;      // camera distance to the activity plane
 uniform float uFocus;      // sharp up to this far behind the plane
 uniform float uBlurRange;  // fully blurred this much further back
 uniform float uBlur;       // Distance blur setting
-uniform vec3 uHaze;        // haze colour (linear)
+uniform vec3 uHaze;        // haze colour, as the fog shows it (see hazed)
 uniform float uHazeStart;
 uniform float uHazeLength; // 0: no haze
+// Nothing solid drawn here: the backdrop, or only see-through things (the horizon's haze curtain).
+bool empty(vec2 uv) {
+  return texture2D(tDepth, uv).x >= 1.0;
+}
 float behind(vec2 uv) {
   float d = texture2D(tDepth, uv).x;
   float viewZ = (uNear * uFar) / ((uFar - uNear) * d - uFar);
@@ -70,9 +75,15 @@ float coc(float b) {
 float haze(float b) {
   return uHazeLength > 0.0 ? 1.0 - exp(-max(0.0, b - uHazeStart) / uHazeLength) : 0.0;
 }
-// A premultiplied pixel, hazed.
+vec3 toSRGB(vec3 c) {
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+// A premultiplied linear pixel, hazed, as premultiplied sRGB: mixed the way
+// three.js mixes its fog (after the colour is made sRGB, towards the fog
+// colour's working values), so the haze looks the same with the blur off.
 vec4 hazed(vec4 c, float b) {
-  return vec4(mix(c.rgb, uHaze * c.a, haze(b)), c.a);
+  vec3 s = c.a > 0.0 ? toSRGB(c.rgb / c.a) : vec3(0.0);
+  return vec4(mix(s, uHaze, haze(b)) * c.a, c.a);
 }`;
 
 const FAR = /* glsl */ `
@@ -81,6 +92,7 @@ uniform vec2 uTexel; // one full-size pixel
 varying vec2 vUv;
 ${COMMON}
 vec4 tap(vec2 uv) {
+  if (empty(uv)) return vec4(0.0); // the curtain is soft already: it mustn't wash over the things in front of it
   vec4 c = texture2D(tScene, uv);
   float b = behind(uv);
   return hazed(c, b) * coc(b);
@@ -107,23 +119,18 @@ uniform sampler2D tScene;
 uniform sampler2D tFar;
 varying vec2 vUv;
 ${COMMON}
-vec3 toSRGB(vec3 c) {
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
 void main() {
   vec4 s = texture2D(tScene, vUv);
   vec4 f = texture2D(tFar, vUv);
   float b = behind(vUv);
   vec4 c = hazed(s, b);
   // A far pixel takes the blurred colour of the far things around it.
-  float k = coc(b) * clamp(f.a * 3.0, 0.0, 1.0);
+  float k = empty(vUv) ? 0.0 : coc(b) * clamp(f.a * 3.0, 0.0, 1.0);
   vec3 farColor = f.rgb / max(f.a, 1e-4);
   c = mix(c, vec4(farColor * s.a, s.a), k);
   // Where nothing was drawn (or not fully), the blurred far layer spills over: soft far edges.
-  c += (1.0 - c.a) * f;
-  // Premultiplied, linear: back to straight colour, to sRGB, and premultiplied again.
-  vec3 straight = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
-  gl_FragColor = vec4(toSRGB(straight) * c.a, c.a);
+  // Premultiplied sRGB, laid over the backdrop as the canvas blends.
+  gl_FragColor = c + (1.0 - c.a) * f;
 }`;
 
 export class DepthPost {
@@ -202,7 +209,7 @@ export class DepthPost {
     u.uFocus.value = o.focus;
     u.uBlurRange.value = o.range;
     u.uBlur.value = o.blur;
-    u.uHaze.value.setHex(o.hazeColor).convertSRGBToLinear();
+    u.uHaze.value.setHex(o.hazeColor); // the same working values three.js gives its fog
     u.uHazeStart.value = o.hazeStart;
     u.uHazeLength.value = o.haze > 0 ? o.hazeLength / o.haze : 0;
 
@@ -221,19 +228,21 @@ export class DepthPost {
     gl.setRenderTarget(this.farA);
     gl.clear();
     gl.render(this.quadScene, this.quadCam);
-    // 2. Blur: across, then down.
+    // 2. Blur: across, then down, twice (taps close enough together not to leave blocks).
     this.quad.material = this.blur;
-    this.blur.uniforms.tIn.value = this.farA.texture;
-    const wide = Math.max(1, (h / 4) / 180) * 1.5; // the same softness at any resolution
-    (this.blur.uniforms.uStep.value as Vector2).set(wide / this.farA.width, 0);
-    gl.setRenderTarget(this.farB);
-    gl.clear();
-    gl.render(this.quadScene, this.quadCam);
-    this.blur.uniforms.tIn.value = this.farB.texture;
-    (this.blur.uniforms.uStep.value as Vector2).set(0, wide / this.farA.height);
-    gl.setRenderTarget(this.farA);
-    gl.clear();
-    gl.render(this.quadScene, this.quadCam);
+    const wide = Math.max(1, h / 4 / 180); // the same softness at any resolution
+    for (let pass = 0; pass < 2; pass++) {
+      this.blur.uniforms.tIn.value = this.farA.texture;
+      (this.blur.uniforms.uStep.value as Vector2).set(wide / this.farA.width, 0);
+      gl.setRenderTarget(this.farB);
+      gl.clear();
+      gl.render(this.quadScene, this.quadCam);
+      this.blur.uniforms.tIn.value = this.farB.texture;
+      (this.blur.uniforms.uStep.value as Vector2).set(0, wide / this.farA.height);
+      gl.setRenderTarget(this.farA);
+      gl.clear();
+      gl.render(this.quadScene, this.quadCam);
+    }
     // 3. Together, over the backdrop already on screen.
     gl.setRenderTarget(before);
     gl.setClearColor(this.clear, alpha);
