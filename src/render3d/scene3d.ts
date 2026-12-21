@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
-import { DepthPost } from './post';
+import { DistancePass } from './post';
 import { GateFixtures } from './gates3d';
 import { aimPerspective, CAMERA, perspectiveOn, VIEW } from './camera';
 import { flag, option } from '../client/options';
@@ -75,8 +75,8 @@ export class Scene3D {
   private dressings = new Map<string, { group: Group; trees: string }>();
   /** The far row's detail level last frame (for the kit's margin around its camera-angle limit). */
   private farLevel = 2;
-  /** Distance blur and haze (perspective only). */
-  private post = new DepthPost(4); // multisampled, as the canvas is: leaf cards' edges need it
+  /** Contrast and haze by distance (perspective only). */
+  private post = new DistancePass(4); // multisampled, as the canvas is: leaf cards' edges need it
   /** Wall spikes (Briar kit). */
   readonly spikes = new WallSpikes();
   /** Gate tiles (Estuary kit). */
@@ -91,6 +91,8 @@ export class Scene3D {
   /** The ground in front of the activity plane, per room (see frontGround), and the map version it was built from. */
   private fronts = new Map<string, { mesh?: Mesh; version: number }>();
   private sky = new Sky3D();
+  /** The room being drawn in depth is a cave (its haze and middle value differ). */
+  private inCave = false;
   /** Terrain baked into flat cards (see terrain.ts). */
   private terrain: TerrainCards;
   private pool = new Map<string, { count: number; objects: Object3D[] }>();
@@ -160,8 +162,8 @@ export class Scene3D {
     setWind(T);
     this.depth = perspectiveOn();
     if (!this.depth) VIEW.D = 0;
-    // With the distance blur on, its pass does the haze too (post.ts); otherwise the fog does.
-    this.scene.fog = this.depth && CAMERA.haze > 0 && CAMERA.blur <= 0 ? this.fog : null;
+    // With the distance pass on (Contrast behind the path), it does the haze too (post.ts); otherwise the fog does.
+    this.scene.fog = this.depth && CAMERA.haze > 0 && CAMERA.contrast <= 0 ? this.fog : null;
     this.platforms(map, room);
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time);
     this.gates.update(map, this.depth);
@@ -207,6 +209,7 @@ export class Scene3D {
     const D = aimPerspective(this.persp, camX, camY, viewW, viewH);
     VIEW.D = D;
     const cave = room.style === 'cave';
+    this.inCave = cave;
     this.fog.color.setHex(cave ? DEPTH.haze.cave : DEPTH.haze.outdoor);
     // See HAZE_FRAGMENT: near is where the haze starts, far its length.
     this.fog.near = D + DEPTH.haze.start;
@@ -421,19 +424,25 @@ export class Scene3D {
       return false;
     });
     for (const { view } of this.views.values()) if (view.obj.visible) view.beforeRender?.(this.camera, this.T);
-    this.gl.clear();
-    this.gl.render(this.sky.scene, this.sky.camera);
-    this.gl.clearDepth();
-    if (this.depth && CAMERA.blur > 0)
-      this.post.render(this.gl, this.scene, this.persp, VIEW.D, {
-        blur: CAMERA.blur,
+    if (this.depth && CAMERA.contrast > 0) {
+      const c = DEPTH.contrast;
+      this.post.render(this.gl, this.sky, this.scene, this.persp, VIEW.D, {
+        contrast: CAMERA.contrast,
         haze: CAMERA.haze,
         hazeColor: this.fog.color.getHex(),
         hazeStart: DEPTH.haze.start,
         hazeLength: DEPTH.haze.length,
-        focus: DEPTH.blur.focus,
-        range: DEPTH.blur.range,
+        contrastStart: c.start,
+        contrastLength: c.length,
+        contrastMost: c.most,
+        mid: this.inCave ? c.mid.cave : c.mid.outdoor,
+        backdropAt: c.backdrop,
       });
-    else this.gl.render(this.scene, this.camera);
+      return;
+    }
+    this.gl.clear();
+    this.gl.render(this.sky.scene, this.sky.camera);
+    this.gl.clearDepth();
+    this.gl.render(this.scene, this.camera);
   }
 }

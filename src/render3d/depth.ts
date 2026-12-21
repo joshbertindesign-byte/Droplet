@@ -55,19 +55,29 @@ export const DEPTH = {
    */
   haze: { start: 30, length: 1800, outdoor: 0xa8cfd0, cave: 0x1c1a42 },
   /**
-   * Distance blur (post.ts): sharp up to `focus` behind the activity plane
-   * (doors, burrows, lamps), then softening until fully blurred `range`
-   * further back (the far row): about a fifth at the trees beside the path,
-   * half at the back rows. The Distance blur setting scales it.
+   * Contrast behind the path (post.ts): full contrast up to `start` behind the
+   * activity plane (doors, burrows, lamps), then darks and lights drift towards
+   * the middle value `mid` (the brightness they settle at, 0..1) by
+   * most·(1 − e^(−d/length)): about a third at the trees beside the path, half
+   * at the back rows, nearly two thirds at the far row and the backdrop. The
+   * Contrast behind the path setting scales it.
    */
-  blur: { focus: 40, range: 1000 },
+  contrast: { start: 50, length: 700, most: 0.7, mid: { outdoor: 0.65, cave: 0.22 }, backdrop: 1200 },
   /**
    * A curtain of haze standing at the far ground's back edge: haze-coloured at
-   * the bottom, clearing upwards over `height`, and fading out over `ends` past each end of its run. Where the 3D world ends the sky
+   * the bottom, clearing upwards over `height`, its foot easing between levels over `ramp` either side of a step. Where the 3D world ends the sky
    * just above it is hazy too, so the edge melts into the backdrop instead of
    * cutting across it. Outdoors only (in caves the painted wall is the distance).
    */
-  horizon: { height: 420, alpha: 0.75, curve: 1.6, ends: 600 },
+  horizon: { height: 420, alpha: 0.75, curve: 1.6, ramp: 160 },
+  /**
+   * The far ground (outdoors): one continuous strip per room that follows the
+   * ground's real level (see backland), so the landscape never has holes.
+   * Pieces narrower than `min` (spike pillars, notches) take the level of
+   * their lower neighbour; the strip runs `past` beyond the room's ends, and
+   * the path's ground does too, so the camera never sees where the world stops.
+   */
+  backland: { min: 160, past: 2400 },
   /**
    * The ground in front of the path (Activity plane setting): its top and its
    * sides, by the kind of ground. The top matches the deck's front colour, so
@@ -198,7 +208,21 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
     mesh.geometry.dispose();
   };
   const r = rng(91 + room.x0);
-  for (const s of solidRects(room, map)) {
+  const rects = solidRects(room, map);
+  // Outdoors, the path's ground carries on past the room's ends at the level of
+  // its end columns (DEPTH.backland.past), so the camera never sees where the
+  // world stops, however deep it looks.
+  if (room.style !== 'cave') {
+    const land = backland(room, map, 0);
+    const past = DEPTH.backland.past;
+    const bottom = Math.ceil(room.y1 / TS) * TS + TS;
+    for (const [p, x0] of [
+      [land[0], room.x0 - past],
+      [land[land.length - 1], room.x1],
+    ] as const)
+      if (p && p.top < room.y1) rects.push({ x0, x1: x0 + past, top: p.top, bottom, kind: p.kind, spike: false });
+  }
+  for (const s of rects) {
     // Short suspended shelves (a thin solid you can't walk under) get a shallower back.
     const shelf = !s.spike && s.bottom - s.top <= 2 * TS && s.x1 - s.x0 <= 6 * TS;
     const back = shelf ? 80 : backOf(s.kind);
@@ -309,13 +333,6 @@ export function mergeStatic(root: Object3D): Group {
 }
 
 /**
- * The horizon's haze curtain (DEPTH.horizon): a strip for each far-ground run,
- * standing just in front of its back edge, from below its top up through
- * `height`, and fading out over `ends` past each end of the run, so
- * strips side by side blend and none ends in a line. x, w: the run; y: its far
- * ground's top (down positive); z: how far back its edge is.
- */
-/**
  * The colour the haze actually shows as. three.js mixes fog in after the
  * colour is made sRGB, towards the fog colour's linear working values, so a
  * haze of #a8cfd0 shows as a deeper teal. The curtain and backdrop haze use
@@ -329,29 +346,45 @@ export function hazeShown(hex: number): Color {
 /** Shared by every curtain; its opacity follows the Haze setting (scene3d.ts). */
 export const HORIZON = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
 
-export function horizonCurtain(runs: { x: number; w: number; y: number; z: number }[]): Mesh {
-  const { height, alpha, curve, ends } = DEPTH.horizon;
+/**
+ * The horizon's haze curtain (DEPTH.horizon): one strip along the far ground's
+ * back edge, just in front of it. Haze from well below the edge up to it, then
+ * clearing upwards over `height`. Where the far ground steps between levels
+ * the curtain's foot eases from one level to the other over `ramp` either side
+ * (the part inside the higher ground is hidden by it), so the haze has no seams.
+ * steps: the far ground's pieces in order (x0, x1, top: its top, down
+ * positive); z: how far back its edge is; bottom: well below everything.
+ */
+export function horizonCurtain(steps: { x0: number; x1: number; top: number }[], z: number, bottom: number): Mesh {
+  const { height, alpha, curve, ramp } = DEPTH.horizon;
+  // The foot of the curtain along the edge: level along each piece, easing across each step.
+  const foot: [number, number][] = [];
+  steps.forEach((p, i) => {
+    const w = p.x1 - p.x0;
+    const inL = i > 0 && steps[i - 1].top !== p.top ? Math.min(ramp, w / 2) : 0;
+    const inR = i < steps.length - 1 && steps[i + 1].top !== p.top ? Math.min(ramp, w / 2) : 0;
+    if (!inL) foot.push([p.x0, p.top]);
+    foot.push([p.x0 + inL, p.top], [p.x1 - inR, p.top]);
+    if (!inR) foot.push([p.x1, p.top]);
+  });
+  const levels: [number, number][] = [[NaN, alpha]];
+  for (let i = 0; i <= 6; i++) levels.push([(i / 6) * height, alpha * (1 - i / 6) ** curve]);
   const pos: number[] = [];
   const col: number[] = [];
   const index: number[] = [];
   const c = hazeShown(DEPTH.haze.outdoor);
-  for (const r of runs) {
-    const rows: [number, number][] = [[r.y + 300, alpha]];
-    for (let i = 0; i <= 6; i++) rows.push([r.y - (i / 6) * height, alpha * (1 - i / 6) ** curve]);
-    const cols: [number, number][] = [[r.x - ends, 0], [r.x, 1], [r.x + r.w, 1], [r.x + r.w + ends, 0]];
-    const base = pos.length / 3;
-    rows.forEach(([y, a], i) => {
-      for (const [x, k] of cols) {
-        pos.push(x, -y, -r.z + 2);
-        col.push(c.r, c.g, c.b, a * k);
+  const R = levels.length;
+  foot.forEach(([x, top], i) => {
+    for (const [up, a] of levels) {
+      pos.push(x, Number.isNaN(up) ? -bottom : -top + up, -z + 2);
+      col.push(c.r, c.g, c.b, a);
+    }
+    if (i)
+      for (let k = 0; k < R - 1; k++) {
+        const q = (i - 1) * R + k;
+        index.push(q, q + R, q + R + 1, q, q + R + 1, q + 1);
       }
-      if (i)
-        for (let j = 0; j < 3; j++) {
-          const q = base + (i - 1) * 4 + j;
-          index.push(q, q + 1, q + 5, q, q + 5, q + 4);
-        }
-    });
-  }
+  });
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 4));
@@ -359,6 +392,64 @@ export function horizonCurtain(runs: { x: number; w: number; y: number; z: numbe
   const m = new Mesh(g, HORIZON);
   m.name = 'horizon';
   return m;
+}
+
+/** One level piece of the far ground: x0..x1 at top (down positive), and what it's made of. */
+export interface BackPiece {
+  x0: number;
+  x1: number;
+  top: number;
+  kind: string;
+}
+
+/**
+ * The ground's real level across a room, for the far ground: in each column,
+ * the top of the solid that rises from the room's floor (floating islands,
+ * shelves and planks don't count; where nothing rises from the floor the level
+ * is the room's bottom). Columns at the same level are joined into pieces, and
+ * any piece narrower than `min` (a spike pillar, a notch) takes the level of
+ * its lower neighbour, so the far ground has no slits or spikes. Pieces cover
+ * the room's whole width with no gaps.
+ */
+export function backland(room: Box, map: TileMap, min = DEPTH.backland.min): BackPiece[] {
+  const c0 = Math.max(0, Math.floor(room.x0 / TS));
+  const c1 = Math.min(map.cols, Math.ceil(room.x1 / TS));
+  const floorRow = Math.min(map.rows, Math.ceil(room.y1 / TS)) - 1;
+  const name = (c: number, r: number) => TILE_BY_ID[map.tile(c, r)]?.name;
+  const pieces: BackPiece[] = [];
+  for (let c = c0; c < c1; c++) {
+    let r = floorRow;
+    let top = room.y1;
+    let kind = 'stone';
+    if (map.solid(c, r)) {
+      while (r > 0 && map.solid(c, r - 1)) r--;
+      top = r * TS;
+      let k = r;
+      while (k < floorRow && (name(c, k) === 'spike' || name(c, k) === 'gate')) k++;
+      const n = name(c, k);
+      kind = n === 'dirt' || n === 'rock' ? n : 'stone';
+    }
+    const last = pieces[pieces.length - 1];
+    if (last && last.top === top && last.kind === kind) last.x1 = (c + 1) * TS;
+    else pieces.push({ x0: c * TS, x1: (c + 1) * TS, top, kind });
+  }
+  // Narrow pieces take their lower neighbour's level (and its ground), then neighbours alike join.
+  for (;;) {
+    let n = -1;
+    for (let i = 0; i < pieces.length; i++) if (pieces.length > 1 && pieces[i].x1 - pieces[i].x0 < min && (n < 0 || pieces[i].x1 - pieces[i].x0 < pieces[n].x1 - pieces[n].x0)) n = i;
+    if (n < 0) break;
+    const a = pieces[n - 1];
+    const b = pieces[n + 1];
+    const to = !a ? b : !b ? a : a.top >= b.top ? a : b;
+    pieces[n].top = to.top;
+    pieces[n].kind = to.kind;
+    for (let i = pieces.length - 1; i > 0; i--)
+      if (pieces[i].top === pieces[i - 1].top && pieces[i].kind === pieces[i - 1].kind) {
+        pieces[i - 1].x1 = pieces[i].x1;
+        pieces.splice(i, 1);
+      }
+  }
+  return pieces;
 }
 
 /**
@@ -403,9 +494,17 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
   const deckOf = (s: (typeof floors)[number]) => (cave ? DEPTH.ground.cave[2] : (DEPTH.ground[deckKind(s)] ?? DEPTH.ground.dirt)[2]);
   // The rows never move, so they're merged per material at the end (a few draws a room).
   const rows = new Group();
+  // The far ground's pieces (outdoors), its ends carried on past the room's.
+  const land = cave ? [] : backland(room, map);
+  if (land.length) {
+    land[0].x0 -= DEPTH.backland.past;
+    land[land.length - 1].x1 += DEPTH.backland.past;
+  }
   const back = (row: typeof DEPTH.nearRow & { drop?: number }, seed: number) => {
-    for (const s of wide) {
-      if (!row.drop && deckOf(s) < -row.z1) continue;
+    // The near row stands on the path's ground; the far row on the far ground (in caves, the floor).
+    const along = row.drop && !cave ? land.filter((p) => p.x1 - p.x0 >= 320).map((p) => ({ x: p.x0, y: p.top, w: p.x1 - p.x0 })) : wide;
+    for (const s of along) {
+      if (!row.drop && deckOf(s as (typeof wide)[number]) < -row.z1) continue;
       const r = rng(seed + s.x * 7 + s.y);
       for (let x = s.x + between(r, 40, 200); x < s.x + s.w - 40; x += between(r, row.step[0], row.step[1])) {
         const z = between(r, row.z0, row.z1);
@@ -417,7 +516,7 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
         if (!m && art) m = (r.next() < 0.5 ? art.bank : art.stack).clone();
         if (!m) m = scenery(r.next() < 0.5 ? 'rock' : 'tree');
         // On the painted ground, keep the whole footprint on the ground it stands on.
-        const zz = art && !row.drop ? Math.max(z, -deckOf(s) + 100 * k) : z;
+        const zz = art && !row.drop ? Math.max(z, -deckOf(s as (typeof wide)[number]) + 100 * k) : z;
         m.position.set(x, -y, zz);
         m.scale.setScalar(k);
         if (r.next() < 0.5 && !cave) m.scale.x *= -1;
@@ -429,23 +528,26 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
   back(DEPTH.nearRow, 11);
   back(DEPTH.farRow, 23);
   out.add(mergeStatic(rows));
-  // The far row gets ground of its own to stand on, lower and further back
-  // (not in caves: there the painted cave wall is the distance).
-  if (art && !cave) {
+  // The far ground (not in caves: there the painted cave wall is the distance):
+  // one strip across the whole room and past its ends, following the ground's
+  // real level a little lower (see backland), from just behind the path's
+  // ground back past the far row, and down below everything, so it has no holes
+  // and steps between levels are closed cliffs. (The path's own ground carries
+  // on past the room's ends too: see paintedGround.)
+  if (art && !cave && land.length) {
+    const drop = DEPTH.farRow.drop ?? 0;
+    const end = -DEPTH.farRow.z1 + 100;
+    const bottom = room.y1 + 400;
     const far = new Group();
-    const edges: { x: number; w: number; y: number; z: number }[] = [];
-    for (const s of wide) {
-      const kind = cave ? 'cave' : deckKind(s);
-      // From just behind where the ground under the path ends, back past the far row:
-      // no gap for the backdrop to show through between them.
-      const front = deckOf(s) + 20;
-      const g = art.ground(s.w, 400, 0, Math.max(560, -DEPTH.farRow.z1 + 100 - front), kind, s.x);
-      g.position.set(s.x, -(s.y + (DEPTH.farRow.drop ?? 0)), -front);
+    for (const p of land) {
+      const front = backOf(p.kind) + 20;
+      const g = art.ground(p.x1 - p.x0, Math.max(60, bottom - p.top - drop), 0, Math.max(560, end - front), p.kind, p.x0);
+      g.position.set(p.x0, -(p.top + drop), -front);
       far.add(g);
-      edges.push({ x: s.x, w: s.w, y: s.y + (DEPTH.farRow.drop ?? 0), z: front + Math.max(560, -DEPTH.farRow.z1 + 100 - front) });
     }
     out.add(mergeStatic(far));
-    if (edges.length) out.add(horizonCurtain(edges));
+    // Every piece's back edge is at the same depth (end), the deepest path ground being well in front of it.
+    out.add(horizonCurtain(land.map((p) => ({ x0: p.x0, x1: p.x1, top: p.top + drop })), Math.max(end, backOf('dirt') + 20 + 560), bottom));
   }
 
   // Small things on the ground: tufts along the front edge (characters walk just
