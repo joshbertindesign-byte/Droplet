@@ -1,13 +1,15 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import { icon } from './enamel';
+import { Hits } from './hits';
 import { Deck } from './uiart';
 
 /**
  * A simple list menu for anything that needs one (the bank now; shops, quest logs
  * and the like later). A menu is a function that builds its rows from the player's
  * current state each frame, so it always shows the truth from the simulation.
- * Up/down move, A does the selected row, K / Esc / B closes.
+ * Up/down move, A does the selected row, K / Esc / B closes. A mouse or a finger
+ * works too (hits.ts): press a tile, the action button, the arrows or the ✕.
  */
 export interface MenuRow {
   /** A heading row: not selectable. */
@@ -57,6 +59,8 @@ export class ListMenu {
   private used = 0;
   private sel = 0;
   private top = 0;
+  private hits = new Hits();
+  private rows: MenuRow[] = [];
   send: (cmd: string) => void = () => {};
 
   constructor() {
@@ -74,6 +78,48 @@ export class ListMenu {
   close() {
     this.open = false;
     this.root.visible = false;
+  }
+
+  /** Do the selected row (A, a click, a second tap, the action button). */
+  private choose() {
+    const row = this.rows[this.sel];
+    if (row?.cmd) this.send(row.cmd);
+  }
+  /** A tile or row: a mouse over it selects, a click does it; a finger's first tap selects, the second does it. */
+  private tile(i: number, cx: number, cy: number, w: number, h: number) {
+    this.hits.add(
+      cx,
+      cy,
+      w,
+      h,
+      (touch) => {
+        if (touch && this.sel !== i) this.sel = i;
+        else {
+          this.sel = i;
+          this.choose();
+        }
+      },
+      () => (this.sel = i),
+    );
+  }
+  /** A round button with a mark on it (✕, ▲, ▼). */
+  private button(mark: string, cx: number, cy: number, press: () => void, r = 14) {
+    this.g.circle(cx, cy, r).fill(0x50231a).stroke({ width: 2, color: 0xffd258 });
+    this.text(mark, cx, cy, r, 0xffedc5, 0.5);
+    this.hits.add(cx, cy, r * 2 + 12, r * 2 + 12, press);
+  }
+  /**
+   * The pointer, in screen units (the same as draw's screenW/screenH). `kind`:
+   * 'move' (a mouse moving) or 'down' (a press). Closes on a press outside the frame.
+   */
+  pointer(x: number, y: number, kind: 'move' | 'down', touch: boolean) {
+    if (!this.open) return;
+    const k = this.root.scale.x || 1;
+    if (this.hits.pointer(x / k, y / k, kind, touch) === 'close') this.close();
+  }
+  /** The mouse wheel: a row at a time. */
+  wheel(p: Entity, dy: number) {
+    this.key(p, dy > 0 ? 'down' : 'up');
   }
 
   key(p: Entity, k: string) {
@@ -105,8 +151,8 @@ export class ListMenu {
     else if (k === 'down') at = Math.min(pickable.length - 1, at + 1);
     this.sel = pickable[at];
     if (k === 'learn') {
-      const row = rows[this.sel];
-      if (row?.cmd) this.send(row.cmd);
+      this.rows = rows;
+      this.choose();
     }
   }
 
@@ -132,6 +178,7 @@ export class ListMenu {
     const x = (w - 708) / 2,
       y = (h - 512) / 2;
     const g = this.g.clear();
+    this.hits.frame = { x: x + 16, y: y + 8, w: 676, h: 480 };
     this.dim.clear().rect(0, 0, w, h).fill({ color: 0x23151c, alpha: 0.52 });
     this.under.begin();
     this.over.begin();
@@ -159,13 +206,15 @@ export class ListMenu {
           g.roundRect(cx - 43, cy - 41, 86, 82, 12)
             .fill(active ? 0x316f5a : 0x162f2c)
             .stroke({ width: active ? 3 : 1, color: active ? 0xffd258 : 0xab874d });
+          this.tile(rows.indexOf(item), cx, cy, 86, 82);
           this.over.image('box-' + item.model, cx, cy - 8, 60);
           this.text(item.label, cx, cy + 28, 12, cream, 0.5);
           if (item.count !== undefined) this.text(String(item.count), cx + 37, cy - 29, 13, cream, 1);
         });
       });
     } else this.text(this.spec?.status?.(p) ?? '', x + 354, y + 44, 15, cream, 0.5);
-    if (rows.length) this.text(this.sel + 1 + ' / ' + rows.length, x + 634, y + 44, 15, cream, 1);
+    this.button('✕', x + 648, y + 44, () => this.close());
+    if (rows.length) this.text(this.sel + 1 + ' / ' + rows.length, x + 618, y + 44, 15, cream, 1);
     else {
       this.over.image('box-chest0', x + 354, y + 189, 110);
       this.text('Your bag is empty', x + 354, y + 263, 19, cream, 0.5);
@@ -178,13 +227,17 @@ export class ListMenu {
         const cx = x + 99 + (j % COLS) * 102,
           cy = y + 121 + Math.floor(j / COLS) * 98;
         this.under.image(start + j === this.sel ? 'box-focus' : 'box-pocket', cx, cy);
+        this.tile(start + j, cx, cy, 98, 94);
         this.over.image('box-' + r.model, cx, cy - 12, craft ? 53 : 62);
         if (craft && r.slot && r.tier !== undefined) {
           // The world has one drop model per category. Add the slot mark and tier.
           this.over.icon(r.slot, cx - 32, cy + 4, 21);
-          for (let i = 0; i <= r.tier; i++) {
+          // Dots count the tier (a hat's: its level, 2 to 5).
+          const dots = r.tier + 1;
+          const shade = [0xf6aa69, 0xdef3ff, 0xffda45][Math.min(2, r.slot === 'hat' ? Math.floor((r.tier + 1) / 2) : r.tier)];
+          for (let i = 0; i < dots; i++) {
             g.circle(cx + 34, cy - 31 + i * 10, 4)
-              .fill([0xf6aa69, 0xdef3ff, 0xffda45][r.tier])
+              .fill(shade)
               .stroke({ width: 1, color: 0x633718 });
           }
         }
@@ -203,10 +256,23 @@ export class ListMenu {
       this.text(r.detail ?? '', x + 54, y + 420, 14, cream, 0, false);
       const detail = this.texts[this.used - 1];
       if (detail.width > 435) detail.scale.set(435 / detail.width);
-      if (r.action) this.text((r.cmd ? 'A · ' : '') + r.action, x + 579, y + 396, 16, 0xffdf77, 1);
-      if (r.warn) this.text(r.warn, x + 579, y + 420, 12, 0xffda92, 1);
+      if (r.action) {
+        if (r.cmd) {
+          // The action is a button: press it, or A.
+          g.roundRect(x + 478, y + 380, 176, 32, 10).fill(0x316f5a).stroke({ width: 2, color: 0xffd258 });
+          this.hits.add(x + 566, y + 396, 176, 40, () => this.choose());
+          this.text(r.action, x + 566, y + 396, 16, 0xffdf77, 0.5);
+        } else this.text(r.action, x + 654, y + 396, 16, 0xe6c1a9, 1);
+      }
+      if (r.warn) this.text(r.warn, x + 654, y + 424, 12, 0xffda92, 1);
     }
-    this.text('← ↑ ↓ →  Move     ·     K  Close', x + 354, y + 449, 13, cream, 0.5);
+    // More rows than fit: arrows to page through them (the keys and the wheel scroll too).
+    if (!shelves && rows.length > 3 * COLS) {
+      const page = (d: number) => (this.sel = Math.max(0, Math.min(rows.length - 1, this.sel + d * 3 * COLS)));
+      if (this.top > 0) this.button('▲', x + 676, y + 121, () => page(-1), 11);
+      if (start + 3 * COLS < rows.length) this.button('▼', x + 676, y + 317, () => page(1), 11);
+    }
+    this.text('← ↑ ↓ →  Move     ·     A  Choose     ·     K  Close     ·     or click / tap', x + 354, y + 449, 12, cream, 0.5);
     this.under.end();
     this.over.end();
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;
@@ -215,7 +281,8 @@ export class ListMenu {
   draw(p: Entity | undefined, screenW: number, screenH: number) {
     if (!this.open || !this.spec || !p) return;
     this.used = 0;
-    const rows = this.spec.rows(p);
+    const rows = (this.rows = this.spec.rows(p));
+    this.hits.begin();
     if (rows[this.sel]?.heading || this.sel >= rows.length) this.sel = rows.findIndex((r) => !r.heading);
     const k = Math.max(0.25, Math.min(2.2, Math.min(screenW / 900, screenH / 580)));
     this.root.scale.set(k);
@@ -237,6 +304,7 @@ export class ListMenu {
     const ox = (W - pw) / 2;
     const oy = Math.max(10, (H - ph) / 2);
     const g = this.g.clear();
+    this.hits.frame = { x: ox, y: oy, w: pw, h: ph };
     this.dim.clear().rect(0, 0, W, H).fill({ color: DARK, alpha: 0.5 });
     this.under.begin();
     this.over.begin();
@@ -253,6 +321,7 @@ export class ListMenu {
         return;
       }
       if (i === this.sel) this.under.panel('selected', ox + 14, y - 14, pw - 28, 28, 8);
+      this.tile(i, ox + pw / 2, y, pw - 28, RH);
       if (!this.over.icon(r.label, ox + 33, y)) icon(g, r.label, ox + 33, y);
       const ly = r.detail ? y - 5 : y;
       this.text(r.label, ox + 53, ly, 13, r.dim ? 0xabc9cf : 0xffffff, 0, false);
@@ -262,7 +331,8 @@ export class ListMenu {
     });
     if (this.top > 0) this.text('▲ more', ox + pw / 2, oy + 62, 10, 0xabc9cf, 0.5, false);
     if (this.top + fit < rows.length) this.text('▼ more', ox + pw / 2, oy + ph - 30, 10, 0xabc9cf, 0.5, false);
-    this.text('↑↓ move · A choose · K close', ox + pw - 22, oy + ph - 14, 11, 0xabc9cf, 1, false);
+    this.text('↑↓ move · A choose · K close · or click / tap', ox + pw - 22, oy + ph - 14, 11, 0xabc9cf, 1, false);
+    this.button('✕', ox + pw - 26, oy + 26, () => this.close(), 12);
     this.under.end();
     this.over.end();
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;

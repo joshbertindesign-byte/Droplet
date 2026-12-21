@@ -2,7 +2,7 @@ import { Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'p
 import type { SimEvent } from '../sim/events';
 import { OUTLINE } from './art';
 
-import sheet from '../assets/impacts.png';
+import sheet from '../assets/impacts.webp';
 import { COLORS } from '../game/combat';
 
 const frames: Texture[] = [];
