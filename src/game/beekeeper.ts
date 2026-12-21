@@ -24,6 +24,8 @@ import type { PlayerClass } from './player';
  * Out on the field a bee stings and blocks monsters that touch it, and anyone can
  * stand on it.
  */
+// Mead's hive extends 31.88 px either side of its origin.
+const HIVE_HALF_WIDTH = 32;
 export const HIVE_RX = 380;
 export const HIVE_RY = 300;
 export const HIVE_LEAVE = 3;
@@ -101,7 +103,9 @@ const onFloor = (p: Entity) => p.onGround && !!p.ground && !p.ground.ent;
 export type KeeperAct = 'hive' | 'take' | 'grab' | 'swoop' | 'still' | 'toss' | 'throw' | 'set' | 'fly' | 'none';
 
 /** What A would do right now. Used by the press itself and by the on-screen hint. */
-export function keeperTarget(w: World, p: Entity): { act: KeeperAct; bee?: number; label: string } {
+export function keeperTarget(w: World, p: Entity):
+  | { act: 'hive'; hiveX: number; label: string }
+  | { act: Exclude<KeeperAct, 'hive'>; bee?: number; label: string } {
   const d = p.data;
   const ax = d.inAx ?? 0;
   if (d.carry) {
@@ -113,7 +117,13 @@ export function keeperTarget(w: World, p: Entity): { act: KeeperAct; bee?: numbe
     return onFloor(p) ? { act: 'set', label: 'set down: patrols this platform' } : { act: 'fly', label: 'let go: flies this way' };
   }
   const hive = hiveOf(w, p);
-  if (!hive) return onFloor(p) ? { act: 'hive', label: 'place hive' } : { act: 'none', label: 'land to place the hive' };
+  if (!hive) {
+    if (!onFloor(p)) return { act: 'none', label: 'land to place the hive' };
+    const { x, w } = p.ground!;
+    if (w < 2 * HIVE_HALF_WIDTH) return { act: 'none', label: 'platform too narrow for the hive' };
+    const hiveX = clamp(p.x, x + HIVE_HALF_WIDTH, x + w - HIVE_HALF_WIDTH);
+    return { act: 'hive', hiveX, label: 'place hive' };
+  }
   let best: Entity | null = null;
   let bd = 80;
   for (const b of beesOf(w, p)) {
@@ -159,7 +169,7 @@ function keeperPress(w: World, p: Entity) {
   const t = keeperTarget(w, p);
   if (t.act === 'hive') {
     const pl = p.ground!;
-    const hive = w.add('hive', clamp(p.x, pl.x + 24, pl.x + pl.w - 24), pl.y, { hw: 30, h: 60, data: { owner: p.id, away: 0 } });
+    const hive = w.add('hive', t.hiveX, pl.y, { hw: HIVE_HALF_WIDTH, h: 60, data: { owner: p.id, away: 0 } });
     d.hive = hive.id;
     puff(w, hive.x, hive.y - 26);
     say(w, p, 'hive placed', COLORS.gold, 16);

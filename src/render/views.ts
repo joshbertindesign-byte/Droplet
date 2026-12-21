@@ -572,7 +572,7 @@ export class KeeperView implements View {
     const t = keeperTarget(this.w, p);
     const hive = hiveOf(this.w, p);
     if (t.act === 'hive' && p.ground) {
-      dashedEllipse(g, x, p.ground.y, HIVE_RX, HIVE_RY, 5);
+      dashedEllipse(g, t.hiveX, p.ground.y, HIVE_RX, HIVE_RY, 5);
       g.stroke({ width: 2, color: YELLOW, alpha: 0.45 });
     }
     if (t.act === 'grab') {

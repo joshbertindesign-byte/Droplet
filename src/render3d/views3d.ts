@@ -18,8 +18,7 @@ import { LAYERS, type LayerName, layerOf } from './layers';
  * 3D views of entities, by kind (an open table: a new kind registers its view
  * here). Each frame the 2D Pixi view syncs first (it still draws names, health
  * bars, warnings and aiming guides on the overlay), then the 3D view syncs: it
- * places its model, picks its animation from the simulation state, and hides the
- * 2D body it replaces.
+ * places its model and picks its animation from the simulation state.
  *
  * Coordinates: Three x = world x, Three y = -world y (world y grows downward).
  * Depth (z) only orders things front to back; the camera is orthographic, so
@@ -55,7 +54,7 @@ export type View3DFactory = (e: Entity, ctx: View3DContext) => View3D | undefine
 export const VIEWS3D: Record<string, View3DFactory> = {};
 /**
  * The model files a kind's 3D view needs. Models load on demand: the view isn't
- * made until these have arrived (the 2D drawing shows meanwhile), and things
+ * made until these have arrived, and things
  * coming into range get theirs fetched ahead of time.
  */
 export const NEEDS3D: Record<string, (e: Entity) => string[]> = {};
@@ -64,6 +63,30 @@ export const NEEDS3D: Record<string, (e: Entity) => string[]> = {};
 const hide = (...parts: any[]) => {
   for (const a of parts) if (a) a.renderable = false;
 };
+// Run before checking model readiness, including on the very first frame.
+// Leave Pixi transforms, health bars, range rings and attack warnings intact.
+export function hideModelArt(kind: string, v: any) {
+  switch (kind) {
+    case 'player': return hide(...v.inner.children.filter((o: any) => o.texture), v.wheel, v.cannon);
+    case 'npc':
+    case 'giver': return hide(v.outer, v.staff);
+    case 'zombie': return hide((v.base ?? v).inner, v.arms);
+    case 'golem': return hide(v.outer);
+    case 'boss':
+    case 'bee': return hide(v.body);
+    case 'bank': return hide(v.spot?.children?.[0]);
+    case 'door': return hide(v.g, v.glow);
+    case 'altar': return hide(v.stone);
+    case 'burrow': return hide(v.mound);
+    case 'crate': return hide(v.box);
+    case 'token': return hide(v.gem);
+    case 'hive': return hide(v.hive);
+    case 'rock': return hide(v.rock);
+    case 'ball': return hide(v.ball);
+    default: return hide(v.g);
+  }
+}
+
 const flashing = (e: Entity) => e.flash > 0 || (e.data.flash ?? 0) > 0;
 
 // ---------------------------------------------------------------- rigged base
@@ -209,8 +232,6 @@ export class DropletView extends RigView {
         if (id) request(id);
       }
     }
-    if (isPlayer) hide(...(v.inner?.children ?? []).filter((o: any) => o.texture), v.wheel, v.cannon);
-    else hide(v.outer, v.staff);
     this.obj.position.set(x, -y, isPlayer ? 340 : 0);
     this.obj.scale.x = e.face || 1;
     this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
@@ -376,7 +397,6 @@ class ZombieView3D extends RigView {
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
     const a = v.base ?? v;
-    hide(a.inner, v.arms);
     const d = e.data;
     const f = e.face || 1;
     this.obj.position.set(x, -y, e.heldBy ? 450 : 40);
@@ -469,7 +489,6 @@ class GolemView3D extends RigView {
     super(e.size > 1 ? 'quarry' : 'golem');
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
-    hide(v.outer);
     const d = e.data;
     this.obj.position.set(x, -y, 30);
     this.obj.scale.set((e.face || 1) * e.size, e.size, e.size);
@@ -494,7 +513,6 @@ class BatView3D extends RigView {
     super(e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat');
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
-    hide(v.g);
     this.obj.visible = v.g.visible;
     const d = e.data;
     const s = e.size / 0.8;
@@ -526,7 +544,6 @@ class BossView3D extends RigView {
     this.obj.add(this.rock);
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
-    hide(v.body);
     const d = e.data;
     const k = 4 * Math.abs(v.body.scale.x);
     this.obj.position.set(x, -(y - 56), 160);
@@ -564,7 +581,6 @@ class BeeView3D extends RigView {
     this.inner.rotation.y = BEE_REST;
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
-    hide(v.body);
     const d = e.data;
     this.obj.visible = d.mode !== 'home';
     this.obj.position.set(x, -v.body.y, e.heldBy ? 450 : 70);
@@ -803,8 +819,7 @@ class TreeView implements View3D {
     this.species = speciesFor(e.x * 0.37 + e.y);
     this.obj.rotation.y = ((e.x * 0.618 + e.y * 0.31) % 1) * Math.PI * 2;
   }
-  sync(e: Entity, v: any, x: number, y: number) {
-    hide(v.g);
+  sync(e: Entity, _v: any, x: number, y: number) {
     const s = Math.abs(e.data.s ?? 1);
     // Its layer's place, each tree a hair apart so overlapping ones don't flicker.
     this.obj.position.set(x, -y, LAYERS[this.layer].flatZ - (e.x % 7));
@@ -862,7 +877,6 @@ function writeOnModel(v: any, model: string) {
 const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
-  hide(v.g);
   let name = d.t;
   let sx = 1;
   let sy = 1;
@@ -882,20 +896,16 @@ const decorStill = still((e, v, x, y, T) => {
   return { name: model, x, y, scale, sx, sy, angle, standable, layer: layerOf(e) };
 });
 VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
-VIEWS3D.bank = still((e, v, x, y) => {
-  hide(v.spot?.children?.[0]);
+VIEWS3D.bank = still((e, _v, x, y) => {
   return { name: villageName('bank'), x, y, layer: layerOf(e) };
 });
-VIEWS3D.bench = still((e, v, x, y) => {
-  hide(v.g);
+VIEWS3D.bench = still((e, _v, x, y) => {
   return { name: villageName('bench'), x, y, layer: layerOf(e) };
 });
 VIEWS3D.door = still((e, v, x, y) => {
-  hide(v.g, v.glow);
   return { name: villageName(v.sealed?.visible ? 'sealed' : 'door'), x, y, layer: layerOf(e) };
 });
 VIEWS3D.altar = still((e, v, _x, y) => {
-  hide(v.stone);
   return { name: villageName('altar'), x: v.stone.x, y, layer: layerOf(e) };
 });
 /**
@@ -908,7 +918,6 @@ VIEWS3D.altar = still((e, v, _x, y) => {
  */
 const burrowFile = (d: any) => 'Hollow.' + (d.state === 'sealed' ? 'Sealed' : (d.rare ? 'Rare' : '') + (d.state === 'open' ? 'Open' : 'Rumble'));
 const burrowLook = (e: Entity, v: any, y: number): Look => {
-  hide(v.mound);
   const d = e.data;
   const sealed = d.state === 'sealed';
   let name = burrowFile(d);
@@ -931,8 +940,7 @@ class BurrowView3D extends ModelView {
   }
 }
 VIEWS3D.burrow = () => new BurrowView3D();
-VIEWS3D.crate = still((_e, v, x, y) => {
-  hide(v.box);
+VIEWS3D.crate = still((_e, _v, x, y) => {
   return { name: 'crate', x, y };
 });
 /**
@@ -949,18 +957,15 @@ export const PROP_LOOK = {
 };
 const side = (e: Entity) => (e.id % 2 ? 1 : -1);
 
-VIEWS3D.barrel = still((e, v, x, y, T) => {
-  hide(v.g);
+VIEWS3D.barrel = still((e, _v, x, y, T) => {
   const L = PROP_LOOK.barrel;
   const yaw = (L.sweep / 2) * Math.sin(((T + e.id * 1.7) * 2 * Math.PI) / L.period);
   return { name: 'barrel', x, y, scale: L.scale, yaw, pitch: L.pitch };
 });
-VIEWS3D.sack = still((_e, v, x, y) => {
-  hide(v.g);
+VIEWS3D.sack = still((_e, _v, x, y) => {
   return { name: 'sack', x, y };
 });
 VIEWS3D.token = still((_e, v, x, y) => {
-  hide(v.gem);
   return { name: 'token', x, y: y - 18, alpha: v.root.alpha };
 });
 /**
@@ -974,7 +979,6 @@ class ChestView implements View3D {
   private tier = -1;
   private leaving = 0;
   sync(e: Entity, v: any, x: number, y: number) {
-    hide(v.g);
     const tier = e.data.tier ?? 0;
     if (tier !== this.tier) {
       this.rig?.dispose();
@@ -1022,34 +1026,27 @@ class ChestView implements View3D {
 }
 VIEWS3D.chest = () => new ChestView();
 VIEWS3D.key = still((e, v, x) => {
-  hide(v.g);
   return { name: 'key' + e.data.tier, x, y: v.g.y, angle: -v.g.rotation, visible: v.g.visible };
 });
-VIEWS3D.pickup = still((e, v, x, y) => {
-  hide(v.g);
+VIEWS3D.pickup = still((e, _v, x, y) => {
   return { name: 'pickup' + e.data.k, x, y };
 });
 VIEWS3D.item = still((e, v, x, y) => {
-  hide(v.g);
   return { name: e.data.item?.type ?? 'equipment', x, y, scale: v.g.scale.x };
 });
 VIEWS3D.relic = still((e, v, x) => {
-  hide(v.g);
   return { name: e.data.relic, x, y: v.g.y, angle: -v.g.rotation, alpha: v.root.alpha, z: e.heldBy ? 450 : 40 };
 });
 VIEWS3D.rubble = still((_e, v, x, y) => {
-  hide(v.g);
   const name = villageName('rubble');
   return { name, x, y, scale: name === 'rubble' ? 1.55 : 1, alpha: v.g.alpha };
 });
 
 // Props from the motion library.
-VIEWS3D.hive = still((e, v, x, y) => {
-  hide(v.hive);
+VIEWS3D.hive = still((e, _v, x, y) => {
   return { name: 'hive', x, y, layer: layerOf(e) };
 });
-VIEWS3D.rock = still((_e, v, x, y) => {
-  hide(v.rock);
+VIEWS3D.rock = still((_e, _v, x, y) => {
   return { name: 'boulder', x, y: y - 19 };
 });
 /**
@@ -1067,7 +1064,6 @@ class ShieldView implements View3D {
     this.obj.rotation.order = 'ZYX';
   }
   sync(e: Entity, v: any, x: number, y: number) {
-    hide(v.g);
     const d = e.data;
     const r = this.obj.rotation;
     let up = 33;
@@ -1103,7 +1099,6 @@ function ballModel(e: Entity) {
   return d.grape ? 'grape' : d.spikes ? 'spiked' : d.hot ? 'hot' : d.shadow ? 'shadow' : 'ball';
 }
 VIEWS3D.ball = still((e, v, x, y) => {
-  hide(v.ball);
   const d = e.data;
   return {
     name: ballModel(e),
@@ -1118,6 +1113,9 @@ VIEWS3D.ball = still((e, v, x, y) => {
 });
 
 // ---------------------------------------------------------------- which models each view needs
+
+// These can appear on the first input, before proximity prefetch sees them.
+export const DEPLOYABLE_MODELS = ['hive', 'bee', 'ball', 'grape', 'spiked', 'hot', 'shadow'];
 
 /** What a droplet of this class needs: the shared body, its costume, and the pirate's cannon. */
 export const dropletNeeds = (cls: string) => [BODY, ...equipmentFiles(wornBy(cls)), ...(cls === 'pirate' ? ['cannon'] : [])];
@@ -1151,8 +1149,7 @@ NEEDS3D.sack = () => ['sack'];
 
 /**
  * Loot can drop anywhere, the moment something dies: these load in the
- * background right after the game starts, so a chest, key or pickup is never
- * first seen as its 2D drawing.
+ * background right after the game starts so drops appear immediately.
  */
 export const LOOT_MODELS = ['chest0', 'chest1', 'chest2', 'key0', 'key1', 'key2', 'pickup0', 'pickup1', 'pickup2', 'sack', 'token', 'attachment', 'hat', 'equipment'];
 

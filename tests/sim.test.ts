@@ -308,6 +308,26 @@ describe('beekeeper', () => {
     return { w, p };
   }
 
+  it.each([[400, 432], [640, 608]])('keeps the hive and preview inside the ledge at x=%i', (x, center) => {
+    const w = beeWorld();
+    const p = makePlayer(w, x, 160, 'bee');
+    run(w, 2);
+    expect(keeperTarget(w, p)).toMatchObject({ act: 'hive', hiveX: center });
+    step(w, p.id, {}, { action: true });
+    expect(w.get(p.data.hive)).toMatchObject({ x: center, y: 160, hw: 32 });
+    expect(keeperTarget(w, p).act).toBe('take');
+  });
+
+  it('requires enough room for the full hive', () => {
+    const { w, p } = keeper();
+    p.ground = { ...p.ground!, x: 300, w: 63 };
+    expect(keeperTarget(w, p).act).toBe('none');
+    step(w, p.id, {}, { action: true });
+    expect(w.ents.some(e => e.kind === 'hive')).toBe(false);
+    p.ground = { ...p.ground!, x: 300, w: 64 };
+    expect(keeperTarget(w, p)).toMatchObject({ act: 'hive', hiveX: 332 });
+  });
+
   it('places a hive, takes a bee, sets it down to patrol', () => {
     const { w, p } = keeper();
     step(w, p.id, {}, { action: true });
