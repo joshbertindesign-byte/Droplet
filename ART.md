@@ -98,6 +98,7 @@ Measured on an emulated phone (844×390 screen, 3× density) in Dewdrop Village:
 Simulation timing is the authority: clips follow what the sim is doing and never delay it.
 
 - **Droplets:** Knockout when down, Hurt when hit. One-shots for moments: luchador Throw / TossUp / Chop / Slam / Signature, pirate Fire / Lob / Skim / FireDown (Through the Deck), beekeeper PlaceHive / LiftHive / Grab / SetBee / Release / SendDown / Throw / TossUp / BeeRecall (calling the bees home), Land on hard landings. Holds: Grab / Carry, Dive, Charge (posed by charge time), Recall (Call of Iron), Ride (on a ball), Dash. Then Jump / Fall / Run / Idle. Elder Drip waves when you walk up.
+- **Hands full:** a droplet holding something (a grabbed monster, a bee, a chest or relic) skips the hard-landing clip (Land drops the arms) and keeps its holding pose.
 - **Zombies:** Held, Thrown, WindUp, Lunge, Recover, Hit, Walk, Idle; brute Lift and Hurl; shieldbearer Guard, Plant, Retrieve.
 - **Corpses (every monster, one standard change):** a monster keeps its own model when it dies. `Rig.corpse(k)` (rig.ts) drains its colours toward grey, cools and darkens them (k from 0 to 1, eased in over a quarter second); a limp body plays Held in a luchador's hands, Thrown in the air and its Defeat clip where it lands; one that bursts plays Defeat with the same look as it fades. Bats and the boss take the same look. A new monster gets it for free by being a rig.
 - **Golems:** Hop, Down, WindUp, Slam, Walk, Idle.
