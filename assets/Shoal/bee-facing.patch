@@ -1,0 +1,37 @@
+--- a/src/render3d/views3d.ts
++++ b/src/render3d/views3d.ts
+@@ -475,13 +475,15 @@
+ // ---------------------------------------------------------------- the beekeeper's bees
+ 
+ /** How far an attacking bee turns from facing you to side-on (radians). */
+-const BEE_PROFILE = 0.95;
++const BEE_REST = 0.99;
++const BEE_PROFILE = 1.28;
+ 
+ class BeeView3D extends RigView {
+   private hits = 0;
+   private angle = 0;
+   constructor() {
+     super('bee');
++    this.inner.rotation.y = BEE_REST;
+   }
+   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
+     hide(v.body);
+@@ -493,7 +495,7 @@
+     // Thrown, tossed or swooping, a bee is an attacker: it turns side-on (face
+     // first, stinger behind), points along its flight, holds its dive pose and
+     // jabs (Sting) each time it hits something. It never tumbles like a thrown
+-    // body. Settled again, it turns back to face you.
++    // body. Settled again, it returns to a three-quarter view.
+     const attacking = !e.heldBy && (d.mode === 'thrown' || d.mode === 'swoop');
+     let face = d.dir || e.face || 1;
+     let target = 0;
+@@ -512,7 +514,7 @@
+     // Turn smoothly toward the flight path (and back to level after).
+     const ease = Math.min(1, dt * 18);
+     this.angle += (target - this.angle) * ease;
+-    this.inner.rotation.y += ((attacking ? BEE_PROFILE : 0) - this.inner.rotation.y) * ease;
++    this.inner.rotation.y += ((attacking ? BEE_PROFILE : BEE_REST) - this.inner.rotation.y) * ease;
+     this.obj.scale.set(face, 1, 1);
+     this.obj.rotation.z = this.angle;
+     r.glow(flashing(e) ? 0xffffff : 0);
