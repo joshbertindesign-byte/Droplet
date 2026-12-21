@@ -9,6 +9,7 @@ import { CameraPanel } from './client/camerapanel';
 import { createGame } from './game';
 import { spawn } from './game/registry';
 import { loadArt } from './render/art';
+import { loadEffects } from './render/fx';
 import { Renderer } from './render/renderer';
 import { World } from './sim/world';
 import { MENUS } from './render/menus';
@@ -49,7 +50,7 @@ async function boot() {
   const total = start.length + 3;
   const step = <T>(p: Promise<T>) => p.then((v) => (loading.set(++done / total), v));
   loading.set(0);
-  const [art] = await Promise.all([step(loadArt()), step(loadSky()), loadModels(start, () => loading.set(++done / total)), step(loadUiArt())]);
+  const [art] = await Promise.all([step(Promise.all([loadArt(), loadEffects()]).then(([art]) => art)), step(loadSky()), loadModels(start, () => loading.set(++done / total)), step(loadUiArt())]);
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);

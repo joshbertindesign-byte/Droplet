@@ -1,8 +1,35 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import type { SimEvent } from '../sim/events';
 import { OUTLINE } from './art';
 
+import sheet from '../assets/impacts.png';
+import { COLORS } from '../game/combat';
+
+const frames: Texture[] = [];
+export async function loadEffects() {
+  const atlas = await Assets.load<Texture>(sheet);
+  for (let i = 0; i < 6; i++) {
+    frames[i] = new Texture({
+      source: atlas.source,
+      frame: new Rectangle((i % 3) * 512, Math.floor(i / 3) * 512, 512, 512),
+    });
+  }
+}
+
+enum Art { Hit, Wave, Water, Chip, Spark, Pearl }
+
+// Splat events carry a material color. Keep custom colors on the neutral pearl.
+function material(color: number) {
+  switch (color) {
+    case COLORS.water: case COLORS.cyan: case 0x58b6f0: return Art.Water;
+    case COLORS.stone: case COLORS.wood: case 0x8d93a6: case 0x8a7f9e: return Art.Chip;
+    case COLORS.gold: case 0xfff1a0: case 0xffd27a: return Art.Spark;
+    default: return Art.Pearl;
+  }
+}
+
 interface Particle {
+  art: Art;
   x: number;
   y: number;
   vx: number;
@@ -36,7 +63,21 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export class Fx {
   under = new Graphics(); // puddles, below entities
   over = new Container(); // particles, rings, text, above entities
-  private g = new Graphics();
+  private effects = new Container();
+  private used = 0;
+
+  private draw(art: Art, x: number, y: number, size: number, angle: number, alpha: number, tint = 0xffffff) {
+    const sprite = (this.effects.children[this.used++] as Sprite | undefined) ?? this.effects.addChild(new Sprite());
+    sprite.visible = true;
+    sprite.texture = frames[art];
+    if (art === Art.Hit) sprite.anchor.set(0.30, 0.63);
+    else sprite.anchor.set(0.5);
+    sprite.position.set(x, y);
+    sprite.scale.set(size / 512);
+    sprite.rotation = angle;
+    sprite.alpha = alpha;
+    sprite.tint = tint;
+  }
   private parts: Particle[] = [];
   private rings: Ring[] = [];
   private puddles: Puddle[] = [];
@@ -45,14 +86,14 @@ export class Fx {
   shake = 0;
 
   constructor() {
-    this.over.addChild(this.g);
+    this.over.addChild(this.effects);
   }
 
   add(ev: SimEvent) {
     switch (ev.t) {
       case 'splat':
         for (let i = 0; i < ev.n; i++)
-          this.parts.push({ x: ev.x, y: ev.y, vx: rnd(-220, 220), vy: rnd(-380, -60), t: 0, col: ev.color, r: rnd(3, 7) });
+          this.parts.push({ art: material(ev.color), x: ev.x, y: ev.y, vx: rnd(-220, 220), vy: rnd(-380, -60), t: 0, col: ev.color, r: rnd(3, 7) });
         break;
       case 'ring':
         this.rings.push({ x: ev.x, y: ev.y, r: ev.r, t: 0, col: ev.color });
@@ -117,13 +158,21 @@ export class Fx {
     for (const p of this.puddles)
       u.ellipse(p.x, p.y + 2, 26 * Math.min(1, p.t * 4), 4).fill({ color: 0x378a6d, alpha: Math.min(0.8, (6 - p.t) / 2) });
 
-    const g = this.g.clear();
+    this.used = 0;
     for (const q of this.parts) {
-      const r = q.r * (1 - q.t / 0.7) + 1;
-      g.circle(q.x, q.y, r).fill(q.col);
-      g.ellipse(q.x - r * 0.25, q.y - r * 0.35, r * 0.36, r * 0.18).fill({ color: 0xffffff, alpha: 0.74 });
+      const age = q.t / 0.7;
+      const size = (q.r * (1 - age) + 1) * 3.4;
+      const spin = q.art === Art.Chip || q.art === Art.Spark;
+      const angle = spin ? q.vx * q.t * 0.05 : Math.atan2(q.vy, q.vx) + Math.PI / 4;
+      const tint = q.art === Art.Pearl || q.col === COLORS.wood ? q.col : 0xffffff;
+      this.draw(q.art, q.x, q.y, size, angle, Math.min(1, 5 * (1 - age)), tint);
     }
-    for (const r of this.rings)
-      g.circle(r.x, r.y, r.r * (0.3 + (0.7 * r.t) / 0.35)).stroke({ width: 6, color: r.col, alpha: 1 - r.t / 0.35 });
+    for (const r of this.rings) {
+      const age = r.t / 0.35;
+      const radius = r.r * (0.3 + 0.7 * age);
+      this.draw(Art.Wave, r.x, r.y, radius * 2.38, age * 0.5, 1 - age, r.col);
+      if (age < 0.45) this.draw(Art.Hit, r.x, r.y, Math.min(120, r.r) * (0.8 + age), 0, 1 - age / 0.45);
+    }
+    for (let i = this.used; i < this.effects.children.length; i++) this.effects.children[i].visible = false;
   }
 }
