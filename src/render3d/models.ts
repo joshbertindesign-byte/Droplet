@@ -98,8 +98,7 @@ for (const t of [0, 1, 2]) CLIPS['chest' + t] = { Open: { duration: 0.38, loop: 
 /**
  * Models load when they're needed, not all up front: the game starts with the
  * player rigs and whatever is around the starting spot, then fetches the rest as
- * you get near (see Scene3D.prefetch). Until a model arrives, the thing it's for
- * shows its 2D drawing.
+ * you get near (see Scene3D.prefetch).
  */
 const loader = new GLTFLoader();
 const pending = new Map<string, Promise<void>>();

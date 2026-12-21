@@ -15,7 +15,7 @@ import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
 import { TerrainCards } from './terrain';
-import { needsIn, NEEDS3D, ROOF, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { hideModelArt, needsIn, NEEDS3D, ROOF, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
 import { groveLoaded, groveTree, SPECIES, speciesFor, wantGrove } from './grove';
 import { chooseLevel, GROVE_DETAIL } from './lod';
 import { MODELS, modelCounts, ready, request } from './models';
@@ -378,6 +378,7 @@ export class Scene3D {
   sync(e: Entity, v2d: unknown, x: number, y: number, T: number, dt: number) {
     const make = VIEWS3D[e.kind];
     if (!make) return;
+    hideModelArt(e.kind, v2d);
     // A droplet that changes class gets a new model.
     const key = e.kind + ':' + (e.data.cls ?? '');
     let slot = this.views.get(e.id);
@@ -386,7 +387,6 @@ export class Scene3D {
       slot = undefined;
     }
     if (!slot) {
-      // Its models still loading: leave the 2D drawing up for now.
       const needs = NEEDS3D[e.kind]?.(e) ?? [];
       if (!needs.every(ready)) {
         for (const n of needs) request(n);

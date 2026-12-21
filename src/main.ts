@@ -1,6 +1,7 @@
 import { loadSky } from './render3d/sky3d';
 import { loadModels, request } from './render3d/models';
-import { dropletNeeds, LOOT_MODELS, needsIn } from './render3d/views3d';
+import { SPIKE_MODELS } from './render3d/spikes3d';
+import { DEPLOYABLE_MODELS, dropletNeeds, LOOT_MODELS, needsIn } from './render3d/views3d';
 import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
@@ -41,11 +42,9 @@ async function boot() {
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
   const { world, playerId } = createGame(Date.now() >>> 0);
-  // Only what the start needs: the droplet body and all three classes' costumes
-  // (you can switch any time), and the models of whatever is around the starting
-  // spot. The rest loads as you get near it.
+  // Classes can switch and deploy instantly. Load their props and hazards before play.
   const me = world.get(playerId)!;
-  const start = [...new Set([...['lucha', 'pirate', 'bee'].flatMap(dropletNeeds), ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
+  const start = [...new Set([...['lucha', 'pirate', 'bee'].flatMap(dropletNeeds), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
   // Progress: each start model counts one, and the 2D art, sky and UI art one each.
   let done = 0;
   const total = start.length + 3;
