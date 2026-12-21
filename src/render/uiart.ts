@@ -9,7 +9,7 @@ import { Assets, Container, NineSliceSprite, Sprite, type Texture } from 'pixi.j
  * A Deck is a pool of sprites redrawn every frame, the way the menus already
  * redraw their Graphics: call begin(), place what's needed, then end().
  */
-const URLS = import.meta.glob(['../../assets/droplet-motion/{UI,Keyring}/*.png', '../assets/inventory/*.png'], {
+const URLS = import.meta.glob(['../../assets/droplet-motion/{UI,Keyring}/*.png', '../assets/inventory/*.{png,webp}'], {
   query: '?url',
   import: 'default',
   eager: true,
@@ -20,7 +20,7 @@ export async function loadUiArt() {
   await Promise.all(
     Object.entries(URLS).map(async ([path, url]) => {
       const folder = path.includes('/inventory/') ? 'box-' : path.includes('/Keyring/') ? 'ring-' : '';
-      TEX[folder + path.split('/').pop()!.replace('.png', '')] = await Assets.load(url);
+      TEX[folder + path.split('/').pop()!.replace(/\.(png|webp)$/, '')] = await Assets.load(url);
     }),
   );
 }

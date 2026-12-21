@@ -3,6 +3,7 @@ import type { Entity } from '../sim/entity';
 import { CLASSES } from '../game/player';
 import { findSkill, gateOf, pointsLeft, rankOf, SKILL_TREES, skillState, type Skill, type SkillPath } from '../game/skills';
 import { icon } from './enamel';
+import { Hits } from './hits';
 import { Deck } from './uiart';
 
 const DARK = 0x261a16;
@@ -11,6 +12,7 @@ const FONT = 'system-ui, sans-serif';
 /**
  * The skill tree screen. K (or the gamepad Start button) opens it. Arrows / D-pad
  * move, A (X on a pad) learns a rank, S (Y) takes one back, K / Esc (B) closes.
+ * A mouse or a finger works too (hits.ts): press a skill, Learn, Take back or ✕.
  * It only sends commands; the simulation decides what's allowed.
  */
 export class SkillPanel {
@@ -23,6 +25,7 @@ export class SkillPanel {
   private texts: Text[] = [];
   private used = 0;
   private sel = { path: 0, row: 0, col: 0 };
+  private hits = new Hits();
   /** Set by main.ts: queues a command for the next tick. */
   send: (cmd: string) => void = () => {};
 
@@ -34,6 +37,26 @@ export class SkillPanel {
   toggle() {
     this.open = !this.open;
     this.root.visible = this.open;
+  }
+
+  /** The pointer, in screen units. `kind`: 'move' (a mouse moving) or 'down' (a press). A press outside the frame closes. */
+  pointer(x: number, y: number, kind: 'move' | 'down', touch: boolean) {
+    if (!this.open) return;
+    const k = this.root.scale.x || 1;
+    if (this.hits.pointer(x / k, y / k, kind, touch) === 'close') this.toggle();
+  }
+  /** The mouse wheel: up and down the path. */
+  wheel(p: Entity, dy: number) {
+    this.key(p, dy > 0 ? 'down' : 'up');
+  }
+  /** A pressable button with a word on it. */
+  private button(label: string, cx: number, cy: number, w: number, on: boolean, press: () => void) {
+    this.g
+      .roundRect(cx - w / 2, cy - 13, w, 26, 9)
+      .fill(on ? 0x316f5a : 0x4a3a30)
+      .stroke({ width: 2, color: on ? 0xffd258 : 0x8a7560 });
+    this.text(label, cx, cy, 12, on ? 0xffdf77 : 0xbfa98f);
+    this.hits.add(cx, cy, w + 8, 36, press);
   }
 
   private paths(p: Entity): SkillPath[] {
@@ -102,6 +125,7 @@ export class SkillPanel {
   draw(p: Entity | undefined, screenW: number, screenH: number) {
     if (!this.open || !p) return;
     this.used = 0;
+    this.hits.begin();
     const g = this.g.clear();
     const k = Math.max(0.25, Math.min(2.2, Math.min(screenW / 976, screenH / 600)));
     this.root.scale.set(k);
@@ -112,6 +136,7 @@ export class SkillPanel {
     const ph = 526;
     const ox = (W - pw) / 2;
     const oy = (H - ph) / 2;
+    this.hits.frame = { x: ox - 60, y: oy - 10, w: pw + 120, h: ph + 30 };
     this.under.begin();
     this.over.begin();
     const garden = this.under.image('box-garden', W / 2, H / 2);
@@ -122,7 +147,7 @@ export class SkillPanel {
 
     const clsName = CLASSES[p.data.cls]?.name ?? p.data.cls;
     this.text(`${clsName} skills`, ox + 42, oy + 46, 20, 0xffffff, 0, '900');
-    this.text(`${pointsLeft(p)} points to spend (test points)`, ox + pw - 42, oy + 46, 13, 0xffd84a, 1);
+    this.text(`${pointsLeft(p)} points to spend (test points)`, ox + pw - 38, oy + 46, 13, 0xffd84a, 1);
     const paths = this.paths(p);
     if (paths.some((pa) => pa.skills.some((s) => !s.real)))
       this.text('Green dots mark playable skills. Others are previews.', ox + 42, oy + 76, 11, 0xead2ae, 0);
@@ -159,6 +184,20 @@ export class SkillPanel {
         const st = skillState(p, s.id);
         const r = rankOf(p, s.id);
         const isSel = pi === this.sel.path && this.selected(p) === s;
+        // A mouse over a skill selects it and a click learns it; a finger's first tap selects, the second learns.
+        const pick = () => (this.sel = { path: pi, row: s.row, col: s.col });
+        this.hits.add(
+          x,
+          y,
+          nodeW + 8,
+          nodeH + 8,
+          (touch) => {
+            const was = isSel;
+            pick();
+            if (!touch || was) this.send(`learn:${s.id}`);
+          },
+          pick,
+        );
         if (isSel) g.roundRect(x - nodeW / 2 - 5, y - nodeH / 2 - 5, nodeW + 10, nodeH + 10, 10).stroke({ width: 3, color: 0xffc456 });
         this.under.image(r > 0 ? 'box-bloom' : st === 'available' ? 'box-bud' : 'box-seed', x, y);
         this.text(s.name, x, y - 8, 12, st === 'locked' && r === 0 ? 0xead2ae : 0xffffff);
@@ -183,12 +222,21 @@ export class SkillPanel {
               ? ` · needs ${need} points above it in this path${s.requires?.length ? ' and the skill above' : ''}`
               : ' · needs the skill above'
           : '';
-      this.text(`${s.name}${s.real ? '  (real)' : ''}  ·  rank ${rankOf(p, s.id)} of ${s.ranks}${why}`, ox + 10, by - 4, 13, 0xffffff, 0);
+      const title = this.text(`${s.name}${s.real ? '  (real)' : ''}  ·  rank ${rankOf(p, s.id)} of ${s.ranks}${why}`, ox + 10, by - 4, 13, 0xffffff, 0);
+      if (title.width > 520) title.scale.set(520 / title.width);
+      // Learn and Take back as buttons (A and S on the keys).
+      const r = rankOf(p, s.id);
+      this.button('Learn', ox + pw - 150, by - 4, 70, st === 'available' && r < s.ranks, () => this.send(`learn:${s.id}`));
+      this.button('Take back', ox + pw - 62, by - 4, 90, r > 0, () => this.send(`forget:${s.id}`));
       const description = this.text(s.desc, ox + 10, by + 15, 12, 0xe1f7a6, 0, '400');
       description.scale.set(1);
       if (description.width > 655) description.scale.set(655 / description.width);
     }
-    this.text('arrows move · A learn · S take back · K close', ox + pw - 42, oy + ph - 48, 11, 0xead2ae, 1, '400');
+    this.text('arrows move · A learn · S take back · K close · or click / tap', ox + pw - 42, oy + ph - 48, 11, 0xead2ae, 1, '400');
+    // Close, by the points.
+    g.circle(ox + pw - 14, oy + 46, 13).fill(0x50231a).stroke({ width: 2, color: 0xffd258 });
+    this.text('✕', ox + pw - 14, oy + 46, 13, 0xffedc5);
+    this.hits.add(ox + pw - 14, oy + 46, 38, 38, () => this.toggle());
     this.under.end();
     this.over.end();
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;

@@ -45,6 +45,8 @@ try {
       Tributary: ['key0', 'key1', 'key2', 'attachment', 'equipment', 'hat'],
       Eddy: ['pickup0', 'pickup1', 'pickup2'],
       Headgear: ['beekeeper', 'pirate', 'luchador'],
+      // The class hats, five levels each (the inventory and workbench show the hat itself).
+      Regalia: ['pirate', 'bee', 'lucha'].flatMap((c) => [1, 2, 3, 4, 5].map((n) => c + n)),
       'droplet-models/Props': ['chest0', 'chest1', 'chest2'],
     })) {
       for (const name of names) {

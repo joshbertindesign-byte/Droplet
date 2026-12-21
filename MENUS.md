@@ -22,6 +22,26 @@ Open the local URL printed by Vite. Use arrows or the D-pad to move and A to con
 | Workbench | F at a town workbench with free hands | The header counts common, uncommon and rare drops. Small dots indicate gear tier. Move down past the third row to reveal more recipes. Check costs and level warnings before crafting. |
 | Bank | F at the counter with free hands | Move between chest, carried key and stored key shelves. Carry a chest to the counter and press F to deposit it. After withdrawal use down + F to open it on the ground. |
 
+## Mouse, touch and pen
+
+Every menu also works with a pointer, beside the keys and gamepad (`src/render/hits.ts`, `src/client/menupointer.ts`):
+
+- A mouse highlights what it's over; a click does it (craft, wear, take out, learn). The wheel scrolls.
+- A finger's first tap picks a tile so you can read about it; a second tap, or the action button under the grid, does it.
+- ✕ closes, as does a press outside the frame. ▲ ▼ page through a long grid.
+- The skill garden has Learn and Take back buttons.
+- Mouse players get Bag and Skills buttons beside Camera; touch players use Gear and Skills in the touch controls.
+
+A menu lists what can be pressed as it draws (`hits.add(...)`), so a new menu or tile gets pointer control by adding its rectangle. The selection is shared with the keys.
+
+## Class hats
+
+Each of the 15 class hats has its own thumbnail (`pirate1.png` … `lucha5.png`, baked from `assets/Regalia`); a hat item shows its `look`, and hat recipes count up the hat ladder (levels 2 to 5).
+
+## Download size
+
+The four frames and the impact sheet are stored as WebP (7.4 MB of PNG to 0.75 MB). After regenerating art, run `python3 assets/webp-menus.py` (needs Pillow) to convert the new PNGs.
+
 ## Integrate or extend
 
 - Keep the checked-in files in `src/assets/inventory/`. Vite imports the PNGs through `src/render/uiart.ts`. The existing UI loader registers each filename under the `box-` prefix. Live text, counts and highlights remain in Pixi.

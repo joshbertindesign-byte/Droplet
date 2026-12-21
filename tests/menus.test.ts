@@ -20,7 +20,7 @@ it('stacks only carried items and keeps bag indices independent of stack count',
   const hat = makeGear(0, 'hat', 'pirate');
   p.data.bag = [hat];
   const rows = MENUS.gear.rows(p);
-  expect(rows.map((r) => r.model)).toEqual(['key2', 'pickup1', 'pirate']);
+  expect(rows.map((r) => r.model)).toEqual(['key2', 'pickup1', 'pirate1']); // a hat shows itself
   expect(rows[0].count).toBe(2);
   expect(rows[2].cmd).toBe('gear:wear:0');
   p.data.equip = { 'pirate:hat': hat };
@@ -40,6 +40,7 @@ it('enables workbench commands only for affordable recipes', () => {
   p.data.ing = [20, 4, 0];
   rows = MENUS.craft.rows(p);
   expect(rows.find((r) => r.slot === 'hat')?.cmd).toBe('craft:1:hat');
+  expect(rows.filter((r) => r.slot === 'hat').map((r) => r.model)).toEqual(['pirate2', 'pirate3', 'pirate4', 'pirate5']);
 });
 
 it('keeps bank shelf actions tied to chest and key positions', () => {

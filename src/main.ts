@@ -6,6 +6,7 @@ import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
 import { lockPage, TouchControls } from './client/touch';
 import { CameraPanel } from './client/camerapanel';
+import { menuPointer } from './client/menupointer';
 import { createGame } from './game';
 import { spawn } from './game/registry';
 import { loadArt } from './render/art';
@@ -92,6 +93,23 @@ async function boot() {
       : null;
   };
 
+  // Mouse, touch and pen in the menus (and Bag / Skills buttons for mouse players).
+  const self = () => world.get(playerId);
+  menuPointer(
+    app.canvas,
+    () =>
+      menu.open
+        ? { open: true, pointer: (x, y, kind, touch) => menu.pointer(x, y, kind, touch), wheel: (dy) => self() && menu.wheel(self()!, dy) }
+        : panel.open
+          ? { open: true, pointer: (x, y, kind, touch) => panel.pointer(x, y, kind, touch), wheel: (dy) => self() && panel.wheel(self()!, dy) }
+          : undefined,
+    () => {
+      // A press closed it: keys go back to the game.
+      if (!menu.open && !panel.open) input.menu = null;
+    },
+    { bag: () => input.onGear(), skills: () => input.onSkills() },
+  );
+
   // Fixed 60 Hz simulation, drawn at whatever rate the screen runs.
   const STEP = World.DT;
   /**
@@ -130,6 +148,7 @@ async function boot() {
     if (steps) simMs = (performance.now() - t0) / steps;
     const me = world.get(playerId);
     if (me) touch.update(me.data.cls);
+    document.documentElement.classList.toggle('inmenu', menu.open || panel.open);
     renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
     // A few frames in (the first ones compile shaders), the loading screen fades away,
     // and the loot models start loading in the background.
