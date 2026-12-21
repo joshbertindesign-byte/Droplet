@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type Texture } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cover, scatter } from '../kits/sedge/cover.js';
 import { finish, group, kit } from '../basin/tools.js';
@@ -53,7 +53,21 @@ export const DEPTH = {
    * the far row. So the playable plane is always the crispest thing on screen.
    * The Haze setting scales it (length / setting).
    */
-  haze: { start: 30, length: 1800, outdoor: 0xa8cfd0, cave: 0x1c1a42 },
+  haze: { start: 30, length: 1800, outdoor: 0xb7d8de, cave: 0x26306a },
+  /**
+   * Distance blur (post.ts): sharp up to `focus` behind the activity plane
+   * (doors, burrows, lamps), then softening until fully blurred `range`
+   * further back (the far row): about a fifth at the trees beside the path,
+   * half at the back rows. The Distance blur setting scales it.
+   */
+  blur: { focus: 40, range: 1000 },
+  /**
+   * A curtain of haze standing at the far ground's back edge: haze-coloured at
+   * the bottom, clearing upwards over `height`, and fading out over `ends` past each end of its run. Where the 3D world ends the sky
+   * just above it is hazy too, so the edge melts into the backdrop instead of
+   * cutting across it. Outdoors only (in caves the painted wall is the distance).
+   */
+  horizon: { height: 420, alpha: 0.75, curve: 1.6, ends: 600 },
   /**
    * The ground in front of the path (Activity plane setting): its top and its
    * sides, by the kind of ground. The top matches the deck's front colour, so
@@ -295,6 +309,45 @@ export function mergeStatic(root: Object3D): Group {
 }
 
 /**
+ * The horizon's haze curtain (DEPTH.horizon): a strip for each far-ground run,
+ * standing just in front of its back edge, from below its top up through
+ * `height`, and fading out over `ends` past each end of the run, so
+ * strips side by side blend and none ends in a line. x, w: the run; y: its far
+ * ground's top (down positive); z: how far back its edge is.
+ */
+export function horizonCurtain(runs: { x: number; w: number; y: number; z: number }[]): Mesh {
+  const { height, alpha, curve, ends } = DEPTH.horizon;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const index: number[] = [];
+  const c = new Color(DEPTH.haze.outdoor);
+  for (const r of runs) {
+    const rows: [number, number][] = [[r.y + 300, alpha]];
+    for (let i = 0; i <= 6; i++) rows.push([r.y - (i / 6) * height, alpha * (1 - i / 6) ** curve]);
+    const cols: [number, number][] = [[r.x - ends, 0], [r.x, 1], [r.x + r.w, 1], [r.x + r.w + ends, 0]];
+    const base = pos.length / 3;
+    rows.forEach(([y, a], i) => {
+      for (const [x, k] of cols) {
+        pos.push(x, -y, -r.z + 2);
+        col.push(c.r, c.g, c.b, a * k);
+      }
+      if (i)
+        for (let j = 0; j < 3; j++) {
+          const q = base + (i - 1) * 4 + j;
+          index.push(q, q + 1, q + 5, q, q + 5, q + 4);
+        }
+    });
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 4));
+  g.setIndex(index);
+  const m = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  m.name = 'horizon';
+  return m;
+}
+
+/**
  * Everything the depth view adds for one room: the deck, background rows and
  * foreground clumps. Built once per room, merged into as few meshes as possible.
  */
@@ -366,6 +419,7 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
   // (not in caves: there the painted cave wall is the distance).
   if (art && !cave) {
     const far = new Group();
+    const edges: { x: number; w: number; y: number; z: number }[] = [];
     for (const s of wide) {
       const kind = cave ? 'cave' : deckKind(s);
       // From just behind where the ground under the path ends, back past the far row:
@@ -374,8 +428,10 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
       const g = art.ground(s.w, 400, 0, Math.max(560, -DEPTH.farRow.z1 + 100 - front), kind, s.x);
       g.position.set(s.x, -(s.y + (DEPTH.farRow.drop ?? 0)), -front);
       far.add(g);
+      edges.push({ x: s.x, w: s.w, y: s.y + (DEPTH.farRow.drop ?? 0), z: front + Math.max(560, -DEPTH.farRow.z1 + 100 - front) });
     }
     out.add(mergeStatic(far));
+    if (edges.length) out.add(horizonCurtain(edges));
   }
 
   // Small things on the ground: tufts along the front edge (characters walk just

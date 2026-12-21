@@ -20,6 +20,8 @@
  *   the action sits inside the scene instead of at its front.
  * - Haze behind the path: none on the activity plane, thickening smoothly
  *   with distance behind it (see DEPTH.haze); 0 turns it off.
+ * - Distance blur: sharp on the activity plane, softer further back, so far
+ *   edges melt into the backdrop (post.ts). 0 turns it off (a little faster).
  * - Back rows (trees and rocks behind the path, and a far row on its own
  *   ground) and zoom on big moves: each on its own switch. The
  *   ground itself is the painted ground (render3d/kits.ts, depth.ts).
@@ -33,19 +35,20 @@ export interface CameraSettings {
   angle: number;
   spread: number;
   front: number;
+  blur: number;
   dressing: boolean;
   haze: number;
   moments: boolean;
 }
 
 /** The flat (orthographic) view, no extras: how the game looked before the depth view. */
-export const FLAT: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: 1, moments: false };
+export const FLAT: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, blur: 1, dressing: false, haze: 1, moments: false };
 /** Where the depth art kits suggest starting (Rill's handoff: 22° lens, 15° angle, 90 px in front, 1.2× scenery depth). */
-export const SUGGESTED: CameraSettings = { fov: 22, angle: 15, spread: 1.2, front: 90, dressing: true, haze: 1, moments: false };
+export const SUGGESTED: CameraSettings = { fov: 22, angle: 15, spread: 1.2, front: 90, blur: 1, dressing: true, haze: 1, moments: false };
 /** What a new player starts with (chosen 2026-12-21: the depth view is the game's look). */
 export const DEFAULT = SUGGESTED;
 
-type NumKey = 'fov' | 'angle' | 'spread' | 'front' | 'haze';
+type NumKey = 'fov' | 'angle' | 'spread' | 'front' | 'haze' | 'blur';
 type BoolKey = 'dressing' | 'moments';
 
 /** The panel's sliders, in order. Add a row here to add a slider. */
@@ -63,6 +66,7 @@ export const SLIDERS: { key: NumKey; label: string; min: number; max: number; st
   { key: 'spread', label: 'Scenery depth', min: 0, max: 3, step: 0.1, show: (v) => `${v.toFixed(1)}×`, needsPerspective: true },
   { key: 'front', label: 'Activity plane', min: 0, max: 200, step: 5, show: (v) => (v ? `${v} px back from the front` : 'At the front edge'), needsPerspective: true },
   { key: 'haze', label: 'Haze behind the path', min: 0, max: 3, step: 0.1, show: (v) => (v ? `${v.toFixed(1)}×` : 'Off'), needsPerspective: true },
+  { key: 'blur', label: 'Distance blur', min: 0, max: 2, step: 0.1, show: (v) => (v ? `${v.toFixed(1)}×` : 'Off (faster)'), needsPerspective: true },
 ];
 
 /** The panel's switches. */

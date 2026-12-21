@@ -39,3 +39,24 @@ describe('painted ground rectangles', () => {
     for (const q of stone) expect(q.top).toBe(5 * TS);
   });
 });
+
+describe('horizon curtain', () => {
+  it('is haze at the bottom and clear at the top and past both ends', async () => {
+    const { horizonCurtain, DEPTH } = await import('../src/render3d/depth');
+    const m = horizonCurtain([{ x: 1000, w: 800, y: 900, z: 1650 }]);
+    const pos = m.geometry.getAttribute('position');
+    const col = m.geometry.getAttribute('color');
+    const { alpha, height, ends } = DEPTH.horizon;
+    let top = -Infinity;
+    for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const a = col.getW(i);
+      expect(pos.getZ(i)).toBe(-1648);
+      if (x === 1000 - ends || x === 1800 + ends || y === top) expect(a).toBe(0);
+      else if (y <= -900) expect(a).toBeCloseTo(alpha);
+    }
+    expect(top).toBeCloseTo(-900 + height);
+  });
+});
