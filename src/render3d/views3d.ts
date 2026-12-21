@@ -7,7 +7,7 @@ import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, isModelFile, MODELS } from './models';
-import { depthOn } from './depth';
+import { perspectiveOn } from './camera';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -33,6 +33,11 @@ export interface View3D {
   update?(dt: number): boolean;
   /** Where a named point of the model (a socket such as 'keyring') is now, in world pixels. */
   anchor?(name: string): { x: number; y: number } | undefined;
+  /**
+   * Set when the view has put itself at its real depth for the perspective
+   * camera (a house whose roof you stand on), so the scene leaves its depth alone.
+   */
+  placed?: boolean;
   dispose(): void;
 }
 export interface View3DContext {
@@ -149,12 +154,16 @@ export class DropletView extends RigView {
     this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
     const z = this.obj.position.z;
     this.shade.visible = e.onGround;
-    if (depthOn.value) {
-      // With depth, the shadow lies on the ground's top surface.
+    if (perspectiveOn()) {
+      // With perspective, the shadow lies on the ground's top surface.
       this.shade.rotation.x = -Math.PI / 2;
       this.shade.scale.set(27, 9, 1);
       this.shade.position.set(0, 1, 0);
-    } else this.shade.position.set(0, 1, -48 - z);
+    } else {
+      this.shade.rotation.x = 0;
+      this.shade.scale.set(27, 4, 1);
+      this.shade.position.set(0, 1, -48 - z);
+    }
     if (this.cannon) {
       // The 2D view works out where the cannon sits (aim, recoil); match it. The
       // wrapper is mirrored when facing left, so undo that for the cannon's own turn.
@@ -162,7 +171,7 @@ export class DropletView extends RigView {
       const f = e.face || 1;
       this.cannon.visible = isPlayer && !(d.dead > 0) && !!c;
       if (c) {
-        this.cannon.position.set((c.x - x) * f, -(c.y - y), depthOn.value ? -6 : 220 - z);
+        this.cannon.position.set((c.x - x) * f, -(c.y - y), perspectiveOn() ? -6 : 220 - z);
         this.cannon.rotation.z = -c.rotation * f;
         this.cannon.scale.set(1 + (d.charging ? 0.15 : 0), 1, 1);
       }
@@ -568,11 +577,19 @@ interface Look {
   /** Turn to show a side (radians), and tip toward the camera to show a bit of the top. */
   yaw?: number;
   pitch?: number;
+  /**
+   * Something you can stand on (a house's roof is a ledge): in perspective its
+   * front stays on the play plane, so the top you land on is where it's drawn.
+   */
+  standable?: boolean;
 }
 class ModelView implements View3D {
   obj = new Group();
+  placed = false;
   private model?: Object3D;
   private name = '';
+  /** How far the model reaches toward the camera (its front), unscaled; worked out once per model. */
+  private front?: number;
   constructor(private look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined) {}
   sync(e: Entity, v: any, x: number, y: number, T: number) {
     const L = this.look(e, v, x, y, T);
@@ -583,9 +600,21 @@ class ModelView implements View3D {
       this.model = prop(L.name);
       this.obj.add(this.model);
       this.name = L.name;
+      this.front = undefined;
     }
     const s = L.scale ?? 1;
-    this.obj.position.set(L.x, -L.y, L.z ?? 40);
+    this.placed = !!L.standable && perspectiveOn();
+    let z = L.z ?? 40;
+    if (this.placed) {
+      if (this.front === undefined) {
+        this.obj.updateMatrixWorld(true);
+        const box = new Box3().setFromObject(this.model!).applyMatrix4(this.obj.matrixWorld.clone().invert());
+        this.front = box.max.z;
+      }
+      // Just behind the characters, with its front face on the play plane.
+      z = -this.front * s - 2;
+    }
+    this.obj.position.set(L.x, -L.y, z);
     // Roll first, then the turn, then the tip toward the camera.
     this.obj.rotation.set(L.pitch ?? 0, L.yaw ?? 0, L.angle ?? 0, 'XYZ');
     this.obj.scale.set(s * (L.sx ?? 1), s * (L.sy ?? 1), s);
@@ -684,6 +713,7 @@ const decorStill = still((e, v, x, y, T) => {
   let sy = 1;
   let angle = 0;
   const scale = d.s ?? 1;
+  const standable = name === 'house'; // its roof is a ledge
   if (name === 'house') {
     name = d.w === 180 ? 'house2' : d.w === 210 ? 'house3' : 'house';
     x += d.w / 2;
@@ -693,7 +723,7 @@ const decorStill = still((e, v, x, y, T) => {
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
-  return { name, x, y, z, scale, sx, sy, angle };
+  return { name, x, y, z, scale, sx, sy, angle, standable };
 });
 VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView() : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {

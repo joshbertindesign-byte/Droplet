@@ -1,8 +1,8 @@
 /**
  * Testing options from the address: ?name=value, or words after a # joined by
- * hyphens (#flat, #perf, #flat-perf, #nomoments, #nobake). Some hosts (a Claude
- * test page) pass on only the # part, which is why both are read. A resolution
- * can only be pinned with ?res=.
+ * hyphens (#perf, #nobake, #perf-nobake). Some hosts (a Claude test page) pass
+ * on only the # part, which is why both are read. A resolution can only be
+ * pinned with ?res=. (The camera has its own panel: see render3d/camera.ts.)
  */
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const words = new Set((typeof location === 'undefined' ? '' : location.hash.slice(1)).toLowerCase().split('-').filter(Boolean));

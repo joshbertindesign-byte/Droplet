@@ -19,16 +19,17 @@ Two canvases, one over the other:
 | basin/ground.js, village.js, creatures.js | Watershed models still used: terrain and ledges, all scenery, and small props without a rig (crates, chests, keys, relics, pickups, grape and spiked balls). |
 | render/uiart.ts | The handoff's UI art (`assets/droplet-motion/UI`, `Keyring`): nine-slice panels (18-unit border, 2× art), skill-node states, bars and icons (4× art). Live text is drawn separately. `render/enamel.ts` remains as a fallback for labels with no icon. |
 
-## Depth view (prototype, branch `depth`)
+## Camera panel and depth (`render3d/camera.ts`, `client/camerapanel.ts`)
 
-After Donkey Kong Country: Tropical Freeze (`render3d/depth.ts`, `render/moments.ts`). `?cam=flat` brings back the flat orthographic view; `?moments=0` turns camera moments off.
+The game starts in today's flat view. The Camera panel (V, or the Camera button: bottom left, or in the top row on a touch screen) changes the camera live and remembers the choice on that device. Its rows come from `SLIDERS` and `TOGGLES` in `camera.ts`; "Today's look" and "Prototype" are presets.
 
-- **A long-lens perspective camera** (18°) whose view of the play plane (z = 0) is exactly the flat view's rectangle, so gameplay, names, bars, warnings and aiming arcs line up as before. Its eye sits above the top of the view (`DEPTH.lift`, 18% of the view's height) with the lens shifted down, so we look across the ground slightly from above.
-- **Depth placement** (`depthOf`): characters, monsters, props and the ground's front sit on the play plane (a few px of depth keeps their order); doors, the bank, the altar and burrows just behind the path; lamps and signs further back; houses and trees on the deck behind.
+- **Perspective** (0–60°): 0 is the flat orthographic view; above 0 a perspective camera with that lens. Whatever the lens and **Angle** (−20° looking up to 45° looking down at the middle of the screen), `aimPerspective` frames the play plane (z = 0) exactly as the flat view does, so gameplay, names, bars, warnings and aiming arcs line up as before (tests/camera.test.ts checks this). The eye moves up or down and the lens shifts to keep the framing.
+- **Scenery depth** (0–3×) scales `depthOf`: characters, monsters, props and the ground's front sit on the play plane (a few px of depth keeps their order); doors, the bank, the altar and burrows just behind the path; lamps and signs further back; trees further still. Things you stand on stay on the plane: a house (its roof is a ledge) keeps its front face there (`Look.standable`).
+- **Switches**: Ground & back rows (the dressing below), Haze, Zoom on big moves (camera moments). The extras came from the depth prototype (after Donkey Kong Country: Tropical Freeze), which Josh tried and didn't keep as it was; the panel is for finding a look by playing with it.
 - **Per-room dressing** (built once per room, merged): the deck (each ground run's top surface carried back: grass, stone or cave rock, fading into the haze; short on stone and in caves so the painted backdrops still show), a row of trees or crystals standing on it, a far hazy row beyond it, tufts and flowers on the deck, and grass tufts along the ground's front edge that characters walk just behind.
 - **Haze** (fog) for everything behind the play plane, blue outdoors and purple in caves.
 - **Camera moments** (`MOMENTS`): push in on the luchador's signature, a boss or golem crashing down, a boss defeated and a gold chest opening; ease back while charging a big cannon shot. Display only: the simulation never waits for the camera. Add a rule to `MOMENTS` for a new moment.
-- **Not yet**: the terrain is drawn live in the depth view (baking assumes a flat picture), so the village is back to ~380 draw calls there; a near foreground layer waits for proper art (a plain dark trunk read as a glitch).
+- **Not yet**: the terrain is drawn live in perspective (baking assumes a flat picture), so the village is back to ~380 draw calls there; a near foreground layer waits for proper art (a plain dark trunk read as a glitch).
 
 ## Performance
 

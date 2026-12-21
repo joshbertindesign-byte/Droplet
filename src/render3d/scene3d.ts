@@ -1,5 +1,6 @@
 import { DirectionalLight, Fog, type Group, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
-import { DEPTH, depthOf, depthOn, dressRoom } from './depth';
+import { DEPTH, depthOf, dressRoom } from './depth';
+import { aimPerspective, CAMERA, perspectiveOn } from './camera';
 import { flag, option } from '../client/options';
 import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
@@ -32,10 +33,11 @@ export class Scene3D {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGLRenderer;
   private scene = new Scene();
-  /** The flat view's camera (?cam=flat), and the depth view's long-lens one (see depth.ts). */
+  /** The flat view's camera, and the perspective one (both set by the Camera panel: see camera.ts). */
   private flat = new OrthographicCamera(0, 960, 0, -540, 1, 3000);
-  private persp = new PerspectiveCamera(DEPTH.fov, 16 / 9, 50, 8000);
-  readonly depth = depthOn.value;
+  private persp = new PerspectiveCamera(18, 16 / 9, 50, 8000);
+  /** Is this frame drawn in perspective? (Read once per frame so a frame never mixes the two.) */
+  private depth = perspectiveOn();
   private get camera() {
     return this.depth ? this.persp : this.flat;
   }
@@ -70,7 +72,6 @@ export class Scene3D {
     lighting(this.scene);
     this.terrain = new TerrainCards(this.gl, this.scene, lighting);
     this.flat.position.z = 1500;
-    if (this.depth) this.scene.fog = this.fog;
   }
 
   /** Terrain and ledges reuse a pool: at most as many copies of a piece as are ever on screen at once. */
@@ -88,7 +89,7 @@ export class Scene3D {
     }
     m.visible = true;
     // In the depth view the ground's front stands on the play plane.
-    m.position.set(x, -y, this.depth ? (z <= -200 ? 0 : depthOf(z)) : z);
+    m.position.set(x, -y, this.depth ? (z <= -200 ? 0 : depthOf(z, CAMERA.spread)) : z);
     m.rotation.set(0, 0, 0);
     m.scale.setScalar(1);
     return m;
@@ -108,6 +109,8 @@ export class Scene3D {
     }
     if (this.frame % 20 === 1) this.prefetch(camX + viewW / 2, camY + viewH / 2, viewW, viewH);
     setWind(T);
+    this.depth = perspectiveOn();
+    this.scene.fog = this.depth && CAMERA.haze ? this.fog : null;
     if (this.depth) {
       this.beginDepth(map, camX, camY, viewW, viewH, room);
       this.gl.info.reset();
@@ -131,43 +134,36 @@ export class Scene3D {
       ground(map, this.place, camX, camY, viewW, viewH);
     }
     this.bakedThisFrame = this.terrain.baked;
+    for (const d of this.dressings.values()) d.group.visible = false;
     // Count only this frame's drawing (not the baking) in the stats.
     this.gl.info.reset();
   }
 
   /**
-   * The depth view's frame: a long-lens camera whose view of the play plane
-   * (z = 0) is exactly the flat view's rectangle, haze for the distance, the
-   * room's dressing, and the terrain drawn live (baking assumes a flat picture).
+   * The perspective frame: a camera whose view of the play plane (z = 0) is
+   * exactly the flat view's rectangle whatever its lens and angle, haze for the
+   * distance and the room's dressing if they're switched on, and the terrain
+   * drawn live (baking assumes a flat picture).
    */
   private beginDepth(map: TileMap, camX: number, camY: number, viewW: number, viewH: number, room: { id?: string; x0: number; y0: number; x1?: number; y1: number; style?: string }) {
-    const cam = this.persp;
-    // The lens: distance D sets how strong the depth is; the eye sits \`lift\`
-    // above the view's top, and the picture is the lower part of a taller,
-    // shifted frustum, so the play plane (z = 0) is framed exactly as flat.
-    const D = viewH / 2 / Math.tan(((DEPTH.fov / 2) * Math.PI) / 180);
-    const lift = viewH * DEPTH.lift;
-    const fullH = 2 * (viewH + lift);
-    cam.fov = (2 * Math.atan(fullH / 2 / D) * 180) / Math.PI;
-    cam.aspect = viewW / fullH; // of the whole (taller) frustum
-    cam.setViewOffset(viewW, fullH, 0, viewH + 2 * lift, viewW, viewH);
-    cam.near = Math.max(20, D - 900);
-    cam.far = D + 6000;
-    cam.position.set(camX + viewW / 2, -(camY - lift), D);
-    cam.updateProjectionMatrix();
+    // The lens sets how strong the depth is, the Angle how high the eye sits;
+    // either way the play plane (z = 0) is framed exactly as flat.
+    const D = aimPerspective(this.persp, camX, camY, viewW, viewH);
     const cave = room.style === 'cave';
     this.fog.color.setHex(cave ? DEPTH.haze.cave : DEPTH.haze.outdoor);
     this.fog.near = D + DEPTH.haze.near;
     this.fog.far = D + DEPTH.haze.far;
     this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor');
     this.terrain.hide();
-    ground(map, this.place, camX - 40, camY - 40, viewW + 80, viewH + 80);
-    // This room's dressing (built once; rebuilt when the tree model arrives).
-    const key = room.id ?? 'world';
+    // A wide lens sees further to the sides behind the play plane, so draw more ground there.
+    const m = 40 + (300 * Math.max(viewW, viewH)) / D;
+    ground(map, this.place, camX - m, camY - m, viewW + 2 * m, viewH + 2 * m);
+    // This room's dressing, if it's switched on (built once; rebuilt when the tree model arrives).
+    const key = CAMERA.dressing ? (room.id ?? 'world') : '';
     let d = this.dressings.get(key);
     const trees = !!MODELS.Rainwood;
-    if (!trees) request('Rainwood');
-    if (room.id && (!d || (trees && !d.trees))) {
+    if (key && !trees) request('Rainwood');
+    if (key && room.id && (!d || (trees && !d.trees))) {
       d?.group.removeFromParent();
       d = { group: dressRoom(room as Parameters<typeof dressRoom>[0], map, trees ? rainwoodCopy : undefined), trees };
       this.dressings.set(key, d);
@@ -221,8 +217,8 @@ export class Scene3D {
     slot.frame = this.frame;
     slot.view.obj.visible = true;
     slot.view.sync(e, v2d, x, y, T, dt);
-    // Depth view: squeeze it onto the play plane (or set it back, if it's scenery).
-    if (this.depth) slot.view.obj.position.z = depthOf(slot.view.obj.position.z);
+    // Perspective: squeeze it onto the play plane (or set it back, if it's scenery).
+    if (this.depth && !slot.view.placed) slot.view.obj.position.z = depthOf(slot.view.obj.position.z, CAMERA.spread);
   }
 
   /** Draw calls and triangles in the last frame (sky and world), and the canvas size. */

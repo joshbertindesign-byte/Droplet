@@ -99,6 +99,8 @@ export class TouchControls {
 
   show() {
     this.root.classList.add('on');
+    // Lets other on-screen controls (the Camera button) move out of the thumbs' way.
+    document.documentElement.classList.add('touching');
   }
 
   /**

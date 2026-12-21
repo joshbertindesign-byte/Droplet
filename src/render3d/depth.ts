@@ -5,7 +5,6 @@ import { village } from '../basin/village.js';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
 import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
-import { flag, option } from '../client/options';
 
 /**
  * The depth look (after Donkey Kong Country: Tropical Freeze): a perspective
@@ -20,18 +19,10 @@ import { flag, option } from '../client/options';
  * - in front: a sparse foreground layer passing by low and fast;
  * - and the tops and sides of things show as they move across the screen.
  *
- * ?cam=flat in the address brings back the flat (orthographic) view.
+ * The lens and angle themselves are live settings (camera.ts, the Camera
+ * panel); this file holds the scenery's depths and the dressing.
  */
 export const DEPTH = {
-  /** Lens (degrees of view across the screen's height). Narrow = long lens = little distortion on the play plane. */
-  fov: 18,
-  /**
-   * Eye height: the camera sits this far above the top of the view (as a share
-   * of the view's height) with its lens shifted down to keep the same framing.
-   * So we look across the ground from a little above: its top surface opens up
-   * behind the path, things further back stand higher, foreground drops low.
-   */
-  lift: 0.18,
   /** Background rows: on the deck, and a far row beyond it in the haze. */
   nearRow: { z0: -360, z1: -650, step: [420, 680] },
   farRow: { z0: -1150, z1: -1550, step: [460, 760], drop: 130 },
@@ -57,20 +48,18 @@ export const DEPTH = {
   haze: { near: 150, far: 2000, outdoor: 0xb8dcef, cave: 0x1c1a42 },
 };
 
-/** True while the depth camera is on (views use it for things like lying shadows flat). */
-export const depthOn = { value: option('cam') !== 'flat' && !flag('flat') };
-
 /**
  * Where each thing sits in depth. In the flat view z only ordered things; here
  * it's real distance, so play objects are squeezed onto the play plane (a few
  * px of depth keeps their drawing order), scenery props sit just behind the
- * path, and houses and trees further back on the deck.
+ * path, and houses and trees further back on the deck. `spread` (the Scenery
+ * depth setting) stretches or squeezes all of it.
  */
-export function depthOf(z: number): number {
-  if (z >= 0) return z * 0.04; // players, monsters, props, held things: 0..18
-  if (z > -200) return -30 - (-z - 100) * 0.3; // bank, doors, altar, burrows, hive, bench: about -30..-45
-  if (z > -400) return -80; // lamps, signs, posts, the fountain
-  return -190 - (-z - 480) * 8; // houses and trees: -190 and a little beyond
+export function depthOf(z: number, spread = 1): number {
+  if (z >= 0) return z * 0.04 * spread; // players, monsters, props, held things: 0..18
+  if (z > -200) return (-30 - (-z - 100) * 0.3) * spread; // bank, doors, altar, burrows, hive, bench: about -30..-45
+  if (z > -400) return -80 * spread; // lamps, signs, posts, the fountain
+  return (-190 - (-z - 480) * 8) * spread; // houses and trees: -190 and a little beyond
 }
 
 const rng = (seed: number) => new Rng(seed >>> 0);

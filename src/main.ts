@@ -5,6 +5,7 @@ import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
 import { lockPage, TouchControls } from './client/touch';
+import { CameraPanel } from './client/camerapanel';
 import { createGame } from './game';
 import { loadArt } from './render/art';
 import { Renderer } from './render/renderer';
@@ -46,6 +47,8 @@ async function boot() {
   lockPage();
   const touch = new TouchControls(input);
   document.body.appendChild(touch.root);
+  const camera = new CameraPanel();
+  document.body.append(camera.pill, camera.panel);
   input.onDebug = () => renderer.debug.toggle();
   // Menus the game asks for (the bank): opened for this player only.
   const menu = renderer.menu;

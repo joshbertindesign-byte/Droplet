@@ -2,7 +2,7 @@ import type { Entity } from '../sim/entity';
 import type { SimEvent } from '../sim/events';
 import type { World } from '../sim/world';
 import { CHARGE_MAX } from '../game/pirate';
-import { flag, option } from '../client/options';
+import { CAMERA } from '../render3d/camera';
 
 /**
  * Camera moments: the camera pushes in (or pulls back) for a beat when something
@@ -98,8 +98,10 @@ export class CameraDirector {
   focusY = 0;
   private active?: Moment & { t: number };
   private mems = MOMENTS.map(() => ({}) as Record<string, any>);
-  /** ?moments=0 turns them off. */
-  enabled = option('moments') !== '0' && !flag('nomoments');
+  /** Switched on and off in the Camera panel (see camera.ts). */
+  get enabled() {
+    return CAMERA.moments;
+  }
 
   private offer(m: Moment | undefined) {
     if (!m || !this.enabled) return;
