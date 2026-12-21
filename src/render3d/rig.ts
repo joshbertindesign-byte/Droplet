@@ -55,7 +55,7 @@ export class Rig {
         const c = mat.clone() as MeshStandardMaterial;
         if (c.emissive) {
           this.materials.push(c);
-          if (this.tint) this.hueOf(c, this.tint);
+          this.patch(c);
         }
         this.all.push({ m: c, transparent: c.transparent, opacity: c.opacity });
         return c;
@@ -126,17 +126,41 @@ export class Rig {
   hue(h: number) {
     if (!h) return;
     this.tint = h;
-    for (const m of this.materials) this.hueOf(m, h);
+    for (const m of this.materials) this.patch(m);
   }
   private tint = 0;
-  private hueOf(m: MeshStandardMaterial, h: number) {
-    m.customProgramCacheKey = () => `hue${h}`;
+
+  /**
+   * The standard look of a monster that has become a corpse, the same for every
+   * monster model (each keeps its own mesh): its colours drained most of the way
+   * to grey and darkened a little. 0 alive, 1 a corpse; it eases between
+   * (a uniform, so changing it never recompiles anything).
+   */
+  corpse(k: number) {
+    this.fx.value = Math.max(0, Math.min(1, k));
+  }
+  get corpseAmount() {
+    return this.fx.value;
+  }
+  /** Shared by this copy's materials: how far into the corpse look it is. */
+  private fx = { value: 0 };
+  /** Each lit material gets the hue turn (adventurers' colours) and the corpse look. */
+  private patch(m: MeshStandardMaterial) {
+    const h = this.tint;
+    const fx = this.fx;
+    m.customProgramCacheKey = () => `rigfx${h}`;
     m.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
+      shader.uniforms.uCorpse = fx;
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float uCorpse;\nvoid main() {').replace(
         '#include <opaque_fragment>',
-        `vec3 axis = normalize(vec3(1.0));
+        `${
+          h
+            ? `vec3 axis = normalize(vec3(1.0));
          float a = ${(h * 6.283).toFixed(4)};
-         outgoingLight = outgoingLight * cos(a) + cross(axis, outgoingLight) * sin(a) + axis * dot(axis, outgoingLight) * (1.0 - cos(a));
+         outgoingLight = outgoingLight * cos(a) + cross(axis, outgoingLight) * sin(a) + axis * dot(axis, outgoingLight) * (1.0 - cos(a));`
+            : ''
+        }
+         outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, vec3(0.299, 0.587, 0.114))) * vec3(0.92, 0.9, 1.0), 0.78 * uCorpse) * (1.0 - 0.28 * uCorpse);
          #include <opaque_fragment>`,
       );
     };

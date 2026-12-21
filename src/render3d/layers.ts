@@ -4,8 +4,8 @@
  *
  * | layer   | depth behind the path      | can be used | shows text       | what's on it                                      |
  * |---------|----------------------------|-------------|------------------|---------------------------------------------------|
- * | play    | 0 (the activity plane)     | yes         | yes              | droplets, monsters, field objects, chests, ledges |
- * | path    | 40                         | yes         | yes, on it       | doors, bank, altar, workbench, burrows, hive      |
+ * | play    | 0 (the activity plane)     | yes         | yes              | droplets, monsters, field objects, chests, ledges, monster nests (burrows) |
+ * | path    | 40                         | yes         | yes, on it       | doors, bank, altar, workbench, hive               |
  * | props   | 80                         | no          | yes, on it       | signs, signposts, lamps, flags, fountain, fire    |
  * | scenery | 190                        | no          | no               | houses, trees, tents, tower, rocks, cave spires   |
  * | back    | the back rows (360–650)    | no          | no               | the room's dressing (depth.ts)                    |
@@ -24,9 +24,11 @@
  * - A house's roof you can stand on is the exception that proves the first
  *   rule: the house is scenery, but its front face is pulled onto the play
  *   plane so the roof is where you land (`standable` in views3d.ts).
- * - Overlay drawings that mark the play plane itself (the hive's ring, a
- *   burrow's seal ring and threads to its brood) stay on the play plane;
- *   only their object moves back (`OVERLAY_STAYS`).
+ * - Monster nests (burrows) are on the action line: monsters come out where
+ *   they fight, and you plug a burrow where you stand.
+ * - Overlay drawings that mark the play plane itself (the hive's ring, and a
+ *   burrow's seal ring and threads if a map moves one back) stay on the play
+ *   plane; only their object moves back (`OVERLAY_STAYS`).
  *
  * Every kind of thing has a default layer (by kind, and by type for
  * scenery); a placed object can name its own (`layer` in the map data), and the
@@ -62,7 +64,6 @@ export const KIND_LAYER: Record<string, LayerName> = {
   bank: 'path',
   altar: 'path',
   bench: 'path',
-  burrow: 'path',
   hive: 'path',
 };
 /** Scenery (kind 'decor') by its type (anything not listed is scenery). */

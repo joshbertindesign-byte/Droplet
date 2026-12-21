@@ -22,6 +22,9 @@ describe('layers', () => {
     for (const kind of USED) expect(LAYERS[layerOf({ kind, data: {} })].use, kind).toBe(true);
     for (const [kind, layer] of Object.entries(KIND_LAYER)) if (USED.includes(kind)) expect(LAYERS[layer].use, kind).toBe(true);
   });
+  it('put monster nests on the action line, where their monsters fight and a burrow is plugged', () => {
+    expect(layerOf({ kind: 'burrow', data: {} })).toBe('play');
+  });
   it('show text only up to the props layer: scenery, back rows and far row never do', () => {
     expect(LAYER_NAMES.filter((n) => LAYERS[n].text)).toEqual(['play', 'path', 'props']);
     expect(layerOf({ kind: 'decor', data: { t: 'sign' } })).toBe('props');

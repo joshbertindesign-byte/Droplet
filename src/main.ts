@@ -1,6 +1,6 @@
 import { loadSky } from './render3d/sky3d';
-import { loadModels } from './render3d/models';
-import { dropletNeeds, needsIn } from './render3d/views3d';
+import { loadModels, request } from './render3d/models';
+import { dropletNeeds, LOOT_MODELS, needsIn } from './render3d/views3d';
 import { loadUiArt } from './render/uiart';
 import { Application } from 'pixi.js';
 import { InputSource } from './client/input';
@@ -129,8 +129,12 @@ async function boot() {
     const me = world.get(playerId);
     if (me) touch.update(me.data.cls);
     renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
-    // A few frames in (the first ones compile shaders), the loading screen fades away.
-    if (++frames === 3) loading.done();
+    // A few frames in (the first ones compile shaders), the loading screen fades away,
+    // and the loot models start loading in the background.
+    if (++frames === 3) {
+      loading.done();
+      for (const n of LOOT_MODELS) request(n);
+    }
   });
 
   // Handy in the browser console while developing.

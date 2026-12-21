@@ -100,7 +100,7 @@ export interface SolidRect {
   top: number;
   bottom: number;
   kind: string;
-  /** A run of spike tiles (kept apart so the ground in front of them can step back: see paintedGround). */
+  /** A run of spike tiles (kept apart from the ground beside it: its own rectangle, for the wall spikes to line up with). */
   spike?: boolean;
 }
 
@@ -228,8 +228,9 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
     // Short suspended shelves (a thin solid you can't walk under) get a shallower back.
     const shelf = !s.spike && s.bottom - s.top <= 2 * TS && s.x1 - s.x0 <= 6 * TS;
     const back = shelf ? 80 : backOf(s.kind);
-    // Spike tiles step back (a recess), so the ground in front doesn't hide their thorns.
-    const f = s.spike ? Math.min(front, 10) : shelf ? Math.min(front, 40) : front;
+    // Spike tiles keep the ground in front like the rest (their thorns are also
+    // drawn along the front edge: spikes3d.ts), so the path's ground never breaks.
+    const f = shelf ? Math.min(front, 40) : front;
     const g = art.ground(s.x1 - s.x0, s.bottom - s.top, f, back, s.kind, s.x0);
     const at = new Matrix4().makeTranslation(s.x0, -s.top, 0);
     const chunk = Math.floor(s.x0 / CHUNK);

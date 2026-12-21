@@ -14,7 +14,7 @@ import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
 import { TerrainCards } from './terrain';
-import { needsIn, NEEDS3D, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { needsIn, NEEDS3D, ROOF, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
 import { groveLoaded, groveTree, SPECIES, speciesFor, wantGrove } from './grove';
 import { chooseLevel, GROVE_DETAIL } from './lod';
 import { MODELS, modelCounts, ready, request } from './models';
@@ -98,7 +98,7 @@ export class Scene3D {
   /** Terrain baked into flat cards (see terrain.ts). */
   private terrain: TerrainCards;
   private pool = new Map<string, { count: number; objects: Object3D[] }>();
-  private views = new Map<number, { view: View3D; key: string; frame: number }>();
+  private views = new Map<number, { view: View3D; key: string; frame: number; roof: number }>();
   private ghosts: View3D[] = [];
   /** Why entities left since the last frame ('defeat', 'opened'), from display events. */
   readonly departed = new Map<number, string>();
@@ -167,7 +167,7 @@ export class Scene3D {
     // With the distance pass on (Contrast behind the path), it does the haze too (post.ts); otherwise the fog does.
     this.scene.fog = this.depth && CAMERA.haze > 0 && CAMERA.contrast <= 0 ? this.fog : null;
     this.platforms(map, room);
-    this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time);
+    this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time, perspectiveOn() ? CAMERA.front : 0);
     this.gates.update(map, this.depth);
     if (this.depth) {
       this.beginDepth(map, camX, camY, viewW, viewH, room);
@@ -389,7 +389,7 @@ export class Scene3D {
       const view = make(e, this.ctx);
       if (!view) return;
       this.scene.add(view.obj);
-      slot = { view, key, frame: 0 };
+      slot = { view, key, frame: 0, roof: 0 };
       this.views.set(e.id, slot);
     }
     slot.frame = this.frame;
@@ -402,6 +402,13 @@ export class Scene3D {
       const z = view.obj.position.z;
       const L = LAYERS[layer];
       view.obj.position.z = layer === 'play' ? depthOf(z, CAMERA.spread) : depthOnLayer(layer, CAMERA.spread) + (z - L.flatZ) * 8 * CAMERA.spread;
+      // Standing on a house roof: drawn back along the roof's ridge, not on its front edge
+      // (easing there and back, so stepping on or jumping off doesn't pop).
+      if (layer === 'play') {
+        const target = e.ground?.style === 'roof' && perspectiveOn() ? ROOF.z : 0;
+        slot.roof += (target - slot.roof) * Math.min(1, dt * 12);
+        view.obj.position.z += slot.roof;
+      }
     }
     this.overlay(e.kind, view, layer, v2d);
   }
