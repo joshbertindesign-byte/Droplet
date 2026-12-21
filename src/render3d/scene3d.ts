@@ -1,8 +1,9 @@
 import { type BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DEPTH, depthOf, dressRoom, frontGround, PAINTED, paintedGround } from './depth';
+import { DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
+import { DepthPost } from './post';
 import { GateFixtures } from './gates3d';
 import { aimPerspective, CAMERA, perspectiveOn, VIEW } from './camera';
 import { flag, option } from '../client/options';
@@ -54,6 +55,9 @@ export function lighting(scene: Scene) {
  * measured in simulation pixels, so a model stands exactly where its entity is;
  * the simulation never knows any of this exists.
  */
+/** The haze's colours as they show on screen (for the backdrop's haze). */
+const HAZE_SHOWN = { outdoor: hazeShown(DEPTH.haze.outdoor), cave: hazeShown(DEPTH.haze.cave) };
+
 export class Scene3D {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGLRenderer;
@@ -71,6 +75,8 @@ export class Scene3D {
   private dressings = new Map<string, { group: Group; trees: string }>();
   /** The far row's detail level last frame (for the kit's margin around its camera-angle limit). */
   private farLevel = 2;
+  /** Distance blur and haze (perspective only). */
+  private post = new DepthPost(4); // multisampled, as the canvas is: leaf cards' edges need it
   /** Wall spikes (Briar kit). */
   readonly spikes = new WallSpikes();
   /** Gate tiles (Estuary kit). */
@@ -154,7 +160,8 @@ export class Scene3D {
     setWind(T);
     this.depth = perspectiveOn();
     if (!this.depth) VIEW.D = 0;
-    this.scene.fog = this.depth && CAMERA.haze > 0 ? this.fog : null;
+    // With the distance blur on, its pass does the haze too (post.ts); otherwise the fog does.
+    this.scene.fog = this.depth && CAMERA.haze > 0 && CAMERA.blur <= 0 ? this.fog : null;
     this.platforms(map, room);
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time);
     this.gates.update(map, this.depth);
@@ -204,7 +211,9 @@ export class Scene3D {
     // See HAZE_FRAGMENT: near is where the haze starts, far its length.
     this.fog.near = D + DEPTH.haze.start;
     this.fog.far = DEPTH.haze.length / Math.max(0.05, CAMERA.haze);
-    this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor');
+    HORIZON.opacity = Math.min(1, CAMERA.haze);
+    // The backdrop gets the same haze over its lower part, so the world's far edge meets haze, not bright sky.
+    this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor', { color: cave ? HAZE_SHOWN.cave : HAZE_SHOWN.outdoor, amount: CAMERA.haze });
     this.terrain.hide();
     const here = room.id ?? 'world';
     const box = { ...room, x1: room.x1 ?? map.width };
@@ -415,6 +424,16 @@ export class Scene3D {
     this.gl.clear();
     this.gl.render(this.sky.scene, this.sky.camera);
     this.gl.clearDepth();
-    this.gl.render(this.scene, this.camera);
+    if (this.depth && CAMERA.blur > 0)
+      this.post.render(this.gl, this.scene, this.persp, VIEW.D, {
+        blur: CAMERA.blur,
+        haze: CAMERA.haze,
+        hazeColor: this.fog.color.getHex(),
+        hazeStart: DEPTH.haze.start,
+        hazeLength: DEPTH.haze.length,
+        focus: DEPTH.blur.focus,
+        range: DEPTH.blur.range,
+      });
+    else this.gl.render(this.scene, this.camera);
   }
 }

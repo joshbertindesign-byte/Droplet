@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Points, PointsMaterial, Scene, SRGBColorSpace, Texture, TextureLoader } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Points, PointsMaterial, Scene, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three';
 import air from '../basin/air.webp';
 import cloud from '../basin/cloud.webp';
 import valley from '../basin/valley.webp';
@@ -33,12 +33,45 @@ const SPEEDS = [0.012, 0.047, 0.109, 0.235, 0.094];
 const HEIGHTS = [1, 0.54, 0.49, 0.6, 1.15];
 const MOTES = 30;
 
+/**
+ * Haze over the lower backdrop (depth view): clear at the top of the screen,
+ * thickening down towards where the 3D world's far edge sits, in the same
+ * colour the distance fades to. So the end of the far ground meets haze, not
+ * bright sky, and the two read as one distance.
+ */
+export const BACKDROP_HAZE = { top: 0.08, full: 0.7, strength: 0.62 };
+
+const hazeMaterial = () =>
+  new ShaderMaterial({
+    uniforms: { uColor: { value: new Color() }, uAmount: { value: 0 }, uTop: { value: BACKDROP_HAZE.top }, uFull: { value: BACKDROP_HAZE.full } },
+    vertexShader: /* glsl */ `
+      varying float vDown;
+      void main() {
+        vDown = 1.0 - uv.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uAmount;
+      uniform float uTop;
+      uniform float uFull;
+      varying float vDown;
+      void main() {
+        gl_FragColor = vec4(uColor, uAmount * smoothstep(uTop, uFull, vDown));
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+  });
+
 export class Sky3D {
   readonly scene = new Scene();
   readonly camera = new OrthographicCamera(0, 960, 0, -540, -10, 10);
   private planes: Mesh[][];
   private mist: Mesh;
   private motes: Points;
+  private haze = new Mesh(new PlaneGeometry(1, 1), hazeMaterial());
 
   constructor() {
     const geo = new PlaneGeometry(1, 1);
@@ -59,10 +92,13 @@ export class Sky3D {
     this.motes.renderOrder = 11;
     this.motes.frustumCulled = false;
     this.scene.add(this.motes);
+    this.haze.renderOrder = 9;
+    this.haze.visible = false;
+    this.scene.add(this.haze);
   }
 
   /** x, y: camera position within the room; w, h: view size; rh: room height. */
-  draw(x: number, y: number, w: number, h: number, rh: number, t: number, style: string) {
+  draw(x: number, y: number, w: number, h: number, rh: number, t: number, style: string, haze?: { color: Color; amount: number }) {
     const cam = this.camera;
     Object.assign(cam, { left: 0, right: w, top: 0, bottom: -h });
     cam.updateProjectionMatrix();
@@ -87,6 +123,15 @@ export class Sky3D {
     mist.opacity = underground ? 0.18 : 0.13;
     this.mist.position.set(w / 2, -h / 2, 1);
     this.mist.scale.set(w, h, 1);
+    // The depth view's haze, under the mist and motes.
+    this.haze.visible = !!haze && haze.amount > 0;
+    if (haze) {
+      const u = (this.haze.material as ShaderMaterial).uniforms;
+      (u.uColor.value as Color).copy(haze.color);
+      u.uAmount.value = Math.min(0.95, BACKDROP_HAZE.strength * Math.sqrt(haze.amount));
+      this.haze.position.set(w / 2, -h / 2, 0.5);
+      this.haze.scale.set(w, h, 1);
+    }
     const p = this.motes.geometry.getAttribute('position') as BufferAttribute;
     for (let i = 0; i < MOTES; i++) {
       const u = (((i * 331 - x * 0.32 + t * 5) % w) + w) % w;
