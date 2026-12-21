@@ -5,7 +5,7 @@ import { findSkill, gateOf, pointsLeft, rankOf, SKILL_TREES, skillState, type Sk
 import { icon } from './enamel';
 import { Deck } from './uiart';
 
-const DARK = 0x14182c;
+const DARK = 0x261a16;
 const FONT = 'system-ui, sans-serif';
 
 /**
@@ -88,6 +88,7 @@ export class SkillPanel {
       this.root.addChild(t);
     }
     this.used++;
+    t.scale.set(1);
     t.visible = true;
     t.text = str;
     t.style.fontSize = size;
@@ -102,43 +103,46 @@ export class SkillPanel {
     if (!this.open || !p) return;
     this.used = 0;
     const g = this.g.clear();
-    const k = Math.max(0.25, Math.min(2.2, Math.min(screenW / 900, screenH / 580)));
+    const k = Math.max(0.25, Math.min(2.2, Math.min(screenW / 976, screenH / 600)));
     this.root.scale.set(k);
     const W = screenW / k;
     const H = screenH / k;
     this.dim.clear().rect(0, 0, W, H).fill({ color: DARK, alpha: 0.6 });
-    const pw = 820;
-    const ph = 556;
+    const pw = 750;
+    const ph = 526;
     const ox = (W - pw) / 2;
     const oy = (H - ph) / 2;
     this.under.begin();
     this.over.begin();
-    // The panel art (exactly this size) carries the header rule, column dividers and the rule above the description.
-    this.under.panel('skills', ox, oy, pw, ph);
+    const garden = this.under.image('box-garden', W / 2, H / 2);
+    if (garden) {
+      garden.width = 960;
+      garden.height = 580;
+    }
 
     const clsName = CLASSES[p.data.cls]?.name ?? p.data.cls;
-    this.text(`${clsName} skills`, ox + 24, oy + 26, 20, 0xffffff, 0, '900');
-    this.text(`${pointsLeft(p)} points to spend (test points)`, ox + pw - 24, oy + 26, 13, 0xffd84a, 1);
+    this.text(`${clsName} skills`, ox + 42, oy + 46, 20, 0xffffff, 0, '900');
+    this.text(`${pointsLeft(p)} points to spend (test points)`, ox + pw - 42, oy + 46, 13, 0xffd84a, 1);
     const paths = this.paths(p);
     if (paths.some((pa) => pa.skills.some((s) => !s.real)))
-      this.text('Skills marked green are real; the rest are placeholders', ox + 24, oy + 48, 11, 0xabc9cf, 0);
+      this.text('Green dots mark playable skills. Others are previews.', ox + 42, oy + 76, 11, 0xead2ae, 0);
     const colW = pw / 3;
-    const top = oy + 90;
-    const nodeW = 112;
+    const top = oy + 96;
+    const nodeW = 110;
     const nodeH = 44;
     // Rows share the space between the path names and the description box.
     const maxRow = Math.max(1, ...paths.flatMap((pa) => pa.skills.map((s) => s.row)));
-    const rowH = Math.min(76, (oy + ph - 58 - 8 - nodeH / 2 - 8 - (top + 42)) / maxRow);
-    const pos = (pi: number, s: Skill) => ({ x: ox + colW * pi + colW / 2 + (s.col - 0.5) * (nodeW + 14), y: top + 42 + s.row * rowH });
+    const rowH = Math.min(76, (oy + ph - 96 - 8 - nodeH / 2 - 8 - (top + 42)) / maxRow);
+    const pos = (pi: number, s: Skill) => ({ x: ox + colW * pi + colW / 2 + (s.col - 0.5) * (nodeW + 10), y: top + 42 + s.row * rowH });
 
     paths.forEach((path, pi) => {
       const cx = ox + colW * pi + colW / 2;
-      this.text(path.name, cx, top, 14, 0x70e7ce, 0.5, '900');
+      this.text(path.name, cx, top, 14, 0xe1f7a6, 0.5, '900');
       // Row gates.
       const gate = gateOf(path);
       if (gate)
         for (let r = 1; r <= Math.max(...path.skills.map((s) => s.row)); r++)
-          this.text(`${r * gate} pts`, ox + colW * pi + 10, top + 42 + r * rowH - rowH / 2 + 4, 9, 0x799aaa, 0);
+          this.text(`${r * gate} pts`, ox + colW * pi + colW / 2, top + 42 + r * rowH - rowH / 2, 9, 0xffd9a4, 0.5);
       // Links to prerequisites.
       for (const s of path.skills)
         for (const q of s.requires ?? []) {
@@ -148,7 +152,7 @@ export class SkillPanel {
           const b = pos(pi, f.skill);
           g.moveTo(b.x, b.y + nodeH / 2)
             .lineTo(a.x, a.y - nodeH / 2)
-            .stroke({ width: 3, color: rankOf(p, q) > 0 ? 0xffd84a : 0x326478 });
+            .stroke({ width: 3, color: rankOf(p, q) > 0 ? 0xffd84a : 0x9ab864 });
         }
       for (const s of path.skills) {
         const { x, y } = pos(pi, s);
@@ -156,17 +160,17 @@ export class SkillPanel {
         const r = rankOf(p, s.id);
         const isSel = pi === this.sel.path && this.selected(p) === s;
         if (isSel) g.roundRect(x - nodeW / 2 - 5, y - nodeH / 2 - 5, nodeW + 10, nodeH + 10, 10).stroke({ width: 3, color: 0xffc456 });
-        this.under.image(r > 0 ? 'learned' : st === 'available' ? 'available' : 'locked', x, y);
-        this.text(s.name, x, y - 8, 12, st === 'locked' && r === 0 ? 0xabc9cf : 0xffffff);
-        this.text(`${r} / ${s.ranks}`, x, y + 11, 11, r > 0 ? 0xffd84a : 0xabc9cf, 0.5, '400');
+        this.under.image(r > 0 ? 'box-bloom' : st === 'available' ? 'box-bud' : 'box-seed', x, y);
+        this.text(s.name, x, y - 8, 12, st === 'locked' && r === 0 ? 0xead2ae : 0xffffff);
+        this.text(`${r} / ${s.ranks}`, x, y + 11, 11, r > 0 ? 0xffd84a : 0xead2ae, 0.5, '400');
         if (s.real && !this.over.icon(s.id, x - 38, y + 9, 18)) icon(g, s.id, x - 36, y + 9);
-        if (s.real) g.circle(x + nodeW / 2 - 8, y - nodeH / 2 + 8, 4).fill(0x5fd08a);
+        if (s.real) g.circle(x + nodeW / 2 - 8, y + 10, 4).fill(0x5fd08a);
       }
     });
 
     // Description of the selected skill.
     const s = this.selected(p);
-    const by = oy + ph - 58;
+    const by = oy + ph - 77;
     if (s) {
       const st = skillState(p, s.id);
       const path = findSkill(s.id)?.path;
@@ -179,10 +183,12 @@ export class SkillPanel {
               ? ` · needs ${need} points above it in this path${s.requires?.length ? ' and the skill above' : ''}`
               : ' · needs the skill above'
           : '';
-      this.text(`${s.name}${s.real ? '  (real)' : ''}  ·  rank ${rankOf(p, s.id)} of ${s.ranks}${why}`, ox + 24, by + 8, 13, 0xffffff, 0);
-      this.text(s.desc, ox + 24, by + 28, 12, 0x70e7ce, 0, '400');
+      this.text(`${s.name}${s.real ? '  (real)' : ''}  ·  rank ${rankOf(p, s.id)} of ${s.ranks}${why}`, ox + 10, by - 4, 13, 0xffffff, 0);
+      const description = this.text(s.desc, ox + 10, by + 15, 12, 0xe1f7a6, 0, '400');
+      description.scale.set(1);
+      if (description.width > 655) description.scale.set(655 / description.width);
     }
-    this.text('arrows move · A learn · S take back · K close', ox + pw - 24, oy + ph - 14, 11, 0xabc9cf, 1, '400');
+    this.text('arrows move · A learn · S take back · K close', ox + pw - 42, oy + ph - 48, 11, 0xead2ae, 1, '400');
     this.under.end();
     this.over.end();
     for (let i = this.used; i < this.texts.length; i++) this.texts[i].visible = false;

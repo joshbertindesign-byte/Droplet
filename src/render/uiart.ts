@@ -9,13 +9,17 @@ import { Assets, Container, NineSliceSprite, Sprite, type Texture } from 'pixi.j
  * A Deck is a pool of sprites redrawn every frame, the way the menus already
  * redraw their Graphics: call begin(), place what's needed, then end().
  */
-const URLS = import.meta.glob('../../assets/droplet-motion/{UI,Keyring}/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const URLS = import.meta.glob(['../../assets/droplet-motion/{UI,Keyring}/*.png', '../assets/inventory/*.png'], {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
 const TEX: Record<string, Texture> = {};
 
 export async function loadUiArt() {
   await Promise.all(
     Object.entries(URLS).map(async ([path, url]) => {
-      const folder = path.includes('/Keyring/') ? 'ring-' : '';
+      const folder = path.includes('/inventory/') ? 'box-' : path.includes('/Keyring/') ? 'ring-' : '';
       TEX[folder + path.split('/').pop()!.replace('.png', '')] = await Assets.load(url);
     }),
   );
@@ -33,7 +37,10 @@ export function iconFor(label: string): string | undefined {
 
 /** Keyring art for a list of key tiers (0 wood, 1 silver, 2 gold), in order, up to three. */
 export function keyringFor(tiers: number[]): string {
-  const s = tiers.slice(0, 3).map((t) => 'WSG'[t] ?? 'W').join('');
+  const s = tiers
+    .slice(0, 3)
+    .map((t) => 'WSG'[t] ?? 'W')
+    .join('');
   return 'ring-' + (s || 'Empty');
 }
 
