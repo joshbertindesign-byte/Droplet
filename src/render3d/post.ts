@@ -1,10 +1,8 @@
 import {
+  type Camera,
   Color,
-  CustomBlending,
   DepthTexture,
   Mesh,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
   OrthographicCamera,
   type PerspectiveCamera,
   PlaneGeometry,
@@ -17,26 +15,24 @@ import {
 } from 'three';
 
 /**
- * Distance blur and haze, after Donkey Kong Country: Tropical Freeze: the
- * activity plane stays sharp, and everything behind it goes softer and hazier
- * the further back it is, so the eye reads the playable plane first and the
- * distance melts away instead of ending in a hard line.
+ * The distance pass: how things look by how far they are behind the activity
+ * plane, worked out per pixel from the depth. The playable plane keeps full
+ * contrast; behind it, darks and lights drift towards a middle value the
+ * further back they are (Hollow Knight, Ori), while shapes stay sharp. The eye
+ * goes to contrast before detail, so it settles on the line of action.
  *
- * Fog can only tint each pixel; it can't soften an edge. So the 3D world is
- * drawn into an image first (with its depth), and a few passes finish it:
+ * The backdrop and the 3D world are drawn into one image (with the world's
+ * depth), then one full-screen pass finishes it:
+ * - contrast: each pixel's brightness eases towards the middle value by its
+ *   distance (DEPTH.contrast); its colour is kept, only the value moves. The
+ *   backdrop counts as about as far as the far ground's end, so the two meet
+ *   evenly and the backdrop never out-shouts the back rows.
+ * - haze: the same curve and mix as the fog (see FRAG), so the Haze setting
+ *   looks the same with this pass on or off. The backdrop isn't hazed here:
+ *   it has its own haze (sky3d.ts).
  *
- * 1. Far layer (quarter size): each pixel's colour, hazed by its distance,
- *    weighted by how blurred it should be (none on the activity plane). Near
- *    things weigh nothing, so they never smear into what's behind them; nor
- *    does the horizon's haze curtain, which is soft already.
- * 2. Blur that layer (across then down, twice).
- * 3. Put it together over the backdrop: a sharp pixel stays sharp, a far one
- *    takes the blurred colour, and where the world ends against the backdrop
- *    the blurred far layer spills over the edge, so the end of the ground and
- *    the tops of far trees fade softly into the backdrop.
- *
- * Settings: Distance blur (camera.ts) scales the blur; the haze matches the
- * fog curve (DEPTH.haze), and the backdrop gets the same haze colour (sky3d.ts).
+ * Further distance treatments (warmth, darkening) belong here too: one pass,
+ * one setting each in the Camera panel.
  */
 
 const QUAD = new PlaneGeometry(2, 2);
@@ -48,205 +44,126 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
-/** Shared by the passes: depth to distance behind the activity plane, blur amount and haze. */
-const COMMON = /* glsl */ `
+const FRAG = /* glsl */ `
+uniform sampler2D tScene;
 uniform sampler2D tDepth;
 uniform float uNear;
 uniform float uFar;
-uniform float uPlane;      // camera distance to the activity plane
-uniform float uFocus;      // sharp up to this far behind the plane
-uniform float uBlurRange;  // fully blurred this much further back
-uniform float uBlur;       // Distance blur setting
-uniform vec3 uHaze;        // haze colour, as the fog shows it (see hazed)
+uniform float uPlane;          // camera distance to the activity plane
+uniform vec3 uHaze;            // haze colour: the fog colour's working values
 uniform float uHazeStart;
-uniform float uHazeLength; // 0: no haze
-// Nothing solid drawn here: the backdrop, or only see-through things (the horizon's haze curtain).
-bool empty(vec2 uv) {
-  return texture2D(tDepth, uv).x >= 1.0;
-}
-float behind(vec2 uv) {
-  float d = texture2D(tDepth, uv).x;
-  float viewZ = (uNear * uFar) / ((uFar - uNear) * d - uFar);
-  return -viewZ - uPlane;
-}
-float coc(float b) {
-  return clamp(uBlur * (b - uFocus) / uBlurRange, 0.0, 1.0);
-}
-float haze(float b) {
-  return uHazeLength > 0.0 ? 1.0 - exp(-max(0.0, b - uHazeStart) / uHazeLength) : 0.0;
-}
+uniform float uHazeLength;     // 0: no haze
+uniform float uContrastStart;  // full contrast up to this far behind the plane
+uniform float uContrastLength; // how quickly it eases off behind that
+uniform float uContrastMost;   // the most it eases off, far away (0..1)
+uniform float uMid;            // the middle value darks and lights drift towards
+uniform float uBackdropAt;     // the backdrop counts as this far behind the plane
+varying vec2 vUv;
+
 vec3 toSRGB(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
-// A premultiplied linear pixel, hazed, as premultiplied sRGB: mixed the way
-// three.js mixes its fog (after the colour is made sRGB, towards the fog
-// colour's working values), so the haze looks the same with the blur off.
-vec4 hazed(vec4 c, float b) {
-  vec3 s = c.a > 0.0 ? toSRGB(c.rgb / c.a) : vec3(0.0);
-  return vec4(mix(s, uHaze, haze(b)) * c.a, c.a);
-}`;
-
-const FAR = /* glsl */ `
-uniform sampler2D tScene;
-uniform vec2 uTexel; // one full-size pixel
-varying vec2 vUv;
-${COMMON}
-vec4 tap(vec2 uv) {
-  if (empty(uv)) return vec4(0.0); // the curtain is soft already: it mustn't wash over the things in front of it
-  vec4 c = texture2D(tScene, uv);
-  float b = behind(uv);
-  return hazed(c, b) * coc(b);
+float behind(float d) {
+  float viewZ = (uNear * uFar) / ((uFar - uNear) * d - uFar);
+  return -viewZ - uPlane;
 }
 void main() {
-  // Four taps over the 4x4 full-size pixels this quarter-size pixel covers.
-  vec2 o = uTexel;
-  gl_FragColor = 0.25 * (tap(vUv + vec2(-o.x, -o.y)) + tap(vUv + vec2(o.x, -o.y)) + tap(vUv + vec2(-o.x, o.y)) + tap(vUv + vec2(o.x, o.y)));
+  // Stored as sRGB, read back as linear; worked on as sRGB, as the canvas shows it.
+  vec3 c = toSRGB(texture2D(tScene, vUv).rgb);
+  float d = texture2D(tDepth, vUv).x;
+  bool backdrop = d >= 1.0; // the backdrop (and the horizon's haze curtain over it)
+  // Contrast: the value moves towards the middle, the colour stays.
+  float b = backdrop ? uBackdropAt : behind(d);
+  float k = uContrastMost * (1.0 - exp(-max(0.0, b - uContrastStart) / uContrastLength));
+  float value = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = clamp(c + (mix(value, uMid, k) - value), 0.0, 1.0);
+  // Haze, mixed as three.js mixes its fog (after the colour is sRGB, towards the
+  // fog colour's working values), so it matches the fog exactly.
+  if (!backdrop && uHazeLength > 0.0) c = mix(c, uHaze, 1.0 - exp(-max(0.0, b - uHazeStart) / uHazeLength));
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
-const BLUR = /* glsl */ `
-uniform sampler2D tIn;
-uniform vec2 uStep; // one texel, along the blur's direction, times the blur's width
-varying vec2 vUv;
-void main() {
-  vec4 s = texture2D(tIn, vUv) * 0.2270;
-  s += (texture2D(tIn, vUv + uStep * 1.3846) + texture2D(tIn, vUv - uStep * 1.3846)) * 0.3162;
-  s += (texture2D(tIn, vUv + uStep * 3.2308) + texture2D(tIn, vUv - uStep * 3.2308)) * 0.0703;
-  gl_FragColor = s;
-}`;
+export interface DistanceLook {
+  /** The Contrast behind the path setting (scales contrastMost). */
+  contrast: number;
+  /** The Haze setting (0: none). */
+  haze: number;
+  hazeColor: number;
+  hazeStart: number;
+  hazeLength: number;
+  contrastStart: number;
+  contrastLength: number;
+  contrastMost: number;
+  mid: number;
+  backdropAt: number;
+}
 
-const COMPOSE = /* glsl */ `
-uniform sampler2D tScene;
-uniform sampler2D tFar;
-varying vec2 vUv;
-${COMMON}
-void main() {
-  vec4 s = texture2D(tScene, vUv);
-  vec4 f = texture2D(tFar, vUv);
-  float b = behind(vUv);
-  vec4 c = hazed(s, b);
-  // A far pixel takes the blurred colour of the far things around it.
-  float k = empty(vUv) ? 0.0 : coc(b) * clamp(f.a * 3.0, 0.0, 1.0);
-  vec3 farColor = f.rgb / max(f.a, 1e-4);
-  c = mix(c, vec4(farColor * s.a, s.a), k);
-  // Where nothing was drawn (or not fully), the blurred far layer spills over: soft far edges.
-  // Premultiplied sRGB, laid over the backdrop as the canvas blends.
-  gl_FragColor = c + (1.0 - c.a) * f;
-}`;
-
-export class DepthPost {
-  private scene: WebGLRenderTarget;
-  private farA = new WebGLRenderTarget(1, 1);
-  private farB = new WebGLRenderTarget(1, 1);
+export class DistancePass {
+  private target: WebGLRenderTarget;
   private size = new Vector2();
   private quadScene = new Scene();
   private quadCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private quad: Mesh;
-  private common = {
-    tDepth: { value: null as DepthTexture | null },
-    uNear: { value: 1 },
-    uFar: { value: 2 },
-    uPlane: { value: 1 },
-    uFocus: { value: 40 },
-    uBlurRange: { value: 900 },
-    uBlur: { value: 1 },
-    uHaze: { value: new Color() },
-    uHazeStart: { value: 30 },
-    uHazeLength: { value: 1800 },
-  };
-  private far: ShaderMaterial;
-  private blur: ShaderMaterial;
-  private compose: ShaderMaterial;
-  private clear = new Color();
+  private material: ShaderMaterial;
 
   constructor(samples: number) {
-    this.scene = new WebGLRenderTarget(1, 1, { samples, depthTexture: new DepthTexture(1, 1) });
-    // Stored as sRGB (8 bits without banding in the darks), read back as linear.
-    this.scene.texture.colorSpace = SRGBColorSpace;
-    this.common.tDepth.value = this.scene.depthTexture;
-    this.far = new ShaderMaterial({
+    this.target = new WebGLRenderTarget(1, 1, { samples, depthTexture: new DepthTexture(1, 1) });
+    // 8 bits as sRGB: no banding in the darks.
+    this.target.texture.colorSpace = SRGBColorSpace;
+    this.material = new ShaderMaterial({
       vertexShader: VERT,
-      fragmentShader: FAR,
-      uniforms: { ...this.common, tScene: { value: this.scene.texture }, uTexel: { value: new Vector2() } },
+      fragmentShader: FRAG,
+      uniforms: {
+        tScene: { value: this.target.texture },
+        tDepth: { value: this.target.depthTexture },
+        uNear: { value: 1 },
+        uFar: { value: 2 },
+        uPlane: { value: 1 },
+        uHaze: { value: new Color() },
+        uHazeStart: { value: 30 },
+        uHazeLength: { value: 0 },
+        uContrastStart: { value: 50 },
+        uContrastLength: { value: 700 },
+        uContrastMost: { value: 0.7 },
+        uMid: { value: 0.55 },
+        uBackdropAt: { value: 1700 },
+      },
       depthTest: false,
       depthWrite: false,
     });
-    this.blur = new ShaderMaterial({ vertexShader: VERT, fragmentShader: BLUR, uniforms: { tIn: { value: null }, uStep: { value: new Vector2() } }, depthTest: false, depthWrite: false });
-    this.compose = new ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: COMPOSE,
-      uniforms: { ...this.common, tScene: { value: this.scene.texture }, tFar: { value: this.farA.texture } },
-      depthTest: false,
-      depthWrite: false,
-      transparent: true,
-      blending: CustomBlending,
-      blendSrc: OneFactor,
-      blendDst: OneMinusSrcAlphaFactor,
-      blendSrcAlpha: OneFactor,
-      blendDstAlpha: OneMinusSrcAlphaFactor,
-    });
-    this.quad = new Mesh(QUAD, this.far);
-    this.quad.frustumCulled = false;
-    this.quadScene.add(this.quad);
+    const quad = new Mesh(QUAD, this.material);
+    quad.frustumCulled = false;
+    this.quadScene.add(quad);
   }
 
   /**
-   * Draw `scene` through the passes onto whatever is on screen (the backdrop).
-   * plane: the camera's distance to the activity plane.
+   * Draw the backdrop and the world into the image, then finish it onto the
+   * screen. plane: the camera's distance to the activity plane.
    */
-  render(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, plane: number, o: { blur: number; haze: number; hazeColor: number; hazeStart: number; hazeLength: number; focus: number; range: number }) {
+  render(gl: WebGLRenderer, backdrop: { scene: Scene; camera: Camera }, scene: Scene, camera: PerspectiveCamera, plane: number, o: DistanceLook) {
     gl.getDrawingBufferSize(this.size);
     const w = Math.max(1, this.size.x);
     const h = Math.max(1, this.size.y);
-    if (this.scene.width !== w || this.scene.height !== h) {
-      this.scene.setSize(w, h);
-      this.farA.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
-      this.farB.setSize(Math.ceil(w / 4), Math.ceil(h / 4));
-    }
-    const u = this.common;
+    if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
+    const u = this.material.uniforms;
     u.uNear.value = camera.near;
     u.uFar.value = camera.far;
     u.uPlane.value = plane;
-    u.uFocus.value = o.focus;
-    u.uBlurRange.value = o.range;
-    u.uBlur.value = o.blur;
-    u.uHaze.value.setHex(o.hazeColor); // the same working values three.js gives its fog
+    (u.uHaze.value as Color).setHex(o.hazeColor); // the same working values three.js gives its fog
     u.uHazeStart.value = o.hazeStart;
     u.uHazeLength.value = o.haze > 0 ? o.hazeLength / o.haze : 0;
+    u.uContrastStart.value = o.contrastStart;
+    u.uContrastLength.value = o.contrastLength;
+    u.uContrastMost.value = Math.min(0.95, o.contrastMost * o.contrast);
+    u.uMid.value = o.mid;
+    u.uBackdropAt.value = o.backdropAt;
 
     const before = gl.getRenderTarget();
-    gl.getClearColor(this.clear);
-    const alpha = gl.getClearAlpha();
-    gl.setClearColor(0x000000, 0);
-
-    // The world, with depth.
-    gl.setRenderTarget(this.scene);
+    gl.setRenderTarget(this.target);
     gl.clear();
+    gl.render(backdrop.scene, backdrop.camera);
+    gl.clearDepth();
     gl.render(scene, camera);
-    // 1. Far layer, quarter size.
-    this.quad.material = this.far;
-    (this.far.uniforms.uTexel.value as Vector2).set(1 / w, 1 / h);
-    gl.setRenderTarget(this.farA);
-    gl.clear();
-    gl.render(this.quadScene, this.quadCam);
-    // 2. Blur: across, then down, twice (taps close enough together not to leave blocks).
-    this.quad.material = this.blur;
-    const wide = Math.max(1, h / 4 / 180); // the same softness at any resolution
-    for (let pass = 0; pass < 2; pass++) {
-      this.blur.uniforms.tIn.value = this.farA.texture;
-      (this.blur.uniforms.uStep.value as Vector2).set(wide / this.farA.width, 0);
-      gl.setRenderTarget(this.farB);
-      gl.clear();
-      gl.render(this.quadScene, this.quadCam);
-      this.blur.uniforms.tIn.value = this.farB.texture;
-      (this.blur.uniforms.uStep.value as Vector2).set(0, wide / this.farA.height);
-      gl.setRenderTarget(this.farA);
-      gl.clear();
-      gl.render(this.quadScene, this.quadCam);
-    }
-    // 3. Together, over the backdrop already on screen.
     gl.setRenderTarget(before);
-    gl.setClearColor(this.clear, alpha);
-    this.quad.material = this.compose;
     gl.render(this.quadScene, this.quadCam);
   }
 }

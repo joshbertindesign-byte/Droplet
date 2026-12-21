@@ -55,12 +55,14 @@ export const DEPTH = {
    */
   haze: { start: 30, length: 1800, outdoor: 0xa8cfd0, cave: 0x1c1a42 },
   /**
-   * Distance blur (post.ts): sharp up to `focus` behind the activity plane
-   * (doors, burrows, lamps), then softening until fully blurred `range`
-   * further back (the far row): about a fifth at the trees beside the path,
-   * half at the back rows. The Distance blur setting scales it.
+   * Contrast behind the path (post.ts): full contrast up to `start` behind the
+   * activity plane (doors, burrows, lamps), then darks and lights drift towards
+   * the middle value `mid` (the brightness they settle at, 0..1) by
+   * most·(1 − e^(−d/length)): about a third at the trees beside the path, half
+   * at the back rows, nearly two thirds at the far row and the backdrop. The
+   * Contrast behind the path setting scales it.
    */
-  blur: { focus: 40, range: 1000 },
+  contrast: { start: 50, length: 700, most: 0.7, mid: { outdoor: 0.65, cave: 0.22 }, backdrop: 1200 },
   /**
    * A curtain of haze standing at the far ground's back edge: haze-coloured at
    * the bottom, clearing upwards over `height`, and fading out over `ends` past each end of its run. Where the 3D world ends the sky
