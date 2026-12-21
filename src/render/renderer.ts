@@ -148,7 +148,9 @@ export class Renderer {
     this.cam.position.set(Math.round((-this.camX + sx) * kz), Math.round((-this.camY + sy) * kz));
     // The 3D camera sees exactly what the Pixi layer sees (shake and pixel rounding included).
     this.scene3d.begin(w.map, -this.cam.position.x / kz, -this.cam.position.y / kz, viewW, viewH, R, this.T, sw, sh, this.director.zoom);
-    this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
+    // The 3D spikes (with their own warning glow) take over once their models are in.
+    if (this.scene3d.spikes.active) this.spikes.g.clear();
+    else this.spikes.draw(this.camX, this.camX + viewW, this.camY, this.camY + viewH, w.time);
 
     // Entities: create views for new ones, drop views for removed ones.
     const seen = new Set<number>();

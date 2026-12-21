@@ -6,8 +6,10 @@ import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
-import { findNode, isModelFile, MODELS } from './models';
-import { perspectiveOn } from './camera';
+import { findNode, isModelFile, MODELS, request } from './models';
+import { perspectiveOn, VIEW } from './camera';
+import { KITS } from './kits';
+import { follow } from '../kits/hollow/drive.js';
 
 /**
  * 3D views of entities, by kind (an open table: a new kind registers its view
@@ -527,7 +529,7 @@ export function prop(name: string): Object3D {
   if (!p) {
     // A model file that hasn't arrived: the view should have waited (NEEDS3D).
     if (!MODELS[name] && isModelFile(name)) throw new Error(`model "${name}" isn't loaded yet`);
-    p = MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name));
+    p = name.startsWith('Estuary') ? estuaryPiece(name.split(':')[1], name.startsWith('Estuary2')) : (MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name)));
     protos.set(name, p);
   }
   const c = p.clone(true);
@@ -537,6 +539,65 @@ export function prop(name: string): Object3D {
     if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
   });
   return c;
+}
+
+/**
+ * The village (the Estuary kit): 21 pieces at two levels of detail, near and
+ * middle (the kit's far cards are for distant scenery, unused here). The middle
+ * library (3 MB) loads first and is used everywhere; the near one (6 MB) loads
+ * only where pieces are big enough on screen to want it (not on a phone), and
+ * then each piece holds both and shows the one that suits its size (see
+ * pickDetail). Until the library loads, the built-in village model stands in.
+ * villageName asks for what's needed and says which model to use:
+ * 'Estuary:house' (middle only), 'Estuary2:house' (both) or plain 'house'.
+ */
+const ESTUARY = new Set('house house2 house3 door sealed bench bank tower tent tent2 fountain altar pedestal lamp flag sign post fire gate cavedoor rubble'.split(' '));
+const NEAR = 'Estuary.Estuary_LOD0';
+const MIDDLE = 'Estuary.Estuary_LOD1';
+export const estuaryReady = () => !!MODELS[MIDDLE];
+export function villageName(name: string) {
+  if (!ESTUARY.has(name)) return name;
+  if (!estuaryReady()) {
+    request(MIDDLE);
+    return name;
+  }
+  if (MODELS[NEAR]) return 'Estuary2:' + name;
+  // A house drawn more than ~128 CSS px wide would show near detail: fetch it
+  // (not on a touch screen: there the 6 MB isn't worth the small difference).
+  if (VIEW.pxPerUnit * 200 > 128 && !TOUCH) request(NEAR);
+  return 'Estuary:' + name;
+}
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+function estuaryPiece(name: string, both: boolean): Group {
+  const out = new Group();
+  out.name = 'Estuary:' + name;
+  const files = both ? [NEAR, MIDDLE] : [MIDDLE];
+  const nodes = files.map((f, i) => {
+    const lib = MODELS[f].scene;
+    const node = (lib.children.find((c) => c.name === name) ?? lib.getObjectByName(name))!.clone(true);
+    node.visible = i === 0;
+    out.add(node);
+    return node;
+  });
+  if (both) {
+    const box = new Box3().setFromObject(nodes[0]);
+    out.userData.lod = { width: box.max.x - box.min.x, cur: 0 };
+  }
+  return out;
+}
+/**
+ * Near detail when the piece is more than about 128 CSS px across on screen
+ * (back to middle below 104: a margin so it doesn't flicker), as the kit's
+ * lod.js chooses.
+ */
+export function pickDetail(model: Object3D, widthScale: number) {
+  const lod = model.userData.lod as { width: number; cur: number } | undefined;
+  if (!lod) return;
+  const px = lod.width * widthScale * VIEW.pxPerUnit;
+  const next = px > (lod.cur === 0 ? 104 : 128) ? 0 : 1;
+  if (next === lod.cur) return;
+  lod.cur = next;
+  model.children.forEach((c, i) => (c.visible = i === next));
 }
 
 function tintAll(o: Object3D, opts: { emissive?: number; opacity?: number; color?: number }) {
@@ -586,8 +647,8 @@ interface Look {
 class ModelView implements View3D {
   obj = new Group();
   placed = false;
-  private model?: Object3D;
-  private name = '';
+  protected model?: Object3D;
+  protected name = '';
   /** How far the model reaches toward the camera (its front), unscaled; worked out once per model. */
   private front?: number;
   constructor(private look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined) {}
@@ -618,6 +679,7 @@ class ModelView implements View3D {
     // Roll first, then the turn, then the tip toward the camera.
     this.obj.rotation.set(L.pitch ?? 0, L.yaw ?? 0, L.angle ?? 0, 'XYZ');
     this.obj.scale.set(s * (L.sx ?? 1), s * (L.sy ?? 1), s);
+    pickDetail(this.model!, s * (L.sx ?? 1));
     tintAll(this.model!, { emissive: L.glow ?? 0, opacity: L.alpha ?? 1 });
   }
   dispose() {
@@ -640,9 +702,20 @@ const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Loo
  */
 const wind = { value: 0 };
 let rainwood: Group | undefined;
+let depthTree: Group | undefined;
 function rainwoodTemplate(): Group {
-  if (rainwood) return rainwood;
-  const src = MODELS.Rainwood.scene;
+  return (rainwood ??= windTree(MODELS.Rainwood.scene));
+}
+/**
+ * The perspective view's tree (the Rill kit's Rainwood built for depth: a round
+ * crown and tilted fans of leaves). Same treatment: bark and canopy stay as they
+ * are, the leaf cards merge into one swaying mesh.
+ */
+function depthTreeTemplate(): Group {
+  return (depthTree ??= windTree(KITS.rill!.tree));
+}
+/** Bark and other solid parts as they are; leaf cards (userData.billboard) merged into one mesh that sways in the wind. */
+function windTree(src: Object3D): Group {
   src.updateMatrixWorld(true);
   const out = new Group();
   const cards: BufferGeometry[] = [];
@@ -676,12 +749,13 @@ function rainwoodTemplate(): Group {
     mat.customProgramCacheKey = () => 'rainwood-wind';
     out.add(new Mesh(mergeGeometries(cards), mat));
   }
-  rainwood = out;
   return out;
 }
 
 /** A copy of the Rainwood (shares geometry, materials and wind with every other copy). */
 export const rainwoodCopy = () => rainwoodTemplate().clone();
+/** A copy of the depth tree (once the Rill kit has loaded). */
+export const depthTreeCopy = () => depthTreeTemplate().clone();
 /** Advance the Rainwood's wind (once a frame). */
 export const setWind = (T: number) => {
   wind.value = T;
@@ -689,11 +763,16 @@ export const setWind = (T: number) => {
 
 class TreeView implements View3D {
   obj = new Group();
-  constructor() {
-    // A copy shares the template's geometry and materials (and its wind).
-    this.obj.add(rainwoodTemplate().clone());
-  }
+  private depth?: boolean;
   sync(e: Entity, v: any, x: number, y: number) {
+    // In perspective (once the kit is in) the tree built for depth; flat, the Rainwood.
+    // A copy shares the template's geometry and materials (and its wind).
+    const depth = perspectiveOn() && !!KITS.rill;
+    if (depth !== this.depth) {
+      this.depth = depth;
+      this.obj.clear();
+      this.obj.add(depth ? depthTreeCopy() : rainwoodTemplate().clone());
+    }
     hide(v.g);
     this.obj.position.set(x, -y, -480 - (e.x % 7));
     this.obj.scale.setScalar(Math.abs(e.data.s ?? 1));
@@ -723,36 +802,58 @@ const decorStill = still((e, v, x, y, T) => {
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
   if (['lamp', 'sign', 'post', 'fountain'].includes(name)) z = -340;
-  return { name, x, y, z, scale, sx, sy, angle, standable };
+  return { name: villageName(name), x, y, z, scale, sx, sy, angle, standable };
 });
 VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView() : decorStill(e, ctx));
 VIEWS3D.bank = still((_e, v, x, y) => {
   hide(v.spot?.children?.[0]);
-  return { name: 'bank', x, y, z: -145 };
+  return { name: villageName('bank'), x, y, z: -145 };
 });
 VIEWS3D.bench = still((_e, v, x, y) => {
   hide(v.g);
-  return { name: 'bench', x, y, z: -100 };
+  return { name: villageName('bench'), x, y, z: -100 };
 });
 VIEWS3D.door = still((_e, v, x, y) => {
   hide(v.g, v.glow);
-  return { name: v.sealed?.visible ? 'sealed' : 'door', x, y, z: -145 };
+  return { name: villageName(v.sealed?.visible ? 'sealed' : 'door'), x, y, z: -145 };
 });
 VIEWS3D.altar = still((_e, v, _x, y) => {
   hide(v.stone);
-  return { name: 'altar', x: v.stone.x, y, z: -145 };
+  return { name: villageName('altar'), x: v.stone.x, y, z: -145 };
 });
-VIEWS3D.burrow = still((e, v, _x, y) => {
+/**
+ * Burrows (the Hollow kit): sealed, rumbling and open, plain or rare (purple,
+ * its colour built in). Their openings lean toward the camera: two morph
+ * weights, set each frame from where the camera is (see kits/hollow/drive.js),
+ * so the hole reads from a low angle and flattens out from high above. The 2D
+ * view keeps its label, seal ring and the threads to the brood; only its mound
+ * is hidden. The shake is the mound's (v.mound.x), the sealed fade its alpha.
+ */
+const burrowFile = (d: any) => 'Hollow.' + (d.state === 'sealed' ? 'Sealed' : (d.rare ? 'Rare' : '') + (d.state === 'open' ? 'Open' : 'Rumble'));
+const burrowLook = (e: Entity, v: any, y: number): Look => {
   hide(v.mound);
   const d = e.data;
-  let name = d.state === 'sealed' ? 'sprout' : d.state === 'open' ? 'burrow' : 'mound';
-  let scale = 1;
-  if (d.rare && name !== 'sprout') {
-    scale = 1.35;
-    if (name === 'mound') name = 'rare';
+  const sealed = d.state === 'sealed';
+  let name = burrowFile(d);
+  // Each state's file loads when a burrow first needs it; the built-in mound stands in meanwhile.
+  if (!MODELS[name]) {
+    request(name);
+    name = sealed ? 'sprout' : d.state === 'open' ? 'burrow' : d.rare ? 'rare' : 'mound';
   }
-  return { name, x: v.mound.x, y, z: -140, scale, visible: v.root.alpha >= 0.2, glow: d.rare ? 0x421269 : 0 };
-});
+  return { name, x: v.mound.x, y, z: -140, scale: d.rare && !sealed ? 1.35 : 1, alpha: Math.min(1, v.root.alpha), visible: v.root.alpha > 0.02 };
+};
+class BurrowView3D extends ModelView {
+  private aim = new Vector3();
+  constructor() {
+    super((e, v, _x, y) => burrowLook(e, v, y));
+  }
+  beforeRender(camera: Camera) {
+    if (!this.model || !this.name.startsWith('Hollow.') || this.name === 'Hollow.Sealed') return;
+    const mesh = this.model.getObjectByName(this.name.slice(7)) as Mesh | undefined;
+    if (mesh?.morphTargetInfluences) follow(mesh, camera, this.aim);
+  }
+}
+VIEWS3D.burrow = () => new BurrowView3D();
 VIEWS3D.crate = still((_e, v, x, y) => {
   hide(v.box);
   return { name: 'crate', x, y };
@@ -861,7 +962,8 @@ VIEWS3D.relic = still((e, v, x) => {
 });
 VIEWS3D.rubble = still((_e, v, x, y) => {
   hide(v.g);
-  return { name: 'rubble', x, y, scale: 1.55, alpha: v.g.alpha };
+  const name = villageName('rubble');
+  return { name, x, y, scale: name === 'rubble' ? 1.55 : 1, alpha: v.g.alpha };
 });
 
 // Props from the motion library.
@@ -946,6 +1048,7 @@ NEEDS3D.shield = () => ['shield'];
 NEEDS3D.ball = () => ['ball'];
 NEEDS3D.rock = () => ['boulder'];
 NEEDS3D.barrel = () => ['barrel'];
+NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 // A cracked chest swaps to the tier below, so it needs those too.
 NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
 NEEDS3D.decor = (e) => (e.data.t === 'tree' ? ['Rainwood'] : []);

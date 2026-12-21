@@ -17,11 +17,23 @@ import revised from '../../assets/droplet-models/motions.json';
 // (Its shield is replaced by the Kite Knight's, so that one isn't shipped either.)
 const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/{Rigs,Props}/*.glb', '!../../assets/droplet-motion/Props/shield.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const REVISED = import.meta.glob('../../assets/droplet-models/{Enemies,Props,World}/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/**
+ * The art kits' model files (assets/<Kit>, see their HANDOFF.md), named
+ * "<Kit>.<file>": Hollow's burrows ('Hollow.Open'...), Briar's wall spikes
+ * ('Briar.Briar', 'Briar.Frost') and Estuary's village library at its near and
+ * middle detail ('Estuary.Estuary_LOD0', 'Estuary.Estuary_LOD1'; its far cards
+ * are for distant scenery, which the game doesn't use, so they aren't shipped).
+ * Other kits' example files (Rill's fixed terrain spans, Reach's modules, Delta,
+ * which Estuary includes) aren't used either: those kits are built from code.
+ */
+const KIT = import.meta.glob(['../../assets/{Hollow,Briar}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');
+const kitName = (path: string) => path.split('/').slice(-2).join('.').replace('.glb', '');
 /** One URL per model name, revised winning. */
 const URLS: Record<string, string> = {};
 for (const [path, url] of Object.entries(ORIGINAL)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(REVISED)) URLS[nameOf(path)] = url;
+for (const [path, url] of Object.entries(KIT)) URLS[kitName(path)] = url;
 /**
  * A host that can't serve .glb files beside the page (a Claude test page) can
  * store them elsewhere and set window.DROPLET_MODEL_URLS = { name: url } before

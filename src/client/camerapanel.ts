@@ -1,4 +1,5 @@
-import { CAMERA, PROTOTYPE, SLIDERS, TODAY, TOGGLES, saveCamera, type CameraSettings } from '../render3d/camera';
+import { CAMERA, SLIDERS, SUGGESTED, TODAY, TOGGLES, saveCamera, type CameraSettings } from '../render3d/camera';
+import { KITS } from '../render3d/kits';
 
 /**
  * The Camera panel: sliders and switches for how the world is drawn (see
@@ -152,13 +153,15 @@ export class CameraPanel {
     const btns = el('btns', this.panel);
     const preset = (label: string, p: CameraSettings) => tap(el('btn', btns, label), () => (Object.assign(CAMERA, p), this.changed()));
     preset("Today's look", TODAY);
-    preset('Prototype', PROTOTYPE);
+    preset('Suggested depth', SUGGESTED);
     this.note = el('note', this.panel);
 
     window.addEventListener('keydown', (ev) => {
       if ((ev.key === 'v' || ev.key === 'V') && !ev.repeat && !ev.ctrlKey && !ev.metaKey) this.toggle();
     });
     this.redraw();
+    // The hint can change by itself (the painted ground finishing loading).
+    setInterval(() => this.panel.classList.contains('open') && this.redraw(), 700);
   }
 
   /** Open or close (or flip). */
@@ -177,8 +180,8 @@ export class CameraPanel {
     this.note.textContent =
       CAMERA.fov === 0
         ? 'Raise Perspective to try depth. Angle and scenery depth need it.'
-        : CAMERA.spread > 0 && !CAMERA.dressing
-          ? 'Scenery stands back with nothing under it: turn on Ground & back rows, or lower Scenery depth.'
-          : 'Perspective runs slower on phones than the flat view.';
+        : !KITS.rill
+          ? 'Loading the painted ground…'
+          : 'Perspective runs a little slower on phones than the flat view.';
   }
 }

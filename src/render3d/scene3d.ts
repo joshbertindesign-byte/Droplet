@@ -1,13 +1,17 @@
-import { DirectionalLight, Fog, type Group, type Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
-import { DEPTH, depthOf, dressRoom, frontGround } from './depth';
-import { aimPerspective, CAMERA, perspectiveOn } from './camera';
+import { type BufferGeometry, DirectionalLight, Fog, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DEPTH, depthOf, dressRoom, frontGround, PAINTED, paintedGround } from './depth';
+import { KITS, wantKit } from './kits';
+import { WallSpikes } from './spikes3d';
+import { GateFixtures } from './gates3d';
+import { aimPerspective, CAMERA, perspectiveOn, VIEW } from './camera';
 import { flag, option } from '../client/options';
 import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
 import { TerrainCards } from './terrain';
-import { needsIn, NEEDS3D, rainwoodCopy, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { depthTreeCopy, needsIn, NEEDS3D, rainwoodCopy, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
 import { MODELS, modelCounts, ready, request } from './models';
 
 /** The Watershed lights: a soft sky fill and two warm suns. */
@@ -43,7 +47,18 @@ export class Scene3D {
   }
   private fog = new Fog(DEPTH.haze.outdoor, 1, 2);
   /** The depth view's dressing (deck, background rows, foreground), per room. */
-  private dressings = new Map<string, { group: Group; trees: boolean }>();
+  private dressings = new Map<string, { group: Group; trees: string }>();
+  /** Wall spikes (Briar kit). */
+  readonly spikes = new WallSpikes();
+  /** Gate tiles (Estuary kit). */
+  private gates = new GateFixtures();
+  private optsKey = '';
+  /** The one-way ledges per room (Reach kit), and the map version they were built from. */
+  private ledgeMeshes = new Map<string, { mesh?: Mesh; version: number }>();
+  /** The painted ground per room, and what it was built for (map version, Activity plane). */
+  private painted = new Map<string, { group: Group; version: number; front: number; cover: boolean }>();
+  /** When the Activity plane setting last changed (the painted ground is rebuilt once it settles). */
+  private frontSeen = { value: -1, at: 0 };
   /** The ground in front of the activity plane, per room (see frontGround), and the map version it was built from. */
   private fronts = new Map<string, { mesh?: Mesh; version: number }>();
   private sky = new Sky3D();
@@ -73,6 +88,7 @@ export class Scene3D {
     this.canvas = this.gl.domElement;
     lighting(this.scene);
     this.terrain = new TerrainCards(this.gl, this.scene, lighting);
+    this.scene.add(this.spikes.group, this.gates.group);
     this.flat.position.z = 1500;
   }
 
@@ -106,6 +122,7 @@ export class Scene3D {
     this.gl.info.reset();
     const size = this.gl.getSize(new Vector2());
     if (size.x !== screenW || size.y !== screenH) this.gl.setSize(screenW, screenH);
+    VIEW.pxPerUnit = screenW / viewW;
     for (const row of this.pool.values()) {
       row.count = 0;
       for (const o of row.objects) o.visible = false;
@@ -114,6 +131,9 @@ export class Scene3D {
     setWind(T);
     this.depth = perspectiveOn();
     this.scene.fog = this.depth && CAMERA.haze ? this.fog : null;
+    this.platforms(map, room);
+    this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time);
+    this.gates.update(map, this.depth);
     if (this.depth) {
       this.beginDepth(map, camX, camY, viewW, viewH, room);
       this.gl.info.reset();
@@ -131,14 +151,15 @@ export class Scene3D {
     // Terrain: baked cards, plus live tiles for any block not baked yet.
     if (this.bake) {
       const missing = this.terrain.update(map, camX, camY, viewW, viewH, density);
-      for (const r of missing) ground(map, this.place, r.x, r.y, r.w, r.h);
+      for (const r of missing) ground(map, this.place, r.x, r.y, r.w, r.h, this.terrain.opts);
     } else {
       this.terrain.hide();
-      ground(map, this.place, camX, camY, viewW, viewH);
+      ground(map, this.place, camX, camY, viewW, viewH, this.terrain.opts);
     }
     this.bakedThisFrame = this.terrain.baked;
     for (const d of this.dressings.values()) d.group.visible = false;
     for (const f of this.fronts.values()) if (f.mesh) f.mesh.visible = false;
+    for (const p of this.painted.values()) p.group.visible = false;
     // Count only this frame's drawing (not the baking) in the stats.
     this.gl.info.reset();
   }
@@ -159,37 +180,124 @@ export class Scene3D {
     this.fog.far = D + DEPTH.haze.far;
     this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor');
     this.terrain.hide();
+    const here = room.id ?? 'world';
+    const box = { ...room, x1: room.x1 ?? map.width };
+    // The painted ground (Rill kit), once its textures are in: it draws the
+    // solid ground; the tile pieces are left for gates (and ledges).
+    wantKit('rill');
+    const art = KITS.rill;
+    const painted = art ? this.paintedFor(here, box, map, art) : undefined;
+    for (const [k, p] of this.painted) p.group.visible = k === here && !!painted;
     // A wide lens sees further to the sides behind the play plane, so draw more ground there.
     const m = 40 + (300 * Math.max(viewW, viewH)) / D;
-    ground(map, this.place, camX - m, camY - m, viewW + 2 * m, viewH + 2 * m);
-    // This room's dressing, if it's switched on (built once; rebuilt when the tree model arrives).
-    const key = CAMERA.dressing ? (room.id ?? 'world') : '';
+    const solids = this.terrain.opts.solids;
+    ground(map, this.place, camX - m, camY - m, viewW + 2 * m, viewH + 2 * m, { ...this.terrain.opts, ...(painted ? { solids: (n: string) => !PAINTED(n) && (!solids || solids(n)) } : {}) });
+    // This room's dressing, if it's switched on (built once; rebuilt when its trees arrive).
+    const key = CAMERA.dressing ? here : '';
     let d = this.dressings.get(key);
-    const trees = !!MODELS.Rainwood;
+    const trees = art ? 'depth' : MODELS.Rainwood ? 'rainwood' : '';
     if (key && !trees) request('Rainwood');
-    if (key && room.id && (!d || (trees && !d.trees))) {
+    if (key && room.id && (!d || d.trees !== trees)) {
       d?.group.removeFromParent();
-      d = { group: dressRoom(room as Parameters<typeof dressRoom>[0], map, trees ? rainwoodCopy : undefined), trees };
+      const tree = art ? depthTreeCopy : MODELS.Rainwood ? rainwoodCopy : undefined;
+      d = { group: dressRoom(room as Parameters<typeof dressRoom>[0], map, tree, art), trees };
       this.dressings.set(key, d);
       this.scene.add(d.group);
     }
     for (const [k, v] of this.dressings) v.group.visible = k === key;
-    // The ground between the activity plane and the ground's front face.
-    const here = room.id ?? 'world';
+    // Until then, plain blocks fill the ground between the activity plane and the ground's front face.
     let f = this.fronts.get(here);
-    if (CAMERA.front > 0 && (!f || f.version !== map.version)) {
+    if (!painted && CAMERA.front > 0 && (!f || f.version !== map.version)) {
       f?.mesh?.removeFromParent();
-      f = { mesh: frontGround({ ...room, x1: room.x1 ?? map.width }, map), version: map.version };
+      f = { mesh: frontGround(box, map), version: map.version };
       if (f.mesh) this.scene.add(f.mesh);
       this.fronts.set(here, f);
     }
     for (const [k, v] of this.fronts)
       if (v.mesh) {
-        v.mesh.visible = k === here && CAMERA.front > 0;
+        v.mesh.visible = k === here && CAMERA.front > 0 && !painted;
         // One unit deep, stretched from just behind the plane to just behind the front face.
         v.mesh.scale.z = CAMERA.front + 5;
         v.mesh.position.z = -8;
       }
+  }
+
+  /**
+   * One-way ledges (the Reach kit: planks and grassy islands, built to each
+   * ledge's width), in both views, once the kit's texture is in. One mesh per
+   * room. They stand on the activity plane (not moved by the Activity plane
+   * setting: their collision is exactly where they are). Until the kit loads,
+   * ledges are drawn as terrain pieces as before; when it arrives, the baked
+   * cards are redrawn without them.
+   */
+  private platforms(map: TileMap, room: { id?: string; x0: number; y0: number; x1?: number; y1: number }) {
+    wantKit('reach');
+    const kit = KITS.reach;
+    // What the terrain pieces leave to the kits: ledges (Reach), gates (Estuary).
+    const gates = this.gates.active;
+    const key = `${!!kit}:${gates}`;
+    if (key !== this.optsKey) {
+      this.optsKey = key;
+      this.terrain.opts = { ...(kit ? { ledges: false } : {}), ...(gates ? { solids: (n: string) => n !== 'gate' } : {}) };
+      this.terrain.redraw();
+    }
+    if (!kit) return;
+    const here = room.id ?? 'world';
+    let p = this.ledgeMeshes.get(here);
+    if (!p || p.version !== map.version) {
+      p?.mesh?.removeFromParent();
+      p?.mesh?.geometry.dispose();
+      const x1 = room.x1 ?? map.width;
+      const parts: BufferGeometry[] = [];
+      for (const l of map.ledges)
+        if (l.style !== 'roof' && l.x + l.w > room.x0 && l.x < x1 && l.y > room.y0 - 400 && l.y <= room.y1) {
+          const run = kit.run(l.w, l.style === 'island' ? 'island' : 'plank');
+          parts.push(run.geometry.translate(l.x, -l.y, 0));
+        }
+      const geo = parts.length ? mergeGeometries(parts) : undefined;
+      parts.forEach((g) => g.dispose());
+      p = { mesh: geo ? new Mesh(geo, kit.piece('plank', 'Solo').material as Material) : undefined, version: map.version };
+      if (p.mesh) this.scene.add(p.mesh);
+      this.ledgeMeshes.set(here, p);
+    }
+    for (const [k, v] of this.ledgeMeshes)
+      if (v.mesh) {
+        v.mesh.visible = k === here;
+        // Flat: behind the characters and props, in front of the terrain cards.
+        v.mesh.position.z = this.depth ? 0 : -200;
+      }
+  }
+
+  /**
+   * A room's painted ground, built for the current Activity plane. A change of
+   * that setting rebuilds it once the slider has been still for a moment (the
+   * old ground stays up meanwhile); a change of the map rebuilds it at once.
+   */
+  private paintedFor(here: string, box: Parameters<typeof paintedGround>[0], map: TileMap, art: NonNullable<typeof KITS.rill>) {
+    const now = performance.now();
+    if (CAMERA.front !== this.frontSeen.value) this.frontSeen = { value: CAMERA.front, at: now };
+    const settled = now - this.frontSeen.at > 180;
+    let p = this.painted.get(here);
+    wantKit('sedge');
+    if (!p || p.version !== map.version || (p.front !== CAMERA.front && settled) || p.cover !== !!KITS.sedge) {
+      if (p) {
+        p.group.removeFromParent();
+        p.group.traverse((o) => {
+          const m = o as InstancedMesh;
+          if (!m.isMesh) return;
+          m.geometry.dispose();
+          // Ground cover has its own material and instance buffers; the ground's materials are the kit's, shared.
+          if (m.isInstancedMesh) {
+            (m.material as Material).dispose();
+            m.dispose();
+          }
+        });
+      }
+      p = { group: paintedGround(box, map, art, CAMERA.front, KITS.sedge), version: map.version, front: CAMERA.front, cover: !!KITS.sedge };
+      this.painted.set(here, p);
+      this.scene.add(p.group);
+    }
+    return p;
   }
 
   /**

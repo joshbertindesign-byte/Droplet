@@ -18,8 +18,9 @@
  *   and monsters walk. 0 is the edge (as today); further back, the ground's
  *   front face comes toward the camera and its top shows in front of them, so
  *   the action sits inside the scene instead of at its front.
- * - Ground surface & back rows, distance haze, zoom on big moves: the depth
- *   prototype's extras, each on its own switch.
+ * - Back rows (trees and rocks behind the path, and a far row on its own
+ *   ground), distance haze, zoom on big moves: each on its own switch. The
+ *   ground itself is the painted ground (render3d/kits.ts, depth.ts).
  *
  * The choices are remembered on this device.
  */
@@ -37,8 +38,8 @@ export interface CameraSettings {
 
 /** Today's look: the flat view, no extras. */
 export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: false, moments: false };
-/** What the depth prototype used. */
-export const PROTOTYPE: CameraSettings = { fov: 18, angle: 12, spread: 1, front: 0, dressing: true, haze: true, moments: true };
+/** Where the depth art kits suggest starting (Rill's handoff: 22° lens, 15° angle, 90 px in front, 1.2× scenery depth). */
+export const SUGGESTED: CameraSettings = { fov: 22, angle: 15, spread: 1.2, front: 90, dressing: true, haze: true, moments: false };
 
 type NumKey = 'fov' | 'angle' | 'spread' | 'front';
 type BoolKey = 'dressing' | 'haze' | 'moments';
@@ -61,7 +62,7 @@ export const SLIDERS: { key: NumKey; label: string; min: number; max: number; st
 
 /** The panel's switches. */
 export const TOGGLES: { key: BoolKey; label: string; needsPerspective?: boolean }[] = [
-  { key: 'dressing', label: 'Ground & back rows', needsPerspective: true },
+  { key: 'dressing', label: 'Back rows', needsPerspective: true },
   { key: 'haze', label: 'Haze', needsPerspective: true },
   { key: 'moments', label: 'Zoom on big moves' },
 ];
@@ -90,6 +91,9 @@ export function saveCamera() {
     // No storage (private mode): the settings just last until the page closes.
   }
 }
+
+/** About the frame being drawn: CSS pixels per world pixel on the play plane (for choosing a level of detail). */
+export const VIEW = { pxPerUnit: 1 };
 
 /** Is the perspective camera on (anything above 0)? */
 export const perspectiveOn = () => CAMERA.fov > 0;

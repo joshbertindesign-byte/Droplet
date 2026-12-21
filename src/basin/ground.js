@@ -98,10 +98,17 @@ export function ledge(w, island) {
   }
   return finish(m);
 }
-export function ground(map, place, x, y, w, h) {
+/**
+ * Place the terrain pieces in a rectangle. `opts.solids(name)` (optional) says
+ * which solid tiles to draw, by tile name (others are drawn by something else,
+ * such as the perspective view's painted ground); `opts.ledges === false`
+ * leaves the one-way ledges out (drawn by the platform kit).
+ */
+export function ground(map, place, x, y, w, h, opts = {}) {
   for (let r = Math.max(0, Math.floor(y / TS) - 1); r < Math.min(map.rows, (y + h) / TS + 1); r++)
     for (let c = Math.max(0, Math.floor(x / TS) - 1); c < Math.min(map.cols, (x + w) / TS + 1); c++) {
       if (!map.solid(c, r)) continue;
+      if (opts.solids && !opts.solids(TILE_BY_ID[map.tile(c, r)]?.name)) continue;
       let key = TILE_BY_ID[map.tile(c, r)]?.name;
       if (key === 'spike') {
         let j = r;
@@ -114,7 +121,8 @@ export function ground(map, place, x, y, w, h) {
       while (depth < 3 && map.solid(c, r - depth - 1)) depth++;
       place('tile' + key + ':' + depth + ':' + seed, () => tile(key, top, seed, depth), c * TS, r * TS, -280);
     }
-  for (const p of map.ledges)
-    if (p.style !== 'roof' && p.x + p.w > x - 30 && p.x < x + w + 30 && p.y > y - 60 && p.y < y + h + 40)
-      place('ledge' + p.w + p.style, () => ledge(p.w, p.style === 'island'), p.x, p.y, -210);
+  if (opts.ledges !== false)
+    for (const p of map.ledges)
+      if (p.style !== 'roof' && p.x + p.w > x - 30 && p.x < x + w + 30 && p.y > y - 60 && p.y < y + h + 40)
+        place('ledge' + p.w + p.style, () => ledge(p.w, p.style === 'island'), p.x, p.y, -210);
 }

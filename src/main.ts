@@ -7,6 +7,7 @@ import { InputSource } from './client/input';
 import { lockPage, TouchControls } from './client/touch';
 import { CameraPanel } from './client/camerapanel';
 import { createGame } from './game';
+import { spawn } from './game/registry';
 import { loadArt } from './render/art';
 import { Renderer } from './render/renderer';
 import { World } from './sim/world';
@@ -121,7 +122,8 @@ async function boot() {
   });
 
   // Handy in the browser console while developing.
-  (window as any).droplet = { world, playerId, renderer };
+  // For testing from the browser console: the world, the player and the renderer, and spawn({ kind, x, y, ... }).
+  (window as any).droplet = { world, playerId, renderer, spawn: (spec: Parameters<typeof spawn>[1]) => spawn(world, spec) };
 }
 
 boot();
