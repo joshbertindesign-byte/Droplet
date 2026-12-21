@@ -21,7 +21,7 @@ Two canvases, one over the other:
 
 ## Camera panel and depth (`render3d/camera.ts`, `client/camerapanel.ts`)
 
-The game starts in today's flat view. The Camera panel (V, or the Camera button: bottom left, or in the top row on a touch screen) changes the camera live and remembers the choice on that device. Its rows come from `SLIDERS` and `TOGGLES` in `camera.ts`; "Today's look" and "Suggested depth" (the art kits' starting point: 22° lens, 15° angle, activity plane 90, scenery depth 1.2) are presets.
+The game starts in the depth view (`DEFAULT` in `camera.ts`: the art kits' starting point, 22° lens, 15° angle, activity plane 90, scenery depth 1.2, back rows on). The Camera panel (V, or the Camera button: bottom left, or in the top row on a touch screen) changes the camera live and remembers the choice on that device. Its rows come from `SLIDERS` and `TOGGLES`; "Depth (default)" and "Flat view" (the orthographic view the game had before) are presets.
 
 - **Perspective** (0–60°): 0 is the flat orthographic view; above 0 a perspective camera with that lens. Whatever the lens and **Angle** (−20° looking up to 45° looking down at the middle of the screen), `aimPerspective` frames the play plane (z = 0) exactly as the flat view does, so gameplay, names, bars, warnings and aiming arcs line up as before (tests/camera.test.ts checks this).
 - **Scenery depth** (0–3×) scales `depthOf`: characters, monsters, props and the ground's front sit on the play plane; doors, the bank, the altar and burrows just behind the path; lamps and signs further back; trees further still. Things you stand on stay on the plane: a house (its roof is a ledge) keeps its front face there (`Look.standable`).

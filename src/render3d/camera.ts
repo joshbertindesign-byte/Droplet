@@ -38,10 +38,12 @@ export interface CameraSettings {
   moments: boolean;
 }
 
-/** Today's look: the flat view, no extras. */
-export const TODAY: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: 1, moments: false };
+/** The flat (orthographic) view, no extras: how the game looked before the depth view. */
+export const FLAT: CameraSettings = { fov: 0, angle: 12, spread: 1, front: 0, dressing: false, haze: 1, moments: false };
 /** Where the depth art kits suggest starting (Rill's handoff: 22° lens, 15° angle, 90 px in front, 1.2× scenery depth). */
 export const SUGGESTED: CameraSettings = { fov: 22, angle: 15, spread: 1.2, front: 90, dressing: true, haze: 1, moments: false };
+/** What a new player starts with (chosen 2026-12-21: the depth view is the game's look). */
+export const DEFAULT = SUGGESTED;
 
 type NumKey = 'fov' | 'angle' | 'spread' | 'front' | 'haze';
 type BoolKey = 'dressing' | 'moments';
@@ -74,12 +76,12 @@ const STORE = 'droplet-camera';
 function load(): CameraSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? '{}');
-    const out = { ...TODAY };
+    const out = { ...DEFAULT };
     for (const s of SLIDERS) if (typeof saved[s.key] === 'number') out[s.key] = Math.min(s.max, Math.max(s.min, saved[s.key]));
     for (const t of TOGGLES) if (typeof saved[t.key] === 'boolean') out[t.key] = saved[t.key];
     return out;
   } catch {
-    return { ...TODAY };
+    return { ...DEFAULT };
   }
 }
 

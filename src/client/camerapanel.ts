@@ -1,4 +1,4 @@
-import { CAMERA, SLIDERS, SUGGESTED, TODAY, TOGGLES, saveCamera, type CameraSettings } from '../render3d/camera';
+import { CAMERA, FLAT, SLIDERS, SUGGESTED, TOGGLES, saveCamera, type CameraSettings } from '../render3d/camera';
 import { KITS } from '../render3d/kits';
 
 /**
@@ -152,8 +152,8 @@ export class CameraPanel {
 
     const btns = el('btns', this.panel);
     const preset = (label: string, p: CameraSettings) => tap(el('btn', btns, label), () => (Object.assign(CAMERA, p), this.changed()));
-    preset("Today's look", TODAY);
-    preset('Suggested depth', SUGGESTED);
+    preset('Depth (default)', SUGGESTED);
+    preset('Flat view', FLAT);
     this.note = el('note', this.panel);
 
     window.addEventListener('keydown', (ev) => {
