@@ -35,7 +35,7 @@ export const DECOR: Record<string, DecorLook> = {
     },
   },
   house: {
-    // x is the house's left edge; w its width (the roof is a ledge you can stand on).
+    // x is the house's left edge; w its width.
     draw(g, d) {
       const w = d.w ?? 200;
       g.rect(12, -92, w - 24, 92).fill(hex(d.col, 0xf6d5c3)).stroke({ width: 3, color: DARK });

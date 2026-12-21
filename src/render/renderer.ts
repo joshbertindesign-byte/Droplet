@@ -81,6 +81,10 @@ export class Renderer {
 
   event(ev: SimEvent) {
     this.director.event(this.world, ev, this.world.get(this.playerId));
+    if (ev.t === 'leaf') {
+      this.scene3d.landOnLeaf(ev.surface, ev.impact);
+      return;
+    }
     if (ev.t === 'defeat' || ev.t === 'opened') {
       this.scene3d.departed.set(ev.id, ev.t);
       return;
@@ -173,7 +177,7 @@ export class Renderer {
       v.root.visible = near;
       if (near) {
         const x = e.px + (e.x - e.px) * alpha;
-        const y = e.py + (e.y - e.py) * alpha;
+        const y = e.py + (e.y - e.py) * alpha + this.scene3d.leafOffset(e);
         v.sync(e, x, y, this.T);
         this.scene3d.sync(e, v, x, y, this.T, dt);
       }

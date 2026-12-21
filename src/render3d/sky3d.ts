@@ -1,36 +1,17 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Points, PointsMaterial, Scene, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three';
-import air from '../basin/air.webp';
-import cloud from '../basin/cloud.webp';
-import valley from '../basin/valley.webp';
+import { BufferAttribute, BufferGeometry, Color, MirroredRepeatWrapping, Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, Points, PointsMaterial, Scene, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader } from 'three';
+import canopy from '../../assets/Underleaf/canopy.png';
 import cave from '../basin/cave.webp';
 
-/**
- * The backdrop, drawn first in screen space: four outdoor planes (air, clouds,
- * mountains, river hills) moving at different fractions of camera travel, or a
- * cave painting underground, with a light mist and drifting motes on top.
- * (The Watershed art pass's sky, moved from Pixi into Three.)
- */
-let layers: Texture[] = [];
-
+let leaves: Texture, wall: Texture;
 export async function loadSky() {
   const loader = new TextureLoader();
-  const [a, b, v, c] = await Promise.all([air, cloud, valley, cave].map((u) => loader.loadAsync(u)));
-  for (const t of [a, b, v, c]) t.colorSpace = SRGBColorSpace;
-  // The valley atlas holds two frames: mountains and river hills.
-  const band = (y: number, h: number) => {
-    const t = v.clone();
-    const W = v.image.width;
-    const H = v.image.height;
-    t.repeat.set(1532 / W, h / H);
-    t.offset.set(2 / W, 1 - (y + h) / H);
-    t.needsUpdate = true;
-    return t;
-  };
-  layers = [a, b, band(0, 398), band(456, 515), c];
+  [leaves, wall] = await Promise.all([canopy, cave].map(url => loader.loadAsync(url)));
+  for (const t of [leaves, wall]) {
+    t.colorSpace = SRGBColorSpace;
+    t.wrapS = MirroredRepeatWrapping;
+  }
 }
 
-const SPEEDS = [0.012, 0.047, 0.109, 0.235, 0.094];
-const HEIGHTS = [1, 0.54, 0.49, 0.6, 1.15];
 const MOTES = 30;
 
 /**
@@ -68,21 +49,15 @@ const hazeMaterial = () =>
 export class Sky3D {
   readonly scene = new Scene();
   readonly camera = new OrthographicCamera(0, 960, 0, -540, -10, 10);
-  private planes: Mesh[][];
+  readonly panel = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: leaves, depthWrite: false }));
+  get outdoors() { return this.panel.material.map === leaves; }
   private mist: Mesh;
   private motes: Points;
   private haze = new Mesh(new PlaneGeometry(1, 1), hazeMaterial());
 
   constructor() {
     const geo = new PlaneGeometry(1, 1);
-    this.planes = layers.map((tex, i) =>
-      Array.from({ length: 3 }, () => {
-        const m = new Mesh(geo, new MeshBasicMaterial({ map: tex, transparent: i > 0, side: DoubleSide, depthWrite: false, opacity: i === 2 ? 0.84 : 1 }));
-        m.renderOrder = i;
-        this.scene.add(m);
-        return m;
-      }),
-    );
+    this.scene.add(this.panel);
     this.mist = new Mesh(geo, new MeshBasicMaterial({ color: 0xfff7d7, transparent: true, opacity: 0.13, depthWrite: false }));
     this.mist.renderOrder = 10;
     this.scene.add(this.mist);
@@ -103,28 +78,26 @@ export class Sky3D {
     Object.assign(cam, { left: 0, right: w, top: 0, bottom: -h });
     cam.updateProjectionMatrix();
     const depth = Math.min(1, Math.max(0, y / Math.max(1, rh - h)));
-    const W = Math.max(w * 1.13, h * 2.12);
     const underground = style === 'cave';
-    const tops = [0, 0.015, 0.18 + 0.07 * (1 - depth), 0.42 + 0.065 * (1 - depth), -0.14 * depth];
-    this.planes.forEach((row, i) => {
-      const offset = x * SPEEDS[i] + (i === 1 ? t * 3.2 : 0) + 0.06 * W;
-      const n = Math.floor(offset / W);
-      row.forEach((m, j) => {
-        m.visible = underground === (i === 4);
-        const flip = (n + j) % 2 !== 0;
-        const px = (n + j) * W - offset;
-        const ph = h * HEIGHTS[i];
-        m.position.set(px + W / 2, -(h * tops[i] + ph / 2), 0);
-        m.scale.set((flip ? -1 : 1) * (W + 1), ph, 1);
-      });
-    });
+    const tex = underground ? wall : leaves;
+    // One mirrored canvas, with the same UV transform used by the distance pass.
+    const W = underground ? Math.max(w * 1.13, h * 2.12) : h * 1170 / 540;
+    const H = h * (underground ? 1.15 : 605 / 540);
+    tex.repeat.set(w / W, h / H);
+    tex.offset.set(.5 - w / (2 * W) + x * (underground ? .094 : .12) / W,
+      (1 - h / H) * (underground ? 1 - depth : .5));
+    tex.updateMatrix();
+    this.panel.material.map = tex;
+    this.panel.material.color.setHex(underground ? 0xffffff : 0x91baba);
+    this.panel.position.set(w / 2, -h / 2, 0);
+    this.panel.scale.set(w, h, 1);
     const mist = this.mist.material as MeshBasicMaterial;
     mist.color = new Color(underground ? 0x110d40 : 0xfff7d7);
-    mist.opacity = underground ? 0.18 : 0.13;
+    mist.opacity = underground ? 0.18 : 0;
     this.mist.position.set(w / 2, -h / 2, 1);
     this.mist.scale.set(w, h, 1);
     // The depth view's haze, under the mist and motes.
-    this.haze.visible = !!haze && haze.amount > 0;
+    this.haze.visible = underground && !!haze && haze.amount > 0;
     if (haze) {
       const u = (this.haze.material as ShaderMaterial).uniforms;
       (u.uColor.value as Color).copy(haze.color);

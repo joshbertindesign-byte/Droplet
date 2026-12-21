@@ -1,6 +1,6 @@
 // The tile map: solid ground of a few types, plus one-way ledges you can jump up
 // through. Built from a text grid so levels can be edited by hand, with optional
-// extra ledges given in pixels (planks, floating islands, roofs).
+// extra ledges given in pixels (planks and floating islands).
 
 export const TS = 40; // tile size in world pixels
 
@@ -32,7 +32,7 @@ export interface Surface {
   w: number;
   floor: boolean; // true for solid ground (can't drop through)
   ent?: number; // set when the surface is the top of an entity
-  /** How a ledge looks: 'plank' (default), 'island', or 'roof' (drawn by the building). */
+  /** How a ledge looks: 'plank' (default) or 'island'. */
   style?: string;
 }
 

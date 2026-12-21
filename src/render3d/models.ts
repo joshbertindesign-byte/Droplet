@@ -44,7 +44,7 @@ const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.g
  * Other kits' example files (Rill's fixed terrain spans, Reach's modules, Delta,
  * which Estuary includes) aren't used either: those kits are built from code.
  */
-const KIT = import.meta.glob(['../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const KIT = import.meta.glob(['../../assets/Bramble/Bramble.glb', '../../assets/Copse/Copse.glb', '../../assets/Brook/{fountain,bench}.glb', '../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** Kits whose files replace models by plain name (Tributary's hive is left out: the Mead kit owns the hive). */
 const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn}/*.glb', '!../../assets/Tributary/hive.glb', '!../../assets/Eddy/corpse.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** The Regalia kit's class hats, five levels each, as 'hat.pirate1' ... 'hat.lucha5' (they replace the Headgear kit's three, which are its level 3 designs). */

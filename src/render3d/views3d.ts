@@ -3,6 +3,7 @@ import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
+import { LEAF_FILES, planting, PlantView, projectedSize } from './underleaf';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, isModelFile, MODELS, request } from './models';
@@ -37,11 +38,6 @@ export interface View3D {
   update?(dt: number): boolean;
   /** Where a named point of the model (a socket such as 'keyring') is now, in world pixels. */
   anchor?(name: string): { x: number; y: number } | undefined;
-  /**
-   * Set when the view has put itself at its real depth for the perspective
-   * camera (a house whose roof you stand on), so the scene leaves its depth alone.
-   */
-  placed?: boolean;
   /** The layer it stands on (layers.ts); the play plane if not set. The scene places it and its overlay by this. */
   layer?: LayerName;
   dispose(): void;
@@ -688,7 +684,7 @@ function estuaryPiece(name: string, both: boolean): Group {
 export function pickDetail(model: Object3D, widthScale: number) {
   const lod = model.userData.lod as { width: number; cur: number } | undefined;
   if (!lod) return;
-  const px = lod.width * widthScale * VIEW.pxPerUnit;
+  const px = projectedSize(lod.width * widthScale, model.parent?.position.z ?? 0);
   const next = Math.min(1, chooseLevel(ESTUARY_DETAIL, 'activity', px, perspectiveOn() ? CAMERA.angle : 0, lod.cur));
   if (next === lod.cur) return;
   lod.cur = next;
@@ -733,22 +729,14 @@ interface Look {
   /** Turn to show a side (radians), and tip toward the camera to show a bit of the top. */
   yaw?: number;
   pitch?: number;
-  /**
-   * Something you can stand on (a house's roof is a ledge): in perspective its
-   * front stays on the play plane, so the top you land on is where it's drawn.
-   */
-  standable?: boolean;
   /** The layer it's on (layers.ts): sets its depth (unless `z` is given) and what its overlay may show. */
   layer?: LayerName;
 }
 class ModelView implements View3D {
   obj = new Group();
-  placed = false;
   layer?: LayerName;
   protected model?: Object3D;
   protected name = '';
-  /** How far the model reaches toward the camera (its front), unscaled; worked out once per model. */
-  private front?: number;
   constructor(private look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined) {}
   sync(e: Entity, v: any, x: number, y: number, T: number) {
     const L = this.look(e, v, x, y, T);
@@ -759,40 +747,24 @@ class ModelView implements View3D {
       this.model = prop(L.name);
       this.obj.add(this.model);
       this.name = L.name;
-      this.front = undefined;
     }
     const s = L.scale ?? 1;
-    this.placed = !!L.standable && perspectiveOn();
     this.layer = L.layer;
-    let z = L.z ?? LAYERS[L.layer ?? 'play'].flatZ;
-    if (this.placed) {
-      if (this.front === undefined) {
-        this.obj.updateMatrixWorld(true);
-        const box = new Box3().setFromObject(this.model!).applyMatrix4(this.obj.matrixWorld.clone().invert());
-        this.front = box.max.z;
-      }
-      // Just behind the characters, with its front face on the play plane.
-      z = -this.front * s - 2;
-      // Its middle, along the roof's ridge, is where anyone standing on it walks (scene3d.ts).
-      ROOF.z = z;
-    }
+    const z = L.z ?? LAYERS[L.layer ?? 'play'].flatZ;
     this.obj.position.set(L.x, -L.y, z);
     // Roll first, then the turn, then the tip toward the camera.
     this.obj.rotation.set(L.pitch ?? 0, L.yaw ?? 0, L.angle ?? 0, 'XYZ');
     this.obj.scale.set(s * (L.sx ?? 1), s * (L.sy ?? 1), s);
-    pickDetail(this.model!, s * (L.sx ?? 1));
+
     tintAll(this.model!, { emissive: L.glow ?? 0, opacity: L.alpha ?? 1 });
+  }
+  beforeRender(_camera: Camera) {
+    if (this.model) pickDetail(this.model, this.obj.scale.x);
   }
   dispose() {
     this.obj.removeFromParent();
   }
 }
-/**
- * Where someone standing on a house roof is drawn in perspective: along the
- * middle of the roof (the houses' centre depth), not on its front edge, which
- * is what the roof ledge lines up with. Set by the houses as they're placed.
- */
-export const ROOF = { z: 0 };
 const still = (look: (e: Entity, v: any, x: number, y: number, T: number) => Look | undefined): View3DFactory => () => new ModelView(look);
 
 // Scenery (houses, trees, signs...), as the Watershed art pass draws them.
@@ -878,29 +850,22 @@ const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
   let name = d.t;
-  let sx = 1;
   let sy = 1;
   let angle = 0;
   const scale = d.s ?? 1;
-  const standable = name === 'house'; // its roof is a ledge
-  if (name === 'house') {
-    name = d.w === 180 ? 'house2' : d.w === 210 ? 'house3' : 'house';
-    x += d.w / 2;
-    sx = d.w / 200 / scale;
-  }
   if (name === 'tent' && d.col === '#81b29a') name = 'tent2';
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
-  const model = villageName(name);
+  const model = name === 'fountain' ? 'Brook.fountain' : villageName(name);
   if (model.startsWith('Estuary')) writeOnModel(v, name);
-  return { name: model, x, y, scale, sx, sy, angle, standable, layer: layerOf(e) };
+  return { name: model, x, y, scale: name === 'fountain' ? 1.18 : scale, sy, angle, layer: layerOf(e) };
 });
-VIEWS3D.decor = (e, ctx) => (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
+VIEWS3D.decor = (e, ctx) => planting(e) ? new PlantView(planting(e)!) : (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
 VIEWS3D.bank = still((e, _v, x, y) => {
   return { name: villageName('bank'), x, y, layer: layerOf(e) };
 });
 VIEWS3D.bench = still((e, _v, x, y) => {
-  return { name: villageName('bench'), x, y, layer: layerOf(e) };
+  return { name: 'Brook.bench', x, y, layer: layerOf(e) };
 });
 VIEWS3D.door = still((e, v, x, y) => {
   return { name: villageName(v.sealed?.visible ? 'sealed' : 'door'), x, y, layer: layerOf(e) };
@@ -1137,7 +1102,8 @@ NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
 // A tree waits for its species' middle detail (small); the other levels follow as wanted.
 // Cave spires and crystal clusters are model files (Tributary); the rest of the decor is the village's.
-NEEDS3D.decor = (e) => (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : e.data.t === 'stal' || e.data.t === 'cryst' ? [e.data.t] : []);
+NEEDS3D.bench = () => ['Brook.bench'];
+NEEDS3D.decor = (e) => e.data.t === 'fountain' ? ['Brook.fountain'] : planting(e) ? LEAF_FILES : (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : e.data.t === 'stal' || e.data.t === 'cryst' ? [e.data.t] : []);
 // Keys, item drops and relics (Tributary); ingredient pickups and the altar token (Eddy); crates and sacks (Slip).
 NEEDS3D.key = (e) => ['key' + (e.data.tier ?? 0)];
 NEEDS3D.item = (e) => [e.data.item?.type ?? 'equipment'];

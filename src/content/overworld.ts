@@ -1,7 +1,7 @@
 // The overworld, ported from the original toy. Generated once from the toy's map
 // and now plain data: edit it by hand. See content/types.ts for what each part means.
 //   #  dirt     %  stone     ^  spikes (thorns come and go)     .  air
-// Planks, floating islands and house roofs are in OVERWORLD.ledges (pixels).
+// Planks and floating islands are in OVERWORLD.ledges (pixels).
 import type { Area } from './types';
 
 const GRID = `
@@ -62,9 +62,6 @@ export const OVERWORLD: Area = {
     {"x":520,"y":1160,"w":170,"style":"plank"},
     {"x":960,"y":1250,"w":180,"style":"island"},
     {"x":1240,"y":1170,"w":150,"style":"plank"},
-    {"x":1640,"y":1244,"w":200,"style":"roof"},
-    {"x":1960,"y":1244,"w":180,"style":"roof"},
-    {"x":2300,"y":1244,"w":210,"style":"roof"},
     {"x":3150,"y":1170,"w":140,"style":"plank"},
     {"x":2960,"y":1100,"w":180,"style":"island"},
     {"x":3240,"y":1020,"w":180,"style":"island"},

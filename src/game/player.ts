@@ -233,6 +233,10 @@ export const playerBehavior: Behavior = {
       p.vy = 0;
     }
     w.move(p);
+    const ledge = p.ground;
+    if (p.impact > 90 && ledge && !ledge.floor && !ledge.ent && ledge.style !== 'island') {
+      w.emit({ t: 'leaf', surface: ledge.id, impact: p.impact });
+    }
     if (p.impact > 300) d.sq = 0.18;
     cls.afterMove(w, p);
     if (d.chest) carryChest(w, p);

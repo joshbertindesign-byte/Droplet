@@ -178,6 +178,7 @@ export function frontGround(room: Box, map: TileMap): Mesh | undefined {
 type CoverItem = { type: number; x: number; y: number; z: number; size?: number; flip?: boolean; shade?: number; yaw?: number };
 
 /** How far back the ground runs behind the path, by kind (the deck's depths). */
+export const isShelf = (s: SolidRect) => !s.spike && s.bottom - s.top <= 2 * TS && s.x1 - s.x0 <= 6 * TS;
 export const backOf = (kind: string) => (DEPTH.ground[kind] ?? DEPTH.ground.dirt)[2];
 
 /** The painted-ground kit (Rill): see kits.ts. */
@@ -202,13 +203,24 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
   const add = (chunk: number, mesh: Mesh, at: Matrix4) => {
     let byMat = chunks.get(chunk);
     if (!byMat) chunks.set(chunk, (byMat = new Map()));
-    const mat = mesh.material as Material;
+    const base = mesh.material as MeshStandardMaterial;
+    const mat = room.style === 'cave' ? base : damp(base);
     let list = byMat.get(mat);
     if (!list) byMat.set(mat, (list = []));
     mesh.updateMatrix();
     list.push(mesh.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(at, mesh.matrix)));
     mesh.geometry.dispose();
   };
+  // Rill materials are shared with the underground kit. Tint only outdoor chunks.
+  function damp(base: MeshStandardMaterial) {
+    let mat = dampMaterials.get(base);
+    if (!mat) {
+      mat = base.clone();
+      mat.color.setHex(base.name === 'Grass' ? 0x63bb91 : base.name === 'Slate' ? 0xc8d6e8 : 0xa896ae);
+      dampMaterials.set(base, mat);
+    }
+    return mat;
+  }
   const r = rng(91 + room.x0);
   const rects = solidRects(room, map);
   // Outdoors, the path's ground carries on past the room's ends at the level of
@@ -226,7 +238,7 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
   }
   for (const s of rects) {
     // Short suspended shelves (a thin solid you can't walk under) get a shallower back.
-    const shelf = !s.spike && s.bottom - s.top <= 2 * TS && s.x1 - s.x0 <= 6 * TS;
+    const shelf = isShelf(s);
     const back = shelf ? 80 : backOf(s.kind);
     // Spike tiles keep the ground in front like the rest (their thorns are also
     // drawn along the front edge: spikes3d.ts), so the path's ground never breaks.
@@ -295,6 +307,7 @@ export function depthOf(z: number, spread = 1): number {
   return depthOnLayer('scenery', spread) - (-z - 480) * 8 * spread;
 }
 
+const dampMaterials = new WeakMap<MeshStandardMaterial, MeshStandardMaterial>();
 const rng = (seed: number) => new Rng(seed >>> 0);
 const protos = new Map<string, Object3D>();
 /**
@@ -520,12 +533,14 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
       if (!row.drop && deckOf(s as (typeof wide)[number]) < -row.z1) continue;
       const r = rng(seed + s.x * 7 + s.y);
       for (let x = s.x + between(r, 40, 200); x < s.x + s.w - 40; x += between(r, row.step[0], row.step[1])) {
+        // Underleaf owns the continuous meadow and village rows.
+        if (room.id === 'overworld' && x < 5150) continue;
         const z = between(r, row.z0, row.z1);
         const y = s.y + (row.drop ?? 0);
         const k = between(r, 0.8, 1.25) * (row.drop ? 1.35 : 1);
         let m: Object3D | undefined;
         if (cave) m = scenery(r.next() < 0.6 ? 'stal' : 'cryst');
-        else if (tree && r.next() < 0.75) m = tree(x * 0.37 + y, row.drop ? 'far' : 'back');
+        else if (room.id !== 'overworld' && tree && r.next() < 0.75) m = tree(x * 0.37 + y, row.drop ? 'far' : 'back');
         if (!m && art) m = (r.next() < 0.5 ? art.bank : art.stack).clone();
         if (!m) m = scenery(r.next() < 0.5 ? 'rock' : 'tree');
         // On the painted ground, keep the whole footprint on the ground it stands on.
@@ -560,7 +575,7 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
     }
     out.add(mergeStatic(far));
     // Every piece's back edge is at the same depth (end), the deepest path ground being well in front of it.
-    out.add(horizonCurtain(land.map((p) => ({ x0: p.x0, x1: p.x1, top: p.top + drop })), Math.max(end, backOf('dirt') + 20 + 560), bottom));
+    if (room.id !== 'overworld') out.add(horizonCurtain(land.map((p) => ({ x0: p.x0, x1: p.x1, top: p.top + drop })), Math.max(end, backOf('dirt') + 20 + 560), bottom));
   }
 
   // Small things on the ground: tufts along the front edge (characters walk just

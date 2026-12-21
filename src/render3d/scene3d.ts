@@ -1,8 +1,11 @@
-import { type BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
+import { leafGeometry, leafPaint } from './leafPlatforms';
+import { Garden } from './garden';
+import { LEAF_FILES } from './underleaf';
+import { BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type InstancedMesh, type Material, Mesh, type MeshStandardMaterial, HemisphereLight, Object3D, Vector2, OrthographicCamera, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYERS, type LayerName, depthOnLayer, OVERLAY_STAYS } from './layers';
 import { Container, Text } from 'pixi.js';
-import { CAVE_SCENERY, DEPTH, depthOf, dressRoom, frontGround, HORIZON, hazeShown, PAINTED, paintedGround } from './depth';
+import { CAVE_SCENERY, DEPTH, depthOf, dressRoom, frontGround, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
 import { Warmup } from './warm';
@@ -15,7 +18,7 @@ import type { TileMap } from '../sim/tiles';
 import { ground } from '../basin/ground.js';
 import { Sky3D } from './sky3d';
 import { TerrainCards } from './terrain';
-import { hideModelArt, needsIn, NEEDS3D, ROOF, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
+import { hideModelArt, needsIn, NEEDS3D, setWind, VIEWS3D, type View3D, type View3DContext } from './views3d';
 import { groveLoaded, groveTree, SPECIES, speciesFor, wantGrove } from './grove';
 import { chooseLevel, GROVE_DETAIL } from './lod';
 import { MODELS, modelCounts, ready, request } from './models';
@@ -91,7 +94,8 @@ export class Scene3D {
   private gates = new GateFixtures();
   private optsKey = '';
   /** The one-way ledges per room (Reach kit), and the map version they were built from. */
-  private ledgeMeshes = new Map<string, { mesh?: Mesh; version: number }>();
+  private leaves?: ReturnType<typeof leafGeometry>;
+  private ledgeMeshes = new Map<string, { motion: ReturnType<typeof leafGeometry>; island?: Mesh; blades: Mesh; stems: Mesh; version: number }>();
   /** The painted ground per room, and what it was built for (map version, Activity plane). */
   private painted = new Map<string, { group: Group; version: number; front: number; cover: boolean }>();
   /** When the Activity plane setting last changed (the painted ground is rebuilt once it settles). */
@@ -104,7 +108,7 @@ export class Scene3D {
   /** Terrain baked into flat cards (see terrain.ts). */
   private terrain: TerrainCards;
   private pool = new Map<string, { count: number; objects: Object3D[] }>();
-  private views = new Map<number, { view: View3D; key: string; frame: number; roof: number }>();
+  private views = new Map<number, { view: View3D; key: string; frame: number }>();
   private ghosts: View3D[] = [];
   /** Why entities left since the last frame ('defeat', 'opened'), from display events. */
   readonly departed = new Map<number, string>();
@@ -115,6 +119,16 @@ export class Scene3D {
   bake = option('bake') !== '0' && !flag('nobake');
   private bakedThisFrame = 0;
   private T = 0;
+
+  landOnLeaf(surface: number, impact: number) {
+    this.leaves?.land(surface, impact, this.T);
+  }
+
+  leafOffset(e: Entity) {
+    return e.onGround && e.ground && !e.ground.ent ? this.leaves?.offset(e.ground.id) ?? 0 : 0;
+  }
+  private garden?: Garden;
+  private gardenRoom?: string;
 
   constructor(private ctx: View3DContext) {
     // Antialiasing stays on: at 1× resolution it's what keeps model edges smooth,
@@ -154,7 +168,7 @@ export class Scene3D {
   };
 
   /** Start a frame: size, camera (in world pixels), sky and terrain. */
-  begin(map: TileMap, camX: number, camY: number, viewW: number, viewH: number, room: { x0: number; y0: number; y1: number; style?: string }, T: number, screenW: number, screenH: number, zoom = 1) {
+  begin(map: TileMap, camX: number, camY: number, viewW: number, viewH: number, room: { id?: string; x0: number; x1: number; y0: number; y1: number; style?: string }, T: number, screenW: number, screenH: number, zoom = 1) {
     this.frame++;
     this.T = T;
     if (this.gl.getPixelRatio() !== this.scale) this.gl.setPixelRatio(this.scale);
@@ -170,13 +184,24 @@ export class Scene3D {
     setWind(T);
     this.depth = perspectiveOn();
     if (!this.depth) VIEW.D = 0;
-    // With the distance pass on (Contrast behind the path), it does the haze too (post.ts); otherwise the fog does.
-    this.scene.fog = this.depth && CAMERA.haze > 0 && CAMERA.contrast <= 0 ? this.fog : null;
+    // The outdoor pass always blends distant ground into the canopy, even at zero contrast.
+    this.scene.fog = this.depth && room.style === 'cave' && CAMERA.haze > 0 && CAMERA.contrast <= 0 ? this.fog : null;
+    if (this.gardenRoom !== room.id || this.garden?.version !== map.version) {
+      this.garden?.dispose();
+      this.garden = undefined;
+      this.gardenRoom = room.id;
+      if ((room.id === 'overworld' || room.id === 'cave') && LEAF_FILES.every(ready)) {
+        this.garden = new Garden(map, room, this.ctx.w.ents);
+        this.scene.add(this.garden.root);
+      }
+    }
     this.platforms(map, room);
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time, perspectiveOn() ? CAMERA.front : 0);
     this.gates.update(map, this.depth);
+    if (this.depth) this.beginDepth(map, camX, camY, viewW, viewH, room);
+    this.garden?.draw(T);
+    this.leaves?.update(T, this.garden?.spray);
     if (this.depth) {
-      this.beginDepth(map, camX, camY, viewW, viewH, room);
       this.gl.info.reset();
       return;
     }
@@ -222,8 +247,7 @@ export class Scene3D {
     // See HAZE_FRAGMENT: near is where the haze starts, far its length.
     this.fog.near = D + DEPTH.haze.start;
     this.fog.far = DEPTH.haze.length / Math.max(0.05, CAMERA.haze);
-    HORIZON.opacity = Math.min(1, CAMERA.haze);
-    // The backdrop gets the same haze over its lower part, so the world's far edge meets haze, not bright sky.
+    // The outdoor panel also supplies the distance pass with its exact UVs.
     this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor', { color: cave ? HAZE_SHOWN.cave : HAZE_SHOWN.outdoor, amount: CAMERA.haze });
     this.terrain.hide();
     const here = room.id ?? 'world';
@@ -249,7 +273,7 @@ export class Scene3D {
       far: chooseLevel(GROVE_DETAIL, 'far', 0, CAMERA.angle, this.farLevel),
     };
     this.farLevel = levels.far;
-    if (key) for (const sp of SPECIES) for (const l of [levels.back, levels.far]) if (!groveLoaded(sp, l)) wantGrove(sp, l);
+    if (key && !cave && room.id !== 'overworld') for (const sp of SPECIES) for (const l of [levels.back, levels.far]) if (!groveLoaded(sp, l)) wantGrove(sp, l);
     // In caves the rows are spires and crystal clusters (Tributary): asked for on entry, rebuilt once they arrive.
     if (key && cave) for (const n of CAVE_SCENERY) request(n);
     const trees = `${art ? 'kit' : ''}:${levels.back}${levels.far}:${SPECIES.map((sp) => +groveLoaded(sp, levels.back) + +groveLoaded(sp, levels.far)).join('')}:${cave ? CAVE_SCENERY.map((n) => +!!MODELS[n]).join('') : ''}`;
@@ -278,50 +302,62 @@ export class Scene3D {
       }
   }
 
-  /**
-   * One-way ledges (the Reach kit: planks and grassy islands, built to each
-   * ledge's width), in both views, once the kit's texture is in. One mesh per
-   * room. They stand on the activity plane (not moved by the Activity plane
-   * setting: their collision is exactly where they are). Until the kit loads,
-   * ledges are drawn as terrain pieces as before; when it arrives, the baked
-   * cards are redrawn without them.
-   */
+  /** Procedural leaves and Reach islands, cached per room until the terrain changes. */
   private platforms(map: TileMap, room: { id?: string; x0: number; y0: number; x1?: number; y1: number }) {
     wantKit('reach');
+    const bramble = MODELS[LEAF_FILES[0]];
+    if (!bramble) request(LEAF_FILES[0]);
+    else if (!leafPaint.map) {
+      const source = bramble.scene.getObjectByName('acorn_L0') as Mesh<BufferGeometry, MeshStandardMaterial>;
+      leafPaint.map = source.material.map;
+      leafPaint.needsUpdate = true;
+    }
     const kit = KITS.reach;
     // What the terrain pieces leave to the kits: ledges (Reach), gates (Estuary).
     const gates = this.gates.active;
     const key = `${!!kit}:${gates}`;
     if (key !== this.optsKey) {
       this.optsKey = key;
-      this.terrain.opts = { ...(kit ? { ledges: false } : {}), ...(gates ? { solids: (n: string) => n !== 'gate' } : {}) };
+      this.terrain.opts = { ledges: !kit, ...(gates ? { solids: (n: string) => n !== 'gate' } : {}) };
       this.terrain.redraw();
     }
-    if (!kit) return;
     const here = room.id ?? 'world';
     let p = this.ledgeMeshes.get(here);
     if (!p || p.version !== map.version) {
-      p?.mesh?.removeFromParent();
-      p?.mesh?.geometry.dispose();
+      for (const m of [p?.blades, p?.stems, p?.island]) {
+        m?.removeFromParent();
+        m?.geometry.dispose();
+      }
       const x1 = room.x1 ?? map.width;
-      const parts: BufferGeometry[] = [];
-      for (const l of map.ledges)
-        if (l.style !== 'roof' && l.x + l.w > room.x0 && l.x < x1 && l.y > room.y0 - 400 && l.y <= room.y1) {
-          const run = kit.run(l.w, l.style === 'island' ? 'island' : 'plank');
-          parts.push(run.geometry.translate(l.x, -l.y, 0));
-        }
-      const geo = parts.length ? mergeGeometries(parts) : undefined;
-      parts.forEach((g) => g.dispose());
-      p = { mesh: geo ? new Mesh(geo, kit.piece('plank', 'Solo').material as Material) : undefined, version: map.version };
-      if (p.mesh) this.scene.add(p.mesh);
+      const ledges = map.ledges.filter(l => l.x + l.w > room.x0 && l.x < x1 && l.y > room.y0 - 400 && l.y <= room.y1);
+      const geo = leafGeometry(map, ledges);
+      p = { motion: geo, blades: new Mesh(geo.blades, leafPaint), stems: new Mesh(geo.stems, leafPaint), version: map.version };
+      this.scene.add(p.blades, p.stems);
       this.ledgeMeshes.set(here, p);
     }
-    for (const [k, v] of this.ledgeMeshes)
-      if (v.mesh) {
-        v.mesh.visible = k === here;
-        // Flat: behind the characters and props, in front of the terrain cards.
-        v.mesh.position.z = this.depth ? 0 : -200;
+    this.leaves = p.motion;
+    if (kit && !p.island) {
+      const parts: BufferGeometry[] = [];
+      for (const l of map.ledges) {
+        if (l.style !== 'island' || l.x < room.x0 || l.x >= (room.x1 ?? map.width) || l.y < room.y0 - 400 || l.y > room.y1) continue;
+        parts.push(kit.run(l.w, 'island').geometry.translate(l.x, -l.y, 0));
       }
+      const geo = parts.length ? mergeGeometries(parts) : new BufferGeometry();
+      parts.forEach(g => g.dispose());
+      p.island = new Mesh(geo, kit.piece('island', 'Solo').material as Material);
+      this.scene.add(p.island);
+    }
+    for (const [k, v] of this.ledgeMeshes) {
+      const z = this.depth ? 0 : -200;
+      v.blades.visible = v.stems.visible = k === here;
+      v.blades.position.z = z;
+      v.stems.position.z = z;
+      v.stems.scale.z = this.depth ? Math.min(1.2, Math.max(.45, CAMERA.spread)) : .06;
+      if (v.island) {
+        v.island.visible = k === here;
+        v.island.position.z = z;
+      }
+    }
   }
 
   /**
@@ -395,7 +431,7 @@ export class Scene3D {
       const view = make(e, this.ctx);
       if (!view) return;
       this.scene.add(view.obj);
-      slot = { view, key, frame: 0, roof: 0 };
+      slot = { view, key, frame: 0 };
       this.views.set(e.id, slot);
     }
     slot.frame = this.frame;
@@ -404,17 +440,10 @@ export class Scene3D {
     const view = slot.view;
     const layer = view.layer ?? 'play';
     // Perspective: to its layer's depth (play things squeezed onto the play plane, a few px apart to keep their order).
-    if (this.depth && !view.placed) {
+    if (this.depth) {
       const z = view.obj.position.z;
       const L = LAYERS[layer];
       view.obj.position.z = layer === 'play' ? depthOf(z, CAMERA.spread) : depthOnLayer(layer, CAMERA.spread) + (z - L.flatZ) * 8 * CAMERA.spread;
-      // Standing on a house roof: drawn back along the roof's ridge, not on its front edge
-      // (easing there and back, so stepping on or jumping off doesn't pop).
-      if (layer === 'play') {
-        const target = e.ground?.style === 'roof' && perspectiveOn() ? ROOF.z : 0;
-        slot.roof += (target - slot.roof) * Math.min(1, dt * 12);
-        view.obj.position.z += slot.roof;
-      }
     }
     this.overlay(e.kind, view, layer, v2d);
   }
@@ -445,7 +474,7 @@ export class Scene3D {
     }
     for (const t of texts) t.renderable = L.text;
     const z = view.obj.position.z;
-    const k = this.depth && L.depth > 0 && !view.placed && !OVERLAY_STAYS.has(kind) && z < 0 ? VIEW.D / (VIEW.D - z) : 1;
+    const k = this.depth && L.depth > 0 && !OVERLAY_STAYS.has(kind) && z < 0 ? VIEW.D / (VIEW.D - z) : 1;
     if (k === 1) {
       if (root.scale.x !== 1) {
         root.scale.set(1);
@@ -490,7 +519,7 @@ export class Scene3D {
       return false;
     });
     for (const { view } of this.views.values()) if (view.obj.visible) view.beforeRender?.(this.camera, this.T);
-    const posted = this.depth && CAMERA.contrast > 0;
+    const posted = this.depth && (!this.inCave || CAMERA.contrast > 0);
     // Nothing is drawn with a shader that's still compiling (warm.ts): no stalls when something new comes into view.
     this.warm.update(this.gl, this.scene, posted ? this.persp : this.camera, posted ? this.post.target : null);
     if (posted) {

@@ -21,9 +21,7 @@
  *   drawn where the object really is, shrunk with its distance, so a sign's
  *   words sit on its board at any lens and angle. On `scenery`, `back` and
  *   `far` an object shows no text at all (a sign out there is just a sign).
- * - A house's roof you can stand on is the exception that proves the first
- *   rule: the house is scenery, but its front face is pulled onto the play
- *   plane so the roof is where you land (`standable` in views3d.ts).
+ * - Houses are scenery only. Their roofs never carry actors.
  * - Monster nests (burrows) are on the action line: monsters come out where
  *   they fight, and you plug a burrow where you stand.
  * - Overlay drawings that mark the play plane itself (the hive's ring, and a

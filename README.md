@@ -67,7 +67,7 @@ tests/      Headless tests of the simulation and the maps.
 The engine is built to grow without rewiring. There are three places things go:
 
 **Content (`src/content/`)** is the world as data. An `Area` is a tile grid plus
-ledges (planks, islands, roofs), zones (towns and monster regions), and a list of
+ledges (planks and islands), zones (towns and monster regions), and a list of
 objects to place (`{ kind, x, y, ...settings }`). The overworld is
 `src/content/overworld.ts`; `src/content/types.ts` says what every field means.
 Adding a town, a region or a building is editing data.

@@ -1,5 +1,5 @@
+import type { Sky3D } from './sky3d';
 import {
-  type Camera,
   Color,
   DepthTexture,
   Mesh,
@@ -46,6 +46,10 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform sampler2D tScene;
+uniform sampler2D tArt;
+uniform mat3 uArtUV;
+uniform vec3 uTint;
+uniform bool uOutdoor;
 uniform sampler2D tDepth;
 uniform float uNear;
 uniform float uFar;
@@ -74,12 +78,20 @@ void main() {
   bool backdrop = d >= 1.0; // the backdrop (and the horizon's haze curtain over it)
   // Contrast: the value moves towards the middle, the colour stays.
   float b = backdrop ? uBackdropAt : behind(d);
+  float mist = 1.0;
+  if (uOutdoor && !backdrop && b > 365.0) {
+    vec3 art = texture2D(tArt, (uArtUV * vec3(vUv, 1.)).xy).rgb * uTint;
+    float blend = smoothstep(365.0, 1090.0, b);
+    c = mix(c, toSRGB(art), blend);
+    b = mix(b, uBackdropAt, blend);
+    mist = 1.0 - blend;
+  }
   float k = uContrastMost * (1.0 - exp(-max(0.0, b - uContrastStart) / uContrastLength));
   float value = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = clamp(c + (mix(value, uMid, k) - value), 0.0, 1.0);
   // Haze, mixed as three.js mixes its fog (after the colour is sRGB, towards the
   // fog colour's working values), so it matches the fog exactly.
-  if (!backdrop && uHazeLength > 0.0) c = mix(c, uHaze, 1.0 - exp(-max(0.0, b - uHazeStart) / uHazeLength));
+  if (!backdrop && uHazeLength > 0.0) c = mix(c, uHaze, mist * (1.0 - exp(-max(0.0, b - uHazeStart) / uHazeLength)));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -114,6 +126,7 @@ export class DistancePass {
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: {
+        tArt: { value: null }, uArtUV: { value: null }, uTint: { value: null }, uOutdoor: { value: false },
         tScene: { value: this.target.texture },
         tDepth: { value: this.target.depthTexture },
         uNear: { value: 1 },
@@ -140,12 +153,17 @@ export class DistancePass {
    * Draw the backdrop and the world into the image, then finish it onto the
    * screen. plane: the camera's distance to the activity plane.
    */
-  render(gl: WebGLRenderer, backdrop: { scene: Scene; camera: Camera }, scene: Scene, camera: PerspectiveCamera, plane: number, o: DistanceLook) {
+  render(gl: WebGLRenderer, backdrop: Sky3D, scene: Scene, camera: PerspectiveCamera, plane: number, o: DistanceLook) {
     gl.getDrawingBufferSize(this.size);
     const w = Math.max(1, this.size.x);
     const h = Math.max(1, this.size.y);
     if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
     const u = this.material.uniforms;
+    const art = backdrop.panel.material;
+    u.tArt.value = art.map;
+    u.uArtUV.value = art.map!.matrix;
+    u.uTint.value = art.color;
+    u.uOutdoor.value = backdrop.outdoors;
     u.uNear.value = camera.near;
     u.uFar.value = camera.far;
     u.uPlane.value = plane;

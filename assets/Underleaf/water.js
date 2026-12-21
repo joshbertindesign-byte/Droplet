@@ -44,7 +44,7 @@ const poolMats=pools.map(base)
 const quad=new T.PlaneGeometry()
 const flat=quad.clone().rotateX(-PI/2)
 const tmp=new T.Object3D()
-export function rainGarden(){
+export function rainGarden(maxX=700){
  const root=new T.Group(),beds=[[],[],[]],jobs=[]
  const drops=new T.InstancedMesh(quad,base(beads),384),ripples=new T.InstancedMesh(flat,base(rings),128)
  for(let o of [drops,ripples]){o.count=0;o.frustumCulled=false;o.renderOrder=5;root.add(o)}
@@ -75,7 +75,7 @@ export function rainGarden(){
  }
  function track(points,ground,r,phase,period=4){
   const a=points.at(-1),height=a.y-ground
-  if(height<14||abs(a.x)>700)return
+  if(height<14||abs(a.x)>maxX)return
   const path=new T.CatmullRomCurve3(points),q=new V(),flight=sqrt(2*height/770)
   period+=1.34
   const start=period-flight-.98
@@ -140,7 +140,7 @@ export function rainGarden(){
    let o=new T.Mesh(mergeGeometries(list),poolMats[k]);o.renderOrder=1;root.add(o)
   }
  }
- return {root,receive,pool,track,finish,
+ return {root,receive,pool,track,finish,bead,
  update(time){
   
   drops.count=ripples.count=0

@@ -123,6 +123,6 @@ export function ground(map, place, x, y, w, h, opts = {}) {
     }
   if (opts.ledges !== false)
     for (const p of map.ledges)
-      if (p.style !== 'roof' && p.x + p.w > x - 30 && p.x < x + w + 30 && p.y > y - 60 && p.y < y + h + 40)
+      if (p.style === 'island' && p.x + p.w > x - 30 && p.x < x + w + 30 && p.y > y - 60 && p.y < y + h + 40)
         place('ledge' + p.w + p.style, () => ledge(p.w, p.style === 'island'), p.x, p.y, -210);
 }

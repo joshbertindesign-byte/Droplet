@@ -3,6 +3,7 @@
 // these each frame. A server would simply drop them (or forward them to clients).
 
 export type SimEvent =
+  | { t: 'leaf'; surface: number; impact: number }
   | { t: 'float'; x: number; y: number; text: string; color: number; size: number }
   | { t: 'splat'; x: number; y: number; color: number; n: number }
   | { t: 'ring'; x: number; y: number; r: number; color: number }

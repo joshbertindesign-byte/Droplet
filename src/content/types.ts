@@ -11,7 +11,7 @@ export interface Area {
   name: string;
   /** Tile grid: '#' dirt, '%' stone, '^' spikes, '=' ledge, '.' air, other characters are markers. */
   grid: string;
-  /** Extra one-way ledges in pixels: planks, floating islands, and roofs you can stand on. */
+  /** Extra one-way ledges in pixels: planks and floating islands. */
   ledges?: LedgeSpec[];
   /** Towns and monster regions. */
   zones?: ZoneDef[];
