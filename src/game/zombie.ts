@@ -2,7 +2,7 @@ import type { Entity } from '../sim/entity';
 import { sign } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
 import { hurtPlayer } from './player';
-import { defendBurrow } from './regions';
+import { defendBurrow, leaveNest } from './regions';
 import { MONSTER_AI } from './registry';
 import { monsterBlocked, wayOutOfTown } from './towns';
 
@@ -34,6 +34,7 @@ export const zombieBehavior: Behavior = {
     const d = m.data;
     if (m.spawn > 0) {
       m.spawn = Math.max(0, m.spawn - dt);
+      if (!m.spawn && m.data.burrow) leaveNest(w, m);
       return;
     }
     if (m.heldBy) return;

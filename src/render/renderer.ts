@@ -6,6 +6,7 @@ import type { Input } from '../sim/input';
 import type { Art } from './art';
 import { DebugOverlay } from './debug';
 import { Fx } from './fx';
+import { ArenaBorders } from './arena';
 import { Hud } from './hud';
 import { Scene3D } from '../render3d/scene3d';
 import { AdaptiveQuality, graphics } from './quality';
@@ -55,6 +56,7 @@ export class Renderer {
   private camReady = false;
   private T = 0;
   private fade = new Graphics();
+  private borders: ArenaBorders;
   private fadeT = 0;
 
   constructor(
@@ -79,7 +81,8 @@ export class Renderer {
     this.quality.onChange = apply;
     if (graphics.low) this.quality.setLow(true);
     else apply(this.quality.scale);
-    this.cam.addChild(this.spikes.g, this.fx.under, this.entLayer, this.rings.root, this.fx.over, this.debug.world);
+    this.borders = new ArenaBorders(world);
+    this.cam.addChild(this.borders.root, this.spikes.g, this.fx.under, this.entLayer, this.rings.root, this.fx.over, this.debug.world);
     app.stage.addChild(this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen, this.perf.root);
   }
 
@@ -150,6 +153,7 @@ export class Renderer {
       if (Math.abs(ty - this.camY) > viewH) this.camY = ty;
     }
     this.viewBounds = { left: this.camX, right: this.camX + viewW, top: this.camY, bottom: this.camY + viewH };
+    this.borders.draw(this.T);
     this.fx.update(dt);
     const shake = this.fx.shake > 0 ? this.fx.shake * 14 : 0;
     const sx = shake ? (Math.random() - 0.5) * shake : 0;

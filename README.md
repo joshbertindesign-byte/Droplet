@@ -174,6 +174,8 @@ Thrown monsters and props follow three rules in `src/sim/physics.ts`.
   collision damage to each other. Once they separate, a wall return can
   score immediately. Tune the speeds and rebound fractions in `REBOUND`.
 
+Stack `|` cells vertically to make one solid upright log. Vary the heights of adjacent logs to make stump steps, or place a vine ledge beside a tall face.
+
 Maps are text grids (`src/content/`): `#` dirt, `%` stone, `^` spikes, `=` ledge,
 `P` start, `z` zombie, `c` crate, `A` boss altar. A jump rises about 3 tiles (125 px), but only 110 px
 while carrying a chest. So every spot must be reachable with steps of up to 120 px,
@@ -183,13 +185,32 @@ fails and names the spot if a level breaks either rule.
 
 ## Burrows and regions
 
-Monsters come out of burrows (`src/game/regions.ts`). Each region lists its
-monster types; a burrow usually releases the weakest, a rare one the strongest.
-Anything with the `plug` flag resting on a burrow (crate, big cannonball, still
-bee, chest) fills its seal timer, and it seals once its monsters are gone. Its
-monsters come back to shove the plug off. Throwing one of its monsters back in
-also works. Shut every burrow in a region and it goes calm for 45 s; everyone who
-helped gets a loot sack or a wooden, silver or gold chest, by how much they did.
+All nine combat arenas use destructible nests. Gold pennants mark the edges,
+and the HUD tracks the current arena, remaining targets and reward countdown.
+Each cycle chooses one site per elevation from five possibilities, keeping
+the targets apart. Normal nests have 180 HP and rare nests have 270 HP.
+
+| Arena | Nests | Possible sites | Temporary playtest |
+| --- | ---: | ---: | --- |
+| Sunny Meadow | 2 | 10 | `/?test=meadow` |
+| Bramble Ridge | 3 | 15 | `/?test=ridge` |
+| Stone Hollow | 3 | 15 | `/?test=hollow` |
+| Windy Peaks | 3 | 15 | `/?test=peaks` |
+| Old Quarry | 3 | 15 | `/?test=quarry` |
+| Echo Cavern | 2 | 10 | `/?test=echo` |
+| Dripstone Depths | 2 | 10 | `/?test=depths` |
+| Roost Hollow | 3 | 15 | `/?test=roost` |
+| Matriarch's Nest | 2 | 10 | `/?test=nest` |
+
+Ground monsters jump toward open landing spots as they emerge. Bats spread
+out among available roosts. Follow the diamond arrows and climb vines with ↑
+to reach upper tiers. Attack nests directly or bank monsters and crates into
+them. Breaking the last nest rewards contributors and starts 45 seconds of
+calm. Surviving enemies stay in play. The Matriarch encounter and quest
+rewards remain separate from clearing her arena.
+
+The temporary links use the main map without writing a save slot. R rerolls
+the arena and C restarts with the next class. Quest progress starts fresh.
 
 ## Classes
 

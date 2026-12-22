@@ -1,10 +1,10 @@
 import { HAT_RECOVERY_RATE, wornHatSteps } from './gear';
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
-import { GRAVITY, moveEntity } from '../sim/physics';
+import { GRAVITY, impactImpulse, moveEntity } from '../sim/physics';
 import type { TileMap } from '../sim/tiles';
 import { World, type Behavior } from '../sim/world';
-import { fling, pct, strike } from './combat';
+import { fling, nestDamage, pct, strike } from './combat';
 import { hasSkill, type PlayerClass } from './player';
 
 /**
@@ -373,6 +373,16 @@ export const ballBehavior: Behavior = {
       const mr = m.kind === 'crate' ? 20 : 20 * m.size;
       const dx = m.x - b.x;
       if (!touching(m, mr)) continue;
+      if (m.kind === 'burrow') {
+        const hit = impactImpulse(b, m);
+        if (hit) {
+          strike(w, m, nestDamage(b, hit.closing), 0xffd84a, 22, d.owner);
+          d.life -= 0.5;
+          d.hits = [];
+          w.emit({ t: 'hitstop', s: 0.04 });
+        }
+        continue;
+      }
       const onTop = m.ground?.ent === b.id || m.y <= b.y - 2 * d.r + 6;
 
       // Bosses can be hit again after a moment (the ball bounces off them); others once per ball.

@@ -1,5 +1,7 @@
+import type { NestBands } from '../content/types';
 import type { Entity } from '../sim/entity';
 import { sign } from '../sim/math';
+import { moveEntity } from '../sim/physics';
 import type { Surface } from '../sim/tiles';
 import { World, type Behavior } from '../sim/world';
 import { COLORS, fling } from './combat';
@@ -11,7 +13,10 @@ import { makeChest } from './loot';
  * Monsters crawl out of burrows. Each region has its own monster types; a burrow
  * usually releases the weakest, and a rare one (about 18%) the strongest.
  *
- * Close a burrow by resting something with the `plug` flag on it (a crate, a
+ * Zones with nest bands use destructible targets. Each cycle samples one
+ * site per elevation. Only the final destruction triggers the area reward.
+ *
+ * In other zones, close a burrow by resting something with the `plug` flag on it (a crate, a
  * big cannonball, a still bee, a chest) until its seal timer fills, which only
  * finishes once every monster it released is gone. Its monsters come back to
  * shove the plug off. Throwing one of its own monsters back into it also works,
@@ -30,6 +35,7 @@ export interface RegionDef {
   x1: number;
   y0: number;
   y1: number;
+  nests?: NestBands;
   /** Monster types, weakest first, strongest last. */
   types: string[];
   /** Burrows per cycle for one player (more players add up to 3 more). */
@@ -45,6 +51,8 @@ interface RegionState {
   phase: 'active' | 'calm';
   cycle: number;
   calmT: number;
+  sites?: [number, number][];
+  nestIds?: number[];
   /** Contribution per player id this cycle. */
   contrib: Record<number, number>;
 }
@@ -62,6 +70,24 @@ const inside = (r: RegionDef, x: number, y: number) => x >= r.x0 && x < r.x1 && 
 const playersIn = (w: World, r: RegionDef) => players(w).filter((p) => inside(r, p.x, p.y)).length;
 export const burrowsIn = (w: World, id: string) => w.ents.filter((e) => e.kind === 'burrow' && e.data.region === id && !e.gone);
 
+/** Sample just inside the arena so a cliff edge or a wall at the end of a
+ * floor still gets a pennant. Floating routes can begin on a one-way ledge. */
+export function arenaBorders(w: World) {
+  return regions(w).flatMap(({ def }) => {
+    if (!def.nests) return [];
+    return [1, -1].map(dir => {
+      const x = dir > 0 ? def.x0 : def.x1;
+      const foot = x + dir;
+      const surfaces = w.map.surfaces.filter(s => s.w && s.y >= def.y0 && s.y <= def.y1 &&
+        foot >= s.x && foot < s.x + s.w);
+      const ground = surfaces.find(s => s.floor);
+      const island = surfaces.find(s => s.style === 'island');
+      const y = ground?.y ?? island?.y ?? surfaces[0]?.y ?? def.y1 - 40;
+      return { x, y, dir, top: def.y0, name: def.name };
+    });
+  });
+}
+
 export function addRegion(w: World, def: RegionDef) {
   regions(w).push({ def, phase: 'active', cycle: 0, calmT: 0, contrib: {} });
 }
@@ -78,11 +104,94 @@ export function addBurrow(w: World, regionId: string, x: number, s: Surface, rar
   });
 }
 
+/** Sample whole layouts so an unlucky first pick never blocks a later tier. */
+function placeNests(w: World, st: RegionState, bands: NestBands) {
+  type Site = [number, number];
+  let layouts: Site[][] = [[]];
+  for (const band of bands) {
+    layouts = layouts.flatMap(row => band
+      .filter(([x, y]) => row.every(([a, b]) => b - y >= 80 && Math.hypot(a - x, b - y) >= 250))
+      .map(site => [...row, site]));
+  }
+  if (!layouts.length) throw new Error('No valid nest layout in ' + st.def.name);
+  const fresh = layouts.filter(row => row.every((site, i) => site !== st.sites?.[i]));
+  const choices = fresh.length ? fresh : layouts;
+  const clear = choices.filter(row => row.every(([x, y]) =>
+    !w.players().some(p => Math.hypot(p.x - x, p.y - y) < (st.cycle === 1 ? 60 : 110))));
+  st.sites = w.rng.pick(clear.length ? clear : choices);
+  st.nestIds = [];
+  for (const [x, y] of st.sites) {
+    const surface = w.map.surfaces.find(s => s.y === y && x >= s.x + 34 && x <= s.x + s.w - 34);
+    if (!surface) throw new Error('Unsupported nest at ' + x + ', ' + y);
+    const rare = w.rng.chance(RARE_CHANCE);
+    const b = addBurrow(w, st.def.id, x, surface, rare);
+    b.flags = { hittable: true, noPush: true, heavy: true };
+    b.hp = b.maxHp = rare ? 270 : 180;
+    b.h = rare ? 56 : 44;
+    b.hw = rare ? 44 : 34;
+    st.nestIds.push(b.id);
+    b.data.destructible = true;
+    b.data.spawnT = 2;
+  }
+}
+
+/** Ground monsters spring out after their emergence animation. Sample the
+ * actual terrain physics so the jump can cross gaps, steps and one-way ledges.
+ * This is ordinary movement, never a damaging projectile launch. */
+export function leaveNest(w: World, m: Entity) {
+  const nest = w.get(m.data.burrow);
+  if (!nest?.data.destructible) return;
+  const region = regionOf(w, nest.data.region)!.def;
+  const others = w.ents.filter(e => e !== m && e.data.region === region.id &&
+    e.kind === 'zombie' && !e.gone && e.hp > 0 && !e.heldBy);
+  let best = -Infinity;
+  for (const vx of [-350, -280, -235, -150, 150, 235, 280, 350]) {
+    for (const vy of [-470, -730, -840]) {
+      const ghost: Entity = { ...m, vx, vy, onGround: false, ground: null };
+      for (let i = 0; i < 80; i++) {
+        moveEntity(ghost, w.map, w.tops, World.DT);
+        if (ghost.wallHit || !inside(region, ghost.x, ghost.y)) break;
+        if (!ghost.onGround) continue;
+        const s = ghost.ground!;
+        const distance = Math.abs(ghost.x - nest.x);
+        if (s.ent || ghost.x < s.x + 30 || ghost.x > s.x + s.w - 30 ||
+            ghost.x < region.x0 + 40 || ghost.x > region.x1 - 40 || distance < 100) break;
+        let space = 300;
+        for (const other of others) space = Math.min(space, Math.hypot(other.x - ghost.x, other.y - ghost.y));
+        const score = space + Math.min(distance, 320) * 0.5 +
+          (s.id === nest.data.platId ? 0 : 80) + w.rng.range(0, 80);
+        if (score > best) {
+          best = score;
+          m.vx = vx;
+          m.vy = vy;
+        }
+        break;
+      }
+    }
+  }
+  if (best === -Infinity) return;
+  m.onGround = false;
+  m.ground = null;
+  m.face = m.vx > 0 ? 1 : -1;
+  m.data.dir = m.face;
+}
+
+/** Reserve different perches even while the earlier bats are still rising. */
+function openRoosts(w: World, r: RegionDef, nest: Entity) {
+  const roosts = r.roosts ?? [];
+  const bats = w.ents.filter(e => e.kind === 'bat' && !e.gone && e.hp > 0 && e.data.region === r.id);
+  const free = roosts.filter(s => !bats.some(b => b.data.roostX === s.x && b.data.roostY === s.y));
+  const available = free.length ? free : roosts;
+  const spread = available.filter(s => Math.abs(s.x - nest.x) >= 180);
+  return spread.length ? spread : available;
+}
+
 function newCycle(w: World, st: RegionState) {
   const r = st.def;
   st.phase = 'active';
   st.cycle++;
   st.contrib = {};
+  if (r.nests) return placeNests(w, st, r.nests);
   const n = Math.max(1, playersIn(w, r));
   const want = r.base + Math.min(3, n - 1);
   const floors = w.map.surfaces.filter((s) => s.floor && s.w >= 120 && s.x + s.w > r.x0 && s.x < r.x1 && s.y >= r.y0 && s.y <= r.y1);
@@ -112,6 +221,12 @@ export function regionSystem(w: World, dt: number) {
         newCycle(w, st);
       }
     } else if (!st.cycle) newCycle(w, st);
+    else if (st.nestIds) {
+      for (const id of st.nestIds) {
+        const b = w.get(id);
+        if (b && !b.gone && b.data.state === 'open' && b.hp <= 0) sealBurrow(w, b, 'destroy');
+      }
+    }
   }
 }
 
@@ -134,15 +249,21 @@ function findPlug(w: World, b: Entity): Entity | undefined {
   );
 }
 
-function sealBurrow(w: World, b: Entity, how: 'plug' | 'stuff') {
+function sealBurrow(w: World, b: Entity, how: 'plug' | 'stuff' | 'destroy') {
   const d = b.data;
   d.state = 'sealed';
+  if (how === 'destroy') {
+    b.flags.hittable = false;
+    delete d.burn;
+    w.emit({ t: 'splat', x: b.x, y: b.y - 18, color: COLORS.wood, n: 22 });
+    w.emit({ t: 'ring', x: b.x, y: b.y - 8, r: 72, color: COLORS.gold });
+  }
   d.fade = 0;
   d.plugId = 0;
   w.emit({ t: 'splat', x: b.x, y: b.y - 10, color: 0xfff1a0, n: 16 });
   w.emit({ t: 'shake', s: 0.12 });
-  w.emit({ t: 'float', x: b.x, y: b.y - 70, text: how === 'stuff' ? 'stuffed shut!' : 'burrow sealed!', color: 0x5fd08a, size: 22 });
-  for (const p of players(w)) if (Math.abs(p.x - b.x) < 700 && Math.abs(p.y - b.y) < 500) addContrib(w, d.region, p.id, 3);
+  w.emit({ t: 'float', x: b.x, y: b.y - 70, text: how === 'destroy' ? 'Nest destroyed!' : how === 'stuff' ? 'stuffed shut!' : 'burrow sealed!', color: 0x5fd08a, size: 22 });
+  for (const p of players(w)) if ((Math.abs(p.x - b.x) < 700 && Math.abs(p.y - b.y) < 500) || b.data.hitBy?.includes(p.id)) addContrib(w, d.region, p.id, 3);
   w.emit({ t: 'sealed', x: b.x, y: b.y, rare: d.rare, region: d.region });
   for (const hook of ON_SEAL) hook(w, b);
 
@@ -151,7 +272,7 @@ function sealBurrow(w: World, b: Entity, how: 'plug' | 'stuff') {
   st.phase = 'calm';
   st.calmT = CALM_TIME;
   for (const p of players(w)) {
-    if (inside(st.def, p.x, p.y)) w.emit({ t: 'float', x: p.x, y: p.y - 140, text: `${st.def.name} is calm!`, color: 0x5fd08a, size: 28 });
+    if (inside(st.def, p.x, p.y)) w.emit({ t: 'float', x: p.x, y: p.y - (st.def.nests ? 160 : 140), text: st.def.nests ? st.def.name + ' cleared!' : `${st.def.name} is calm!`, color: 0x5fd08a, size: 28 });
     reward(w, p, st.contrib[p.id] ?? 0);
   }
 }
@@ -262,39 +383,43 @@ export const burrowBehavior: Behavior = {
       return;
     }
 
-    // Stuffing: one of its own monsters thrown back in.
-    for (const id of d.brood as number[]) {
-      const m = w.get(id)!;
-      if (m.spawn > 0 || m.flying <= 0 || Math.hypot(m.vx, m.vy) < 140) continue;
-      if (Math.abs(m.x - b.x) > 34 || m.y < b.y - 30 || m.y > b.y + 20) continue;
-      const stuffer = w.get(m.thrower);
-      if (!stuffer || stuffer.kind !== 'player') continue;
-      m.gone = true;
-      m.data.counted = true;
-      addContrib(w, d.region, stuffer.id, 1);
-      d.brood = (d.brood as number[]).filter((x) => x !== id);
-      w.emit({ t: 'float', x: b.x, y: b.y - 50, text: 'stuffed!', color: COLORS.gold, size: 18 });
-      if (!d.brood.length) return sealBurrow(w, b, 'stuff');
-    }
+    if (b.hp <= 0) return;
+    if (!st.def.nests) {
+      // Stuffing: one of its own monsters thrown back in.
+      for (const id of d.brood as number[]) {
+        const m = w.get(id)!;
+        if (m.spawn > 0 || m.flying <= 0 || Math.hypot(m.vx, m.vy) < 140) continue;
+        if (Math.abs(m.x - b.x) > 34 || m.y < b.y - 30 || m.y > b.y + 20) continue;
+        const stuffer = w.get(m.thrower);
+        if (!stuffer || stuffer.kind !== 'player') continue;
+        m.gone = true;
+        m.data.counted = true;
+        addContrib(w, d.region, stuffer.id, 1);
+        d.brood = (d.brood as number[]).filter((x) => x !== id);
+        w.emit({ t: 'float', x: b.x, y: b.y - 50, text: 'stuffed!', color: COLORS.gold, size: 18 });
+        if (!d.brood.length) return sealBurrow(w, b, 'stuff');
+      }
 
-    const plug = findPlug(w, b);
-    d.plugId = plug?.id ?? 0;
-    if (plug) {
-      d.plugT = Math.min(d.seal, d.plugT + dt);
-      if (d.plugT >= d.seal && !d.brood.length) sealBurrow(w, b, 'plug');
-      return;
+      const plug = findPlug(w, b);
+      d.plugId = plug?.id ?? 0;
+      if (plug) {
+        d.plugT = Math.min(d.seal, d.plugT + dt);
+        if (d.plugT >= d.seal && !d.brood.length) sealBurrow(w, b, 'plug');
+        return;
+      }
+      d.plugT = Math.max(0, d.plugT - dt * 2);
     }
-    d.plugT = Math.max(0, d.plugT - dt * 2);
     if (n <= 0) return;
 
     d.spawnT -= dt;
-    const cap = d.rare ? 2 : 3 + Math.min(2, n - 1);
+    const cap = st.def.nests ? (d.rare ? 1 : 2) : d.rare ? 2 : 3 + Math.min(2, n - 1);
     if (d.spawnT <= 0) {
       d.spawnT = d.rare ? 8 : 4;
       if (d.brood.length < cap) {
         const make = MONSTERS[d.type] ?? MONSTERS.zombie;
         const t = st.def.toughness ?? 1;
-        const m = make(w, b.x, b.y, { id: st.def.id, toughness: t, roosts: st.def.roosts ?? [] });
+        const roosts = st.def.nests && ['bat', 'brood', 'swift'].includes(d.type) ? openRoosts(w, st.def, b) : st.def.roosts ?? [];
+        const m = make(w, b.x, b.y, { id: st.def.id, toughness: t, roosts });
         // Tougher regions, tougher monsters (independent of anyone's level).
         m.maxHp = m.hp = Math.round(m.maxHp * (1 + 0.15 * (t - 1)));
         m.data.toughness = t;

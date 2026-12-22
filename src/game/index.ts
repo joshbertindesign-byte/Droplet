@@ -47,14 +47,21 @@ export function createGame(seed = 1, def: Area | WorldDef = WORLD, cls = 'lucha'
   // Zones: towns are remembered; regions get burrows.
   for (const p of placed)
     for (const z0 of p.area.zones ?? []) {
-      const z = { ...z0, x0: z0.x0 + p.ox, x1: z0.x1 + p.ox, y0: z0.y0 + p.oy, y1: z0.y1 + p.oy };
+      const nests = z0.nests?.map(band => band.map(([x, y]): [number, number] => [x + p.ox, y + p.oy]));
+      const z = { ...z0, nests, x0: z0.x0 + p.ox, x1: z0.x1 + p.ox, y0: z0.y0 + p.oy, y1: z0.y1 + p.oy };
       zones(world).push(z);
       if (z.town || z.calm) continue;
       const roosts = world.map.ledges
         .filter((l) => l.style === 'island' && l.x >= z.x0 - 40 && l.x < z.x1 && l.y > z.y0 - 40 && l.y < z.y1)
         .map((l) => ({ x: l.x + l.w / 2, y: l.y + 36 }));
-      if (!roosts.length) for (let x = z.x0 + 120; x < z.x1 - 120; x += 260) roosts.push({ x, y: z.y0 + 40 });
-      addRegion(world, { id: z.id, name: z.name, x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, types: z.types ?? ['zombie'], base: z.base ?? 2, toughness: z.toughness ?? 1, roosts });
+      // Keep ceiling perches in caves with too few islands for a full wave.
+      if (roosts.length < (nests?.length ?? 1) * 2) {
+        for (let x = z.x0 + 120; x < z.x1 - 120; x += 260) {
+          const y = z.y0 + 80;
+          if (!world.map.solid(Math.floor(x / TS), Math.floor((y - 24) / TS))) roosts.push({ x, y });
+        }
+      }
+      addRegion(world, { nests, id: z.id, name: z.name, x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, types: z.types ?? ['zombie'], base: z.base ?? 2, toughness: z.toughness ?? 1, roosts });
     }
 
   // Things placed by the grid's marker characters, then by each area's object list.

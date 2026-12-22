@@ -1694,7 +1694,7 @@ describe('the overworld game', () => {
   it('builds the whole map from data: towns, regions, banks, adventurers, altar, scenery', () => {
     const { w, p } = fresh();
     expect(zones(w).filter((z) => z.town).map((z) => z.name)).toEqual(['Dewdrop Village', 'Crossroads Camp', 'Lookout Outpost', 'Cave Mouth']);
-    expect((w.state.regions as unknown[]).length).toBe(8); // 5 outside, 3 in the cave
+    expect((w.state.regions as unknown[]).length).toBe(9); // 5 outside, 4 in the cave
     const count = (k: string) => w.ents.filter((e) => e.kind === k).length;
     expect(count('bank')).toBe(3);
     expect(count('npc')).toBe(9);
@@ -1942,7 +1942,7 @@ describe('the cave and Elder Drip', () => {
     const d = door(w, 'dewdrop-cave');
     at(p, d.x, d.y);
     run(w, 20);
-    const z = makeZombie(w, d.x + 30, d.y);
+    const z = makeZombie(w, d.x + 30, d.y, false); // A heavy zombie needs heat before it can be grabbed.
     z.spawn = 0;
     run(w, 1, p.id, press('action'));
     run(w, 5);

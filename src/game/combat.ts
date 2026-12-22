@@ -21,8 +21,13 @@ export const COLORS = {
   water: 0x7cc9f7,
 };
 
-/** A share of something's max health, at least 1. Bosses take a much smaller share. */
-export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f * (e.flags.boss ? (e.data.state === 'down' ? 0.3 : 0.12) : 1)));
+/** Percentage attacks use a fixed baseline against nests so increasing
+ * durability doesn't also increase slam, sting and burn damage. */
+export function pct(e: Entity, f: number) {
+  const base = e.data.destructible ? 60 : e.maxHp;
+  const scale = e.flags.boss ? (e.data.state === 'down' ? 0.3 : 0.12) : 1;
+  return Math.max(1, Math.round(base * f * scale));
+}
 
 /**
  * Damage something. `by` is the player responsible, if any (otherwise whoever last
@@ -64,6 +69,12 @@ export function fling(e: Entity, vx: number, vy: number, stun: number, flying: n
   e.data.state = 'walk';
 }
 
+/** Fixed HP damage keeps rare nests tougher. A heavy or fast direct hit
+ * does more work than a glancing one. */
+export function nestDamage(body: Entity, closing: number) {
+  return Math.round(clamp(body.mass * closing / 25, 8, 48));
+}
+
 /** Hands a flying object's "who threw this" on, so chains of hits keep crediting the thrower. */
 function passCredit(from: Entity, to: Entity) {
   if (from.thrower) {
@@ -102,7 +113,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
   w.emit({ t: 'hitstop', s: 0.06 });
   w.emit({ t: 'splat', x, y: y - 2, color: COLORS.stone, n: 12 });
   for (const m of w.near(x - R, y - R, x + R, y + R)) {
-    if (m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || m.flags.noPush) continue;
+    if (m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || (m.flags.noPush && m.kind !== 'burrow')) continue;
     if (Math.hypot(m.x - x, m.y - y) > R) continue;
     // Directly slammed enemies also ignite, but never take the shockwave twice.
     if (opts.fire && by && m.flags.hittable && m.hp > 0) {
@@ -114,6 +125,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
       strike(w, m, pct(m, share * k), COLORS.orange, 20, by?.id);
       n++;
     }
+    if (m.flags.noPush) continue;
     fling(m, dir * force * (m.flags.heavy ? 0.75 : 1), -280, 0.8, 0.9);
     if (by) {
       m.thrower = by.id;
@@ -132,7 +144,7 @@ export function explode(w: World, x: number, y: number, skip: number) {
   w.emit({ t: 'shake', s: 0.22 });
   w.emit({ t: 'hitstop', s: 0.05 });
   for (const o of w.near(x - R, y - R, x + R, y + R + 50)) {
-    if (o.id === skip || o.heldBy || o.spawn > 0 || o.gone || o.flags.noPush) continue;
+    if (o.id === skip || o.heldBy || o.spawn > 0 || o.gone || (o.flags.noPush && o.kind !== 'burrow')) continue;
     if (Math.hypot(o.x - x, o.y - 25 - y) > (o.kind === 'player' ? R * 0.8 : R)) continue;
     const dir = sign(o.x - x) || 1;
     if (o.kind === 'player') {
@@ -298,7 +310,7 @@ export function collisions(w: World, dt: number) {
         if (e.data.starThrow) throwImpact(w, e);
         if (o.data.starThrow) throwImpact(w, o);
         if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan, 20, thrower?.id);
-        if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan, 20, thrower?.id);
+        if (o.flags.hittable) strike(w, o, o.kind === 'burrow' ? nestDamage(e, result.closing) : pct(o, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (thrower) credit(thrower, 14);
         passCredit(e, o);
         fling(o, result.vx, result.vy, 0.6, 0.6);
@@ -318,7 +330,7 @@ export function collisions(w: World, dt: number) {
 
   // Deaths.
   for (const e of w.ents) {
-    if (e.gone || e.asleep || e.kind === 'player' || !e.flags.hittable || e.hp > 0 || e.corpse > 0) continue;
+    if (e.gone || e.asleep || e.kind === 'burrow' || e.kind === 'player' || !e.flags.hittable || e.hp > 0 || e.corpse > 0) continue;
     const holder = w.get(e.heldBy);
     if (holder) releaseHeld(holder, e.id);
     e.heldBy = 0;

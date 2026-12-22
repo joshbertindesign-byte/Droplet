@@ -20,7 +20,8 @@ function route(cls = 'lucha', index = 1) {
 const up = { up: true, jump: true, pressed: { ...emptyInput().pressed, jump: true } };
 
 it.each(['lucha', 'pirate', 'bee'])('%s can climb every vine, hang and resume onto the island', cls => {
-  for (let i=0; i<6; i++) {
+  const count = createGame().world.map.ledges.filter(l => l.vine).length;
+  for (let i=0; i<count; i++) {
     const { p, step, ledge, x } = route(cls, i);
     step(up);
     expect(p.data.vine).toBe(ledge.id);

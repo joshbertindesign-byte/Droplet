@@ -197,7 +197,7 @@ function shieldSystem(w: World) {
   for (const s of w.ents) {
     if (s.kind !== 'shield' || s.data.mode !== 'planted' || s.asleep) continue;
     for (const e of w.near(s.x - 200, s.y - 260, s.x + 200, s.y + 120)) {
-      if (e === s || e.gone || e.heldBy || e.id === s.data.owner || e.kind === 'shield') continue;
+      if (e === s || e.gone || e.heldBy || e.id === s.data.owner || e.kind === 'burrow' || e.kind === 'shield') continue;
       if (e.kind === 'player') {
         if (e.data.dead > 0) continue;
         const sd = push(s, e, e.hw);

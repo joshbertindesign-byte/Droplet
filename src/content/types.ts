@@ -37,7 +37,11 @@ export interface WorldDef {
   quests?: QuestDef[];
 }
 
+/** Each elevation offers several possible nest locations in area pixels. */
+export type NestBands = [number, number][][];
+
 export interface ZoneDef {
+  nests?: NestBands;
   id: string;
   name: string;
   /** Towns are safe: monsters stay out, and you respawn at the last one you stood in. */

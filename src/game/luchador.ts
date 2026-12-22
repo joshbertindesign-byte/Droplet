@@ -116,6 +116,7 @@ function chop(w: World, p: Entity) {
       hit = true;
     } else if (m.flags.hittable && m.hp > 0) {
       strike(w, m, 8 * pw(p), COLORS.white, 18, p.id);
+      if (m.flags.noPush) { hit = true; continue; }
       m.stun = Math.max(m.stun, 0.8);
       m.vx = p.face * 130;
       m.vy = -120;

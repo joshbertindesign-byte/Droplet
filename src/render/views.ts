@@ -1,3 +1,4 @@
+import { nestBar } from './arena';
 import { SHOWSTOPPER, isBigStar } from '../game/showstopper';
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Entity } from '../sim/entity';
@@ -239,7 +240,7 @@ export const VIEWS: Record<string, ViewFactory> = {
   ball: () => new BallView(),
   bee: () => new BeeView(),
   hive: (_e, c) => new HiveView(c.w),
-  burrow: (_e, c) => new BurrowView(c.w),
+  burrow: (_e, c) => new BurrowView(c.w, c.me),
   sack: () => new SackView(),
   pickup: (e) => new PickupView(e.data.k),
   chest: () => new ChestView(),
@@ -624,7 +625,7 @@ export class BurrowView implements View {
   private label: Text;
   private drawn = '';
 
-  constructor(private w: World) {
+  constructor(private w: World, private me: number) {
     this.label = new Text({ text: '', style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 11, fill: 0xff9a8a, stroke: { color: DARK, width: 3, join: 'round' } } });
     this.label.anchor.set(0.5, 1);
     this.root.addChild(this.threads, this.mound, this.ring, this.label);
@@ -653,6 +654,12 @@ export class BurrowView implements View {
     g.position.set(x + (shaking ? Math.sin(T * 50) * 2 : 0), y);
     this.root.alpha = d.state === 'sealed' ? Math.max(0, 1 - d.fade / 20) : 1;
 
+    if (d.destructible) {
+      this.label.visible = false;
+      this.ring.clear();
+      if (d.state === 'open') nestBar(this.ring, b, x, y, this.w.input(this.me).view);
+      return;
+    }
     // Threads to the monsters it released.
     const th = this.threads.clear();
     if (d.state === 'open') {

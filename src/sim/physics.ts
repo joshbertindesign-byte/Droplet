@@ -45,7 +45,7 @@ export function impactImpulse(a: Entity, b: Entity) {
     a.onGround = false;
     a.ground = null;
   }
-  return { vx: b.vx + impulse * invB * nx, vy: b.vy + impulse * invB * ny };
+  return { closing, vx: b.vx + impulse * invB * nx, vy: b.vy + impulse * invB * ny };
 }
 
 /** Kinematic movement until a launch turns a body into a ricocheting projectile. */

@@ -17,6 +17,7 @@ export const TILE_TYPES: Record<string, TileType> = {
   '#': { id: 1, name: 'dirt', solid: true },
   '^': { id: 2, name: 'spike', solid: true },
   '%': { id: 3, name: 'stone', solid: true },
+  '|': { id: 6, name: 'log', solid: true },
   '&': { id: 4, name: 'rock', solid: true }, // cave rock
   '+': { id: 5, name: 'gate', solid: true }, // stays shut until a world flag opens it (see game/rooms.ts)
 };

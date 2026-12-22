@@ -31,11 +31,19 @@ const load = (url: string) =>
 type Rill = ReturnType<typeof rillKit>;
 type Reach = ReturnType<typeof platforms>;
 
-export const KITS: { rill?: Rill; reach?: Reach; sedge?: Texture } = {};
+export const KITS: { bark?: Texture; rill?: Rill; reach?: Reach; sedge?: Texture } = {};
 const asked = new Set<string>();
+// The log walls also use Rainwood bark in the flat view, without the rest of Rill.
+let barkLoad: Promise<Texture> | undefined;
+function barkTexture() {
+  return barkLoad ??= load(barkUrl).then(t => KITS.bark = t).catch(err => {
+    barkLoad = undefined;
+    throw err;
+  });
+}
 
 /** Start loading a kit if it isn't loaded or loading. */
-export function wantKit(name: 'rill' | 'reach' | 'sedge') {
+export function wantKit(name: 'bark' | 'rill' | 'reach' | 'sedge') {
   if (KITS[name] || asked.has(name)) return;
   asked.add(name);
   const done = (p: Promise<unknown>) =>
@@ -43,7 +51,8 @@ export function wantKit(name: 'rill' | 'reach' | 'sedge') {
       console.warn(`kit ${name} failed to load`, err);
       asked.delete(name);
     });
-  if (name === 'rill') done(Promise.all([load(landUrl), load(barkUrl), load(leavesUrl)]).then((t) => (KITS.rill = rillKit(t))));
+  if (name === 'bark') done(barkTexture());
+  if (name === 'rill') done(Promise.all([load(landUrl), barkTexture(), load(leavesUrl)]).then((t) => (KITS.rill = rillKit(t))));
   if (name === 'reach') done(load(reachUrl).then((t) => (KITS.reach = platforms(t))));
   if (name === 'sedge') done(load(sedgeUrl).then((t) => (KITS.sedge = t)));
 }

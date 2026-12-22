@@ -9,10 +9,12 @@ import { lockPage, TouchControls } from './client/touch';
 import { CameraPanel } from './client/camerapanel';
 import { menuPointer } from './client/menupointer';
 import { chooseCharacter } from './client/characters';
+import { createGame } from './game';
 import { createPhysicsTest } from './game/physicsTest';
 import { heatPause } from './game/showstopper';
 import { createGrapplerTest } from './game/grapplerTest';
 import { spawn } from './game/registry';
+import { zones } from './game/towns';
 import { loadArt } from './render/art';
 import { loadEffects } from './render/fx';
 import { Renderer } from './render/renderer';
@@ -21,10 +23,43 @@ import { MENUS } from './render/menus';
 import { LoadingScreen } from './client/loading';
 
 async function boot() {
-  const test = new URLSearchParams(location.search).get('test');
+  const params = new URLSearchParams(location.search);
+  const test = params.get('test');
+  // Spawn offsets from each zone's left boundary and bottom, including stitched rooms.
+  const arena = new Map<string, [string, number, number, 1 | -1]>([
+    ['meadow', ['sunny-meadow', 1450, 60, -1]],
+    ['ridge', ['bramble-ridge', 60, 20, 1]],
+    ['hollow', ['stone-hollow', 90, 40, 1]],
+    ['peaks', ['windy-peaks', 70, 160, 1]],
+    ['quarry', ['old-quarry', 65, 40, 1]],
+    ['echo', ['echo-cavern', 2290, 20, -1]],
+    ['depths', ['dripstone-depths', 120, 20, 1]],
+    ['roost', ['roost-hollow', 2290, 20, -1]],
+    ['nest', ['nest', 120, 20, 1]],
+  ]).get(test ?? '');
   const practice = test === 'physics' ? createPhysicsTest :
     test === 'grappler' || test === 'showstopper' || test === 'luchador' ? () => createGrapplerTest(test) : null;
-  const { world, playerId } = practice ? practice() : await chooseCharacter();
+  const cls = params.get('class');
+  const { world, playerId } = arena ? createGame(Date.now() >>> 0, undefined,
+    cls === 'pirate' || cls === 'bee' ? cls : 'lucha') : practice ? practice() : await chooseCharacter();
+  if (arena) {
+    // Disposable characters use the actual stitched map and never touch save slots.
+    const p = world.get(playerId)!;
+    const [id, dx, dy, face] = arena;
+    const zone = zones(world).find(z => z.id === id)!;
+    p.x = p.px = zone.x0 + dx;
+    p.y = p.py = zone.y1 - dy;
+    p.face = face;
+    document.title = zone.name + ' · Droplet';
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'KeyR') location.reload();
+      if (e.code === 'KeyC') {
+        params.set('class', cls === 'pirate' ? 'bee' : cls === 'bee' ? 'lucha' : 'pirate');
+        location.search = params.toString();
+      }
+    });
+  }
   // The painted loading screen, first thing, until the game's ready to draw.
   const loading = new LoadingScreen();
   document.body.appendChild(loading.root);

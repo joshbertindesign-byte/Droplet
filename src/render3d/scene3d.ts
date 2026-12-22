@@ -320,6 +320,7 @@ export class Scene3D {
   /** Procedural leaves and Reach islands, cached per room until the terrain changes. */
   private platforms(map: TileMap, room: { id?: string; x0: number; y0: number; x1?: number; y1: number }) {
     wantKit('reach');
+    wantKit('bark');
     const bramble = MODELS[LEAF_FILES[0]];
     if (!bramble) request(LEAF_FILES[0]);
     else if (!leafPaint.map) {
@@ -330,10 +331,10 @@ export class Scene3D {
     const kit = KITS.reach;
     // What the terrain pieces leave to the kits: ledges (Reach), gates (Estuary).
     const gates = this.gates.active;
-    const key = `${!!kit}:${gates}`;
+    const key = `${!!kit}:${gates}:${!!KITS.bark}`;
     if (key !== this.optsKey) {
       this.optsKey = key;
-      this.terrain.opts = { ledges: !kit, ...(gates ? { solids: (n: string) => n !== 'gate' } : {}) };
+      this.terrain.opts = { bark: KITS.bark, ledges: !kit, ...(gates ? { solids: (n: string) => n !== 'gate' } : {}) };
       this.terrain.redraw();
     }
     const here = room.id ?? 'world';

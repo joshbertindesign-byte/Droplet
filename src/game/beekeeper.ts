@@ -4,7 +4,7 @@ import { clamp, sign } from '../sim/math';
 import { impactImpulse, moveEntity, REBOUND } from '../sim/physics';
 import { TS, type Surface } from '../sim/tiles';
 import type { Behavior, World } from '../sim/world';
-import { COLORS, fling, pct, strike } from './combat';
+import { COLORS, fling, nestDamage, pct, strike } from './combat';
 import type { PlayerClass } from './player';
 
 /**
@@ -407,7 +407,7 @@ function ricochet(w: World, b: Entity) {
     if (m.kind === 'crate' && liftCrate(w, b, m)) return true;
     const result = impactImpulse(b, m);
     if (!result) continue;
-    strike(w, m, pct(m, swoop ? 0.26 : 0.2), COLORS.gold, swoop ? 22 : 20, d.owner);
+    strike(w, m, m.kind === 'burrow' ? nestDamage(b, result.closing) : pct(m, swoop ? 0.26 : 0.2), COLORS.gold, swoop ? 22 : 20, d.owner);
     fling(m, result.vx, result.vy, swoop ? 1 : 0.9, swoop ? 1.2 : 1.1);
     m.thrower = d.owner;
     m.throwerT = 1.2;

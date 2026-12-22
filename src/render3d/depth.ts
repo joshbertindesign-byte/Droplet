@@ -108,7 +108,7 @@ export interface SolidRect {
 }
 
 /** Which tiles the painted perspective ground draws (gates keep their own art: they open). */
-export const PAINTED = (name: string | undefined) => name !== 'gate';
+export const PAINTED = (name: string | undefined) => name !== 'gate' && name !== 'log';
 
 /**
  * A room's solid ground as rectangles: each column's runs of solid tiles,
@@ -301,6 +301,7 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
     const floors = map.surfaces.filter((s) => s.floor && s.w >= DEPTH.minDeck && s.x + s.w > room.x0 && s.x < room.x1 && s.y > room.y0 && s.y <= room.y1);
     for (const s of floors) {
       const n = TILE_BY_ID[map.tile(Math.floor((s.x + s.w / 2) / TS), Math.floor(s.y / TS))]?.name;
+      if (n === 'log') continue;
       if (n === 'dirt') items.push(...scatter(s.x, -s.y, s.w, backOf('dirt'), front, 37 + s.x * 13 + s.y, 1));
       else {
         const r = rng(53 + s.x * 7 + s.y);
@@ -430,7 +431,7 @@ export function backland(room: Box, map: TileMap, min = DEPTH.backland.min): Bac
     let top = room.y1;
     let kind = 'stone';
     if (map.solid(c, r)) {
-      while (r > 0 && map.solid(c, r - 1)) r--;
+      while (r > 0 && map.solid(c, r - 1) && name(c, r - 1) !== 'log') r--;
       top = r * TS;
       let k = r;
       while (k < floorRow && (name(c, k) === 'spike' || name(c, k) === 'gate')) k++;
@@ -468,7 +469,7 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
   const out = new Group();
   out.name = 'dressing:' + room.id;
   const cave = room.style === 'cave';
-  const floors = map.surfaces.filter((s) => s.floor && s.x + s.w > room.x0 && s.x < room.x1 && s.y > room.y0 && s.y <= room.y1);
+  const floors = map.surfaces.filter((s) => s.floor && TILE_BY_ID[map.tile(Math.floor((s.x + s.w / 2) / TS), Math.floor(s.y / TS))]?.name !== 'log' && s.x + s.w > room.x0 && s.x < room.x1 && s.y > room.y0 && s.y <= room.y1);
 
   // The deck: each ground run's top surface carried back into the distance,
   // coloured like the ground it continues (grass, stone, cave rock). The painted

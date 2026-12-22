@@ -1,6 +1,23 @@
 import * as T from 'three';
 import { kit, group, finish, gold, wood, bark, cream, leaf, green, lime, blue, ink, slate } from './tools.js';
-import { TILE_BY_ID, TS } from '../sim/tiles';
+import { TILE_BY_ID, TILE_TYPES, TS } from '../sim/tiles';
+import { paintedLog } from './paintedLog.js';
+const LOG = TILE_TYPES['|'].id;
+
+// A whole trunk per vertical run, so bark and roots don't repeat at tile seams.
+function logPost(h, seed, texture) {
+  const m = group();
+  const { ring, sprig } = kit(m);
+  const side = seed % 2 ? 1 : -1;
+  const x = TS / 2;
+  const trunk = paintedLog(h, seed, texture);
+  trunk.position.x = x;
+  m.add(trunk);
+  for (const y of [-12, -17]) ring(0xe8a74f, x, y, 0, 20, 2, true);
+  sprig(x + side * 13, -13, 17, 0.75);
+  sprig(x - side * 12, -h, 20, 1.1, leaf);
+  return finish(m);
+}
 const soilMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 export function tile(name, top, seed, depth) {
   const m = group(),
@@ -105,20 +122,32 @@ export function ledge(w, island) {
  * leaves the one-way ledges out (drawn by the platform kit).
  */
 export function ground(map, place, x, y, w, h, opts = {}) {
-  for (let r = Math.max(0, Math.floor(y / TS) - 1); r < Math.min(map.rows, (y + h) / TS + 1); r++)
+  const first = Math.max(0, Math.floor(y / TS) - 1);
+  for (let r = first; r < Math.min(map.rows, (y + h) / TS + 1); r++)
     for (let c = Math.max(0, Math.floor(x / TS) - 1); c < Math.min(map.cols, (x + w) / TS + 1); c++) {
       if (!map.solid(c, r)) continue;
       if (opts.solids && !opts.solids(TILE_BY_ID[map.tile(c, r)]?.name)) continue;
       let key = TILE_BY_ID[map.tile(c, r)]?.name;
+      if (key === 'log') {
+        // A card or viewport can begin halfway down a post.
+        if (r !== first && map.tile(c, r - 1) === LOG) continue;
+        let start = r, end = r + 1;
+        while (map.tile(c, start - 1) === LOG) start--;
+        while (map.tile(c, end) === LOG) end++;
+        const height = (end - start) * TS;
+        const seed = c % 3;
+        place('log:' + height + ':' + seed + ':' + !!opts.bark, () => logPost(height, seed, opts.bark), c * TS, start * TS, -210);
+        continue;
+      }
       if (key === 'spike') {
         let j = r;
         while (j < map.rows && TILE_BY_ID[map.tile(c, j)]?.name === 'spike') j++;
         key = TILE_BY_ID[map.tile(c, j)]?.name || 'stone';
       }
-      const top = !map.solid(c, r - 1),
+      const top = !map.solid(c, r - 1) || map.tile(c, r - 1) === LOG,
         seed = Math.floor(43758 * Math.abs(Math.sin(c * 49 + r * 81))) % 12;
       let depth = 0;
-      while (depth < 3 && map.solid(c, r - depth - 1)) depth++;
+      while (depth < 3 && map.solid(c, r - depth - 1) && map.tile(c, r - depth - 1) !== LOG) depth++;
       place('tile' + key + ':' + depth + ':' + seed, () => tile(key, top, seed, depth), c * TS, r * TS, -280);
     }
   if (opts.ledges !== false)

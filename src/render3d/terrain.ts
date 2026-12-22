@@ -7,6 +7,7 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   type Object3D,
+  type Texture,
   OrthographicCamera,
   PlaneGeometry,
   Scene,
@@ -75,7 +76,7 @@ export class TerrainCards {
   private size = 0;
   private blocks = new Map<string, Block>();
   /** What the cards include (see ground()); after changing it, call redraw(). */
-  opts: { ledges?: boolean; solids?: (name: string) => boolean } = {};
+  opts: { bark?: Texture; ledges?: boolean; solids?: (name: string) => boolean } = {};
   private stale = false;
   /** Bake every card again (what they include changed). */
   redraw() {

@@ -1,3 +1,4 @@
+import { nestCompass, nestProgress } from './arena';
 import { pearl, icon } from './enamel';
 import { Deck } from './uiart';
 import { Container, Graphics, Text } from 'pixi.js';
@@ -26,6 +27,9 @@ export class Hud {
   private g = new Graphics();
   private ready: Text;
   private region: Text;
+  private objective = new Text({ text: 'Destroy all nests for a reward', style: {
+    fontFamily: 'system-ui', fontSize: 11, fontWeight: '700', fill: 0xfff3d6,
+  }});
   private ing: Text;
   private prompt: Text;
   private bossName: Text;
@@ -137,6 +141,7 @@ export class Hud {
       this.over.root,
       this.ready,
       this.region,
+      this.objective,
       this.ing,
       this.prompt,
       this.bossName,
@@ -158,6 +163,7 @@ export class Hud {
   draw(w: World, p: Entity | undefined, uiScale: number, T: number, screenW: number, screenH: number, dt = 0) {
     this.root.scale.set(uiScale);
     const g = this.g.clear();
+    this.objective.visible = false;
     this.ready.visible = false;
     this.region.visible = this.ing.visible = this.prompt.visible = this.bossName.visible = this.quest.visible = false;
     this.dialogBg.clear();
@@ -173,7 +179,7 @@ export class Hud {
     const vh = screenH / uiScale;
     // The HUD plate: troughs for the two bars and three key slots are part of the art.
     this.under.image('hud', 3, 2, undefined, 2, 0, 0);
-    g.roundRect(vw / 2 - 105, 7, 210, 24, 12).fill({ color: 0x102d44, alpha: 0.83 });
+
 
 
     // Adventurer level, with a thin bar to the next one.
@@ -213,8 +219,11 @@ export class Hud {
       }
     }
 
-    // A boss nearby: its name, health and stagger.
-    const boss = w.ents.find((e) => e.flags.boss && !e.gone && Math.abs(e.x - p.x) < 1400 && Math.abs(e.y - p.y) < 800);
+    // A flying boss belongs to the floor of its lair, even during a high dive.
+    const town = zoneAt(w, p.x, p.y - 10);
+    const boss = w.ents.find(e => e.flags.boss && !e.gone &&
+      Math.abs(e.x - p.x) < 1400 && Math.abs(e.y - p.y) < 800 &&
+      zoneAt(w, e.x, (e.data.arena?.fy ?? e.y) - 10) === town);
     if (boss) {
       const cx = screenW / uiScale / 2;
       const bw = 360;
@@ -243,8 +252,27 @@ export class Hud {
 
     // Which region you're in and how many burrows are still open.
     const st = regions(w).find((r) => p.x >= r.def.x0 && p.x < r.def.x1 && p.y >= r.def.y0 && p.y <= r.def.y1);
-    const town = zoneAt(w, p.x, p.y - 10);
-    if (town?.town) {
+    this.region.scale.set(1);
+    if (!st?.def.nests) g.roundRect(vw / 2 - 105, 7, 210, 24, 12).fill({ color: 0x102d44, alpha: 0.83 });
+    if (st?.def.nests) {
+      const targets = burrowsIn(w, st.def.id).filter(b => b.data.state === 'open');
+      const total = st.def.nests.length;
+      const done = total - targets.length;
+      const y = boss ? 82 : vw < 980 || (ql && this.quest.width + 186 > vw / 2) ? 56 : 7;
+      nestProgress(g, vw / 2, y, total, done);
+      this.objective.visible = true;
+      this.objective.text = st.phase === 'calm' ? 'Nests return after the countdown' : 'Destroy all nests for a reward';
+      this.objective.anchor.set(0.5);
+      this.objective.position.set(vw / 2 + 27, y + 32);
+      nestCompass(g, targets, w.input(p.id).view, vw, vh);
+      this.region.visible = true;
+      this.region.style.fill = st.phase === 'calm' ? 0x7ef1af : 0xffedb5;
+      this.region.text = st.phase === 'calm'
+        ? `${st.def.name} cleared · ${Math.ceil(st.calmT)}s`
+        : `${st.def.name} · ${done}/${total} nests destroyed`;
+      this.region.scale.set(Math.min(1, 234 / this.region.width));
+      this.region.position.set(vw / 2, y + 5);
+    } else if (town?.town) {
       this.region.visible = true;
       this.region.text = `${town.name} · safe`;
       this.region.style.fill = 0x5fd08a;
