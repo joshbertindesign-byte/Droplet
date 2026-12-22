@@ -1,4 +1,5 @@
-import { Box3, type Camera, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { SHOWSTOPPER, isBigStar } from '../game/showstopper';
+import { Box3, type Camera, CircleGeometry, ExtrudeGeometry, Shape, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
@@ -231,7 +232,8 @@ export class DropletView extends RigView {
       }
     }
     this.obj.position.set(x, -y, isPlayer ? 340 : 0);
-    this.obj.scale.x = e.face || 1;
+    const scale = isPlayer && isBigStar(e) ? SHOWSTOPPER.bigScale : 1;
+    this.obj.scale.set((e.face || 1) * scale, scale, scale);
     this.obj.visible = !(d.dead > 0) || (v.outer?.alpha ?? 1) > 0.1;
     const z = this.obj.position.z;
     this.shade.visible = e.onGround;
@@ -531,6 +533,52 @@ class BatView3D extends RigView {
   }
 }
 VIEWS3D.bat = (e) => new BatView3D(e);
+
+// One beveled mesh shared by all bursts.
+const starOutline = new Shape();
+for (let i = 0; i < 10; i++) {
+  const angle = Math.PI / 2 + i * Math.PI / 5;
+  const radius = i % 2 ? 4.5 : 10;
+  starOutline[i ? 'lineTo' : 'moveTo'](radius * Math.cos(angle), radius * Math.sin(angle));
+}
+starOutline.closePath();
+const starGeometry = new ExtrudeGeometry(starOutline, { depth: 2, bevelSize: 1, bevelThickness: 1, bevelSegments: 2 });
+const starGold = new MeshStandardMaterial({ color: 0xffcf35, emissive: 0x994400, roughness: 0.32 });
+VIEWS3D.powerStar = () => {
+  const obj = new Mesh(starGeometry, starGold);
+  return {
+    obj,
+    sync(e, _v, x, y) {
+      obj.position.set(x, -y, 355);
+      obj.rotation.set(0.28, 0.5 * Math.sin(e.age * 19), e.age * 11);
+      obj.scale.setScalar(Math.min(1, (SHOWSTOPPER.starLife - e.age) * 10));
+    },
+    dispose() {}, // Geometry and material live for the lifetime of the game.
+  };
+};
+
+const echoModel = (e: Entity) => e.data.kind === 'bat'
+  ? e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'
+  : zombieModel(e);
+
+class ShadowThrowView extends RigView {
+  constructor(e: Entity) {
+    const model = echoModel(e);
+    super(model, { turn: GROUND_LOOK[model]?.yaw ?? 0 });
+    const k = e.data.kind === 'bat' ? e.size / 0.8 : GROUND_LOOK[model]?.scale ?? e.size;
+    this.obj.scale.set(e.face * k, k, k);
+    this.rig.play('Thrown');
+    this.rig.corpse(0.85);
+    this.rig.glow(0x380965);
+    this.rig.opacity(0.62);
+  }
+  sync(e: Entity, v: any, x: number, y: number, t: number, dt: number) {
+    this.obj.visible = !!e.data.launched;
+    this.obj.position.set(x, -y, 65);
+    super.sync(e, v, x, y, t, dt);
+  }
+}
+VIEWS3D.shadowThrow = (e) => new ShadowThrowView(e);
 
 class BossView3D extends RigView {
   private prev = '';
@@ -1139,6 +1187,7 @@ export const dropletNeeds = (cls: string) => [BODY, ...equipmentFiles(wornBy(cls
 NEEDS3D.player = (e) => [BODY, ...equipmentFiles(wornOn(e)), ...(e.data.cls === 'pirate' ? ['cannon'] : [])];
 NEEDS3D.npc = (e) => dropletNeeds(e.data.cls);
 NEEDS3D.giver = () => dropletNeeds('elder');
+NEEDS3D.shadowThrow = (e) => [echoModel(e)];
 NEEDS3D.zombie = (e) => [zombieModel(e)];
 NEEDS3D.golem = (e) => [e.size > 1 ? 'quarry' : 'golem'];
 NEEDS3D.bat = (e) => [e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'];

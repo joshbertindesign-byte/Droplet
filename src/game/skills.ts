@@ -92,7 +92,19 @@ export const SKILL_TREES: Record<string, [SkillPath, SkillPath]> = {
         },
       ],
     },
-    placeholderPath('lucha', 'B'),
+    {
+      id: 'lucha.showstopper',
+      name: 'Showstopper',
+      rowGate: 0,
+      skills: [
+        { id: 'caliente', name: 'Caliente', desc: 'Reach 100 heat and stay at full heat for four seconds before cooling off.', ranks: 1, row: 0, col: 0.5, real: true },
+        { id: 'whirlwind', name: 'Whirlwind Tackle', desc: 'Reach twice as far to grab monsters and objects, including during a dash.', ranks: 1, row: 1, col: 0.5, requires: ['caliente'], real: true },
+        { id: 'shadowbox', name: 'Shadow Box', desc: 'One in four monster throws sends a shadow copy along the same path a moment later.', ranks: 1, row: 2, col: 0.5, requires: ['whirlwind'], real: true },
+        { id: 'bigstar', name: 'Big Star', desc: 'Above 50 heat, grow 12% larger and deal 12% more damage with wrestling moves.', ranks: 1, row: 3, col: 0.5, requires: ['shadowbox'], real: true },
+        { id: 'heel', name: 'Turn Heel', desc: 'A monster you hold takes the entire hit for you. Keep your grip if it survives.', ranks: 1, row: 4, col: 0.5, requires: ['bigstar'], real: true },
+        { id: 'starpower', name: 'Star Power', desc: 'Slam a monster or land a throw to scatter ten stars. Each star deals 1 damage to the first enemy or breakable it hits.', ranks: 1, row: 5, col: 0.5, requires: ['heel'], real: true },
+      ],
+    },
   ],
   pirate: [
     {

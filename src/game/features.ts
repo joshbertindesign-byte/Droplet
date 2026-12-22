@@ -2,6 +2,7 @@ import { altarBehavior, altarPrompt, altarUse, batBehavior, bossBehavior, bossDe
 import { beeBehavior, beekeeper, hiveBehavior, packHive } from './beekeeper';
 import { collisions } from './combat';
 import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, dropChestOnKill, itemBehavior, keyBehavior, makeChest } from './loot';
+import { powerStar, shadowThrow } from './showstopper';
 import { luchador } from './luchador';
 import { ballBehavior, pirate } from './pirate';
 import { dropHeld, playerBehavior } from './player';
@@ -41,8 +42,8 @@ export const core: Feature = {
 export const classes: Feature = {
   name: 'classes',
   classes: { lucha: luchador, pirate, bee: beekeeper },
-  awake: ['slamRock'],
-  behaviors: { ball: ballBehavior, hive: hiveBehavior, bee: beeBehavior },
+  awake: ['slamRock', 'powerStar', 'shadowThrow'],
+  behaviors: { powerStar, shadowThrow, ball: ballBehavior, hive: hiveBehavior, bee: beeBehavior },
   // Going through a door: let go of a grabbed monster, and pack the hive up.
   onTravel: [(w, p) => dropHeld(w, p, 0.4), (w, p) => w.get(p.data.hive) && packHive(w, p, 'hive packed up')],
 };

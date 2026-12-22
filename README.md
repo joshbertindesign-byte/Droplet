@@ -346,7 +346,22 @@ Grab a second enemy and the falling one lands in your free hand. On keyboard,
 you can press A near the jump apex to grab a nearby enemy as you descend. ↓+A and signature slams hit both held enemies.
 Each enemy keeps its own escape timer. Crates and shields still take both hands.
 
-The other Luchador path and both Beekeeper paths are still previews.
+**Luchador, Showstopper** adds six passives to the same controls.
+**Caliente** holds full heat for four seconds. **Whirlwind Tackle** doubles
+grab reach for monsters and items. **Shadow Box** gives each monster throw a
+25% chance to launch a purple copy from the same spot a moment later.
+**Big Star** increases size and wrestling damage by 12% above 50 heat.
+**Turn Heel** transfers the entire hit to a held monster, preventing knockback.
+With two monsters, the front one takes the hit. A surviving shield stays in
+your grip. Items never absorb damage for you.
+**Star Power** scatters ten stars on a monster slam or the first impact of a
+thrown monster. Each star deals one damage to the first hostile target or
+breakable it hits.
+
+Open `?test=showstopper` for this path alone or `?test=luchador` for both
+paths together. H refills heat and R resets the field.
+
+Both Beekeeper paths are still previews.
 
 ## Art
 

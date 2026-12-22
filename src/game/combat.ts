@@ -3,6 +3,7 @@ import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
 import { GRAVITY, hardContact, impactImpulse, inFlight, REBOUND } from '../sim/physics';
 import { SPIKE } from '../sim/tiles';
+import { starBurst } from './showstopper';
 import { credit, hurtPlayer, power } from './player';
 
 export const COLORS = {
@@ -52,6 +53,7 @@ export function fling(e: Entity, vx: number, vy: number, stun: number, flying: n
     return;
   }
   if (e.flags.noPush) return;
+  delete e.data.starThrow;
   if (e.data.ringOut) delete e.data.ringOut;
   if (e.data.tossedBy) e.data.tossedBy = 0; // A new launch ends the original juggle.
   e.vx = vx;
@@ -229,6 +231,11 @@ function ringOut(w: World, e: Entity, dt: number) {
   w.emit({ t: 'hitstop', s: 0.04 });
 }
 
+function throwImpact(w: World, e: Entity) {
+  starBurst(w, e, e.data.starThrow);
+  delete e.data.starThrow;
+}
+
 /**
  * The physical rules every object shares, run once per tick after everything moved:
  * flying things hurt what they hit, walls and hard landings hurt flying things, and
@@ -239,6 +246,8 @@ export function collisions(w: World, dt: number) {
     if (e.gone || e.spawn > 0 || e.asleep) continue;
     if (e.data.ropeSnap && w.time - e.data.ropeSnap.start > 0.25) delete e.data.ropeSnap;
     if (e.data.ringOut) ringOut(w, e, dt);
+    if (e.data.starThrow && (e.impact > 0 || e.wallHit > 0 || e.data.ringOut?.rope)) throwImpact(w, e);
+    if (e.flying <= 0 && e.data.starThrow) delete e.data.starThrow;
     if (e.data.burn && e.hp > 0) tickBurn(w, e);
     if (e.kind === 'slamRock') {
       const holder = w.get(e.heldBy);
@@ -286,6 +295,8 @@ export function collisions(w: World, dt: number) {
         if (o === e || o.asleep || !bumpable(o)) continue;
         const result = impactImpulse(e, o);
         if (!result) continue;
+        if (e.data.starThrow) throwImpact(w, e);
+        if (o.data.starThrow) throwImpact(w, o);
         if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (thrower) credit(thrower, 14);

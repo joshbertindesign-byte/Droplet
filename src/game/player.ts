@@ -29,6 +29,8 @@ export interface PlayerClass {
   busy(p: Entity): boolean;
   /** Damage multiplier for things this player throws or blasts. */
   power(p: Entity): number;
+  /** Absorb a hit before knockback and dropping held objects. */
+  absorbHit?(w: World, p: Entity, damage: number): boolean;
   onHurt(p: Entity): void;
   /** Called when something this player sent flying causes a collision (the luchador gains heat). */
   credit?(p: Entity, n: number): void;
@@ -129,11 +131,13 @@ function switchClass(w: World, p: Entity) {
 export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: number, ky: number, lock: number) {
   const d = p.data;
   if (d.dead > 0 || d.inv > 0) return;
+  const cls = classOf(p);
+  d.inv = 0.9;
+  if (cls.absorbHit?.(w, p, dmg)) return;
   dropHeld(w, p, 0.4);
-  classOf(p).onHurt(p);
+  cls.onHurt(p);
   p.hp -= dmg;
   carrierHurt(w, p, dmg);
-  d.inv = 0.9;
   d.lock = lock;
   d.regen = 2;
   d.swing = -1;

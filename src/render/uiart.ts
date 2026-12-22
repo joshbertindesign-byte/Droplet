@@ -34,7 +34,7 @@ export async function loadUiArt() {
       frame: new Rectangle((i % 2) * size, Math.floor(i / 2) * size, size, size),
     });
   }
-  TEX['icon-fuego'] = fireFrames[1];
+  TEX['icon-caliente'] = TEX['icon-fuego'] = fireFrames[1];
 }
 
 /** Icons by the words in a label ("Wooden key", "Iron Belly", "Cape of ...") or a skill id. */

@@ -1,3 +1,4 @@
+import { SHOWSTOPPER, isBigStar } from '../game/showstopper';
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
@@ -41,7 +42,8 @@ function syncDroplet(outer: Container, inner: Container, p: Entity, x: number, y
   outer.alpha = d.inv > 0 && d.dash <= 0 && !d.dive && Math.floor(d.inv * 16) % 2 ? 0.45 : 1;
   let st = p.onGround ? 1 - d.sq * 1.4 + 0.03 * Math.sin(T * (Math.abs(p.vx) > 20 ? 16 : 4)) : 1 + Math.min(0.16, Math.abs(p.vy) / 4000);
   if (d.dash > 0) st = 0.82;
-  outer.scale.set((SC * p.face) / st, SC * st);
+  const scale = SC * (isBigStar(p) ? SHOWSTOPPER.bigScale : 1);
+  outer.scale.set((scale * p.face) / st, scale * st);
   inner.rotation = Math.max(-0.14, Math.min(0.14, (p.vx * p.face) / 1800));
 }
 
@@ -230,6 +232,8 @@ export type ViewFactory = (e: Entity, ctx: ViewContext) => View;
  * here (see render/worldviews.ts for scenery, banks and adventurers).
  */
 export const VIEWS: Record<string, ViewFactory> = {
+  shadowThrow: () => ({ root: new Container(), sync() {} }),
+  powerStar: () => ({ root: new Container(), sync() {} }),
   zombie: (_e, c) => new ZombieView(c.art),
   crate: () => new CrateView(),
   ball: () => new BallView(),

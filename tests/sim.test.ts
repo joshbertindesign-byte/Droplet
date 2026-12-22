@@ -881,28 +881,28 @@ describe('skill trees', () => {
 
   it('later rows open only after enough points in that path, and prerequisites first', () => {
     const w = flatWorld();
-    const p = makePlayer(w, 100, 280, 'lucha');
+    const p = makePlayer(w, 100, 280, 'bee');
     p.data.skills = {};
-    expect(skillState(p, 'lucha.B3')).toBe('locked');
-    cmd(w, p.id, 'learn:lucha.B3');
-    expect(p.data.skills['lucha.B3']).toBeUndefined();
-    cmd(w, p.id, 'learn:lucha.B1', 'learn:lucha.B1');
+    expect(skillState(p, 'bee.B3')).toBe('locked');
+    cmd(w, p.id, 'learn:bee.B3');
+    expect(p.data.skills['bee.B3']).toBeUndefined();
+    cmd(w, p.id, 'learn:bee.B1', 'learn:bee.B1');
     expect(ROW_GATE).toBe(2);
-    expect(skillState(p, 'lucha.B3')).toBe('available');
-    cmd(w, p.id, 'learn:lucha.B3');
-    expect(p.data.skills['lucha.B3']).toBe(1);
+    expect(skillState(p, 'bee.B3')).toBe('available');
+    cmd(w, p.id, 'learn:bee.B3');
+    expect(p.data.skills['bee.B3']).toBe(1);
     expect(pointsLeft(p)).toBe(TEST_POINTS - 3);
   });
 
   it("can't forget a rank another learned skill depends on", () => {
     const w = flatWorld();
-    const p = makePlayer(w, 100, 280, 'lucha');
+    const p = makePlayer(w, 100, 280, 'bee');
     p.data.skills = {};
-    cmd(w, p.id, 'learn:lucha.B1', 'learn:lucha.B1', 'learn:lucha.B3');
-    cmd(w, p.id, 'forget:lucha.B1');
-    expect(p.data.skills['lucha.B1']).toBe(2);
-    cmd(w, p.id, 'forget:lucha.B3', 'forget:lucha.B1');
-    expect(p.data.skills['lucha.B1']).toBe(1);
+    cmd(w, p.id, 'learn:bee.B1', 'learn:bee.B1', 'learn:bee.B3');
+    cmd(w, p.id, 'forget:bee.B1');
+    expect(p.data.skills['bee.B1']).toBe(2);
+    cmd(w, p.id, 'forget:bee.B3', 'forget:bee.B1');
+    expect(p.data.skills['bee.B1']).toBe(1);
   });
 
   it('forgetting the real "roll" skill stops you riding rolling cannonballs', () => {

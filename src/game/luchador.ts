@@ -2,6 +2,7 @@ import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
 import { blast, COLORS, crumble, EN_FUEGO, fling, pct, releaseHeld, RING_OUT_DISTANCE, ropeDistance, strike } from './combat';
+import { heatPause, isBigStar, onMonsterThrow, SHOWSTOPPER, starBurst } from './showstopper';
 import { TS } from '../sim/tiles';
 import { dropHand, grabTarget, hasSkill, type PlayerClass } from './player';
 
@@ -18,9 +19,10 @@ import { dropHand, grabTarget, hasSkill, type PlayerClass } from './player';
  * free (data.needHeat, and data.heatCost is spent). A downed boss can be
  * boss-slammed once per knock-down: grab at it with nothing else in reach.
  */
-const REACH = 74;
+const reach = (p: Entity) => hasSkill(p, 'whirlwind') ? SHOWSTOPPER.reach : 74;
 export const UNLIMITED = { heat: 50, lifetime: 2, damage: 0.5 };
-const pw = (p: Entity) => 0.5 + p.data.heat / 100;
+const basePower = (p: Entity) => 0.5 + p.data.heat / 100;
+const pw = (p: Entity) => basePower(p) * (isBigStar(p) || (p.data.dive === 'sig' && p.data.bigSig) ? SHOWSTOPPER.bigDamage : 1);
 
 function held(w: World, p: Entity): Entity | undefined {
   for (const id of [p.data.grab2, p.data.grab]) {
@@ -72,6 +74,7 @@ function place(w: World, p: Entity, m: Entity, dx: number, lift: number) {
 function take(p: Entity, m: Entity, caught = false) {
   const d = p.data;
   delete m.data.ringOut;
+  delete m.data.starThrow;
   m.heldBy = p.id;
   m.data.state = 'walk';
   m.flying = m.thrower = m.throwerT = m.data.tossedBy = 0;
@@ -165,6 +168,7 @@ function slamOne(w: World, p: Entity, m: Entity, share: number, dir: number) {
   m.stun = 1.3;
   m.flying = 0;
   m.data.state = 'walk';
+  if (enemy(m) && hasSkill(p, 'starpower')) starBurst(w, m, p.id);
   strike(w, m, pct(m, share * pw(p)), COLORS.gold, 26, p.id);
   w.emit({ t: 'splat', x: m.x, y: m.y - 20, color: m.kind === 'crate' ? COLORS.wood : m.flags.heavy ? COLORS.bigSlime : COLORS.slime, n: 8 });
 }
@@ -181,6 +185,7 @@ export const luchador: PlayerClass = {
       if (d.heat >= 50) {
         d.secondTarget = 0;
         d.ropeAim = null;
+        d.bigSig = isBigStar(p);
         d.enFuego = d.heat >= EN_FUEGO.heat && hasSkill(p, 'fuego');
         d.heat -= 50;
         d.dive = 'sig';
@@ -212,7 +217,7 @@ export const luchador: PlayerClass = {
       // target must never change a throw into a second grab.
       if (holding && !d.ropeAim && !d.grab2 && enemy(m) && hasSkill(p, 'double')) {
         if (d.secondTarget && w.time < d.secondAt) return;
-        const target = grabTarget(w, p, REACH, (t) =>
+        const target = grabTarget(w, p, reach(p), (t) =>
           (!d.secondTarget || t.id === d.secondTarget) && (t.x - p.x) * p.face >= -p.hw && canLiftEnemy(w, p, t));
         if (d.secondTarget) {
           d.secondTarget = 0;
@@ -252,7 +257,7 @@ export const luchador: PlayerClass = {
       }
       releaseHeld(p);
       m.heldBy = 0;
-      const sp = 560 * (0.8 + 0.4 * pw(p)) * (m.flags.heavy ? 0.75 : 1);
+      const sp = 560 * (0.8 + 0.4 * basePower(p)) * (m.flags.heavy ? 0.75 : 1);
       if (inp.up) {
         const juggle = hasSkill(p, 'double') && enemy(m);
         // A neutral toss drops back into your hands. A little directional
@@ -278,15 +283,16 @@ export const luchador: PlayerClass = {
       m.thrower = p.id;
       m.throwerT = 2.5;
       m.hitCd = 0;
+      if (enemy(m)) onMonsterThrow(w, p, m, pw(p));
       w.emit({ t: 'hitstop', s: 0.05 });
       return;
     }
 
-    const t = grabTarget(w, p, REACH, (target) => clearReach(w, p, target));
+    const t = grabTarget(w, p, reach(p), (target) => clearReach(w, p, target));
     const boss = t ? undefined : downedBoss(w, p);
     if (!t && !boss && juggling && !p.onGround && w.ents.some((other) =>
       other !== toss && enemy(other) && other.flags.grabbable && !other.heldBy && other.hp > 0 &&
-      !other.gone && other.spawn <= 0 && Math.abs(other.x - p.x) < REACH &&
+      !other.gone && other.spawn <= 0 && Math.abs(other.x - p.x) < reach(p) &&
       other.y > p.y && other.y - p.y <= 150 && clearReach(w, p, other))) return;
     d.buf.action = 0;
     d.cd = 0.22;
@@ -296,10 +302,11 @@ export const luchador: PlayerClass = {
       chop(w, p);
     } else if (boss) {
       boss.data.slammed = true;
-      strike(w, boss, boss.maxHp * (0.05 + (0.06 * d.heat) / 100), COLORS.gold, 30, p.id);
+      if (hasSkill(p, 'starpower')) starBurst(w, boss, p.id);
+      strike(w, boss, boss.maxHp * (0.05 + (0.06 * d.heat) / 100) * (isBigStar(p) ? SHOWSTOPPER.bigDamage : 1), COLORS.gold, 30, p.id);
       boss.data.hop = 0.5;
       d.heat = Math.min(100, d.heat + 20);
-      d.heatT = 1.6;
+      d.heatT = heatPause(p);
       w.emit({ t: 'float', x: boss.x, y: boss.y - 230, text: 'boss slam', color: COLORS.gold, size: 26 });
       w.emit({ t: 'shake', s: 0.45 });
       w.emit({ t: 'hitstop', s: 0.1 });
@@ -357,7 +364,7 @@ export const luchador: PlayerClass = {
   afterMove(w, p) {
     const d = p.data;
     if (d.dashGrabbing) {
-      const target = grabTarget(w, p, REACH, (t) =>
+      const target = grabTarget(w, p, reach(p), (t) =>
         (t.x - p.x) * d.dashDir >= -p.hw && canLiftEnemy(w, p, t));
       if (target) {
         // The dash supplies the wind-up. Finish it at full speed, ready to throw.
@@ -402,12 +409,24 @@ export const luchador: PlayerClass = {
   canDash: (p) => !p.data.grab,
   busy: (p) => !!p.data.dive,
   power: pw,
+  absorbHit(w, p, damage) {
+    if (!hasSkill(p, 'heel')) return false;
+    for (const id of [p.data.grab, p.data.grab2]) {
+      const m = w.get(id);
+      if (!m || !enemy(m) || m.heldBy !== p.id || m.gone || m.hp <= 0) continue;
+      strike(w, m, damage, COLORS.cyan, 20, p.id);
+      w.emit({ t: 'float', x: m.x, y: m.y - m.h - 55, text: 'Turn Heel!', color: COLORS.gold, size: 16 });
+      if (m.hp <= 0) dropHand(w, p, id, 0);
+      return true;
+    }
+    return false;
+  },
   onHurt(p) {
     p.data.heat = Math.max(0, p.data.heat * 0.7 - 5);
   },
   credit(p, n) {
     p.data.heat = Math.min(100, p.data.heat + n);
-    p.data.heatT = 1.6;
+    p.data.heatT = heatPause(p);
   },
   reset(_w, p) {
     Object.assign(p.data, { heat: 0, heatT: 0, dive: null, swing: -1, grabT: 0, holdT: 0 });

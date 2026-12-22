@@ -53,11 +53,29 @@ export function icon(g: Graphics, label: string, x: number, y: number) {
       .toLowerCase()
       .replace(/keys/g, 'key')
       .split(/[^a-z]+/)
-      .find((w) => w in silhouettes || ['cape', 'earring', 'boots', 'wheels', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
+      .find((w) => w in silhouettes || ['cape', 'earring', 'boots', 'wheels', 'whirlwind', 'shadowbox', 'heel', 'bigstar', 'starpower', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
     '';
   const key = ({ cape: 'back', earring: 'ear', boots: 'feet' } as Record<string, string>)[name] || name;
   const color = /wooden/i.test(label) ? 0xdb9154 : /grand|gold/i.test(label) ? brass : /fine|silver/i.test(label) ? ivory : mint;
   g.circle(x, y, 11).fill(pool).stroke({ width: 1, color: 0x417180 });
+  if (key === 'bigstar' || key === 'starpower') {
+    if (key === 'bigstar') g.star(x, y, 5, 9, 4).fill(brass);
+    else for (const dx of [-5, 0, 5]) g.star(x + dx, y + (dx ? 3 : -4), 5, 4, 2).fill(brass);
+    return;
+  }
+  if (key === 'whirlwind') {
+    for (let i = 0; i < 3; i++) g.ellipse(x, y - 5 + i * 5, 8 - i * 2, 2).stroke({ width: 1.5, color });
+    return;
+  }
+  if (key === 'shadowbox') {
+    pearl(g, x - 3, y - 2, 6, 0x8756cc);
+    pearl(g, x + 3, y + 2, 5, ivory);
+    return;
+  }
+  if (key === 'heel') {
+    g.moveTo(x - 6, y - 3).lineTo(x, y + 4).lineTo(x + 6, y - 3).stroke({ width: 3, color });
+    return;
+  }
   if (key === 'dashgrab') {
     g.moveTo(x - 9, y - 3).lineTo(x, y - 3).moveTo(x - 7, y + 2).lineTo(x, y + 2).stroke({ width: 2, color });
     pearl(g, x + 4, y, 5, brass);

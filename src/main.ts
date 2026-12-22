@@ -10,6 +10,7 @@ import { CameraPanel } from './client/camerapanel';
 import { menuPointer } from './client/menupointer';
 import { createGame } from './game';
 import { createPhysicsTest } from './game/physicsTest';
+import { heatPause } from './game/showstopper';
 import { createGrapplerTest } from './game/grapplerTest';
 import { spawn } from './game/registry';
 import { loadArt } from './render/art';
@@ -44,7 +45,8 @@ async function boot() {
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
   const test = new URLSearchParams(location.search).get('test');
-  const practice = test === 'physics' ? createPhysicsTest : test === 'grappler' ? createGrapplerTest : null;
+  const practice = test === 'physics' ? createPhysicsTest :
+    test === 'grappler' || test === 'showstopper' || test === 'luchador' ? () => createGrapplerTest(test) : null;
   const { world, playerId } = practice ? practice() : createGame(Date.now() >>> 0);
   // Classes can switch and deploy instantly. Load their props and hazards before play.
   const me = world.get(playerId)!;
@@ -59,7 +61,7 @@ async function boot() {
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);
   if (practice) {
-    const label = test === 'physics' ? 'Ricochet room' : 'Grappler practice';
+    const label = test === 'physics' ? 'Ricochet room' : test === 'showstopper' ? 'Showstopper practice' : test === 'luchador' ? 'Luchador practice' : 'Grappler practice';
     document.title = label + ' · Droplet';
     const bar = document.createElement('div');
     bar.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:7px 12px;border-radius:16px;background:#102030e6;color:white;font:600 13px system-ui;white-space:nowrap';
@@ -71,7 +73,7 @@ async function boot() {
     };
     positionBar();
     window.addEventListener('resize', positionBar);
-    const refill = () => { me.data.heat = 100; me.data.heatT = 60; };
+    const refill = () => { me.data.heat = 100; me.data.heatT = me.data.skills.caliente ? heatPause(me) : 60; };
     const reset = () => location.reload();
     hints.textContent = label + '   ·   A Grab / throw   ·   ↓ A Slam   ·   D Dash   ·   S Signature';
     bar.appendChild(hints);
