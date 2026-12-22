@@ -202,7 +202,8 @@ helped gets a loot sack or a wooden, silver or gold chest, by how much they did.
 - **Beekeeper** (`src/game/beekeeper.ts`): A places the hive, which claims a ring of
   ground. A at the hive takes a bee out; A again releases it: set down to patrol,
   ↓ to stay still, while moving to throw, ↑ to toss up, ↓+direction to swoop down
-  through your platform. Bees sting and block monsters and anyone can stand on
+  through your platform. Throw or swoop a bee into a crate to lift it and drop it
+  on enemies below. Bees sting and block monsters and anyone can stand on
   them. S calls the bees home (or picks the hive up when you're next to it). Leave
   the ring for 3 s and the hive packs up. A hint above you shows what A will do.
 

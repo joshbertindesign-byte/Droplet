@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
 import { CLASSES, makePlayer } from '../src/game/player';
-import { makeCrate } from '../src/game/props';
+import { arenaCrates, makeCrate, placeCrate } from '../src/game/props';
 import { makeZombie } from '../src/game/zombie';
 import { emptyInput, type Input } from '../src/sim/input';
 import { Rng } from '../src/sim/math';
@@ -381,20 +381,75 @@ describe('beekeeper', () => {
     expect(fastest).toBeGreaterThan(PATROL);
   });
 
-  it('a thrown bee launches a crate with credit for its keeper', () => {
+  function liftBox(x = 390, ceiling = false, y0 = 60) {
     const { w, p } = keeper();
-    const crate = makeCrate(w, 440, 280);
+    if (ceiling) w.map.setTiles([[9, 3]], 1);
+    zones(w).push({ id: 'field', name: 'Field', x0: 200, x1: 600, y0, y1: 300 });
+    w.addSystem(arenaCrates());
+    const crate = placeCrate(w, x, 280)!;
     step(w, p.id, {}, { action: true });
     step(w, p.id, {}, { action: true });
     for (let i = 0; i < 10; i++) step(w, p.id, { ax: 1 });
     step(w, p.id, { ax: 1 }, { action: true });
-    run(w, 8);
+    const bee = beesOf(w, p)[0];
+    run(w, 18);
+    expect(bee.data.mode).toBe('lift');
+    expect(crate.heldBy).toBe(bee.id);
+    expect(crate.y).toBeLessThan(280);
+    expect(crate.y - crate.h).toBeCloseTo(bee.y);
+    return { w, p, crate, bee };
+  }
+
+  it('lifts a crate and drops it onto a monster with credit for its keeper', () => {
+    const { w, p, crate, bee } = liftBox();
+    const z = makeZombie(w, crate.x, 280, false);
+    z.spawn = 0;
+    z.data.spd = 0;
+    z.data.lungeCd = 99;
+    for (let i = 0; i < 45 && crate.heldBy; i++) run(w, 1);
+    expect(crate.heldBy).toBe(0);
+    expect(crate.y).toBeCloseTo(140);
     expect(crate.thrower).toBe(p.id);
     expect(crate.flying).toBeGreaterThan(0);
-    expect(crate.x).toBeGreaterThan(440);
+    expect(bee.data.mode).toBe('air');
+    run(w, 22);
+    expect(z.hp).toBeLessThan(z.maxHp);
+    expect(z.data.hitBy).toContain(p.id);
   });
 
-  it.each(['crate', 'zombie'])('a bee rebounds from a %s and transfers its momentum', (kind) => {
+  it('shortens the lift under a low ceiling and keeps the crate in its arena', () => {
+    const { w, crate, bee } = liftBox(390, true);
+    run(w, 25);
+    expect(bee.y - bee.h).toBeCloseTo(160);
+    expect(crate.y).toBeCloseTo(244);
+    run(w, 60);
+    expect(w.get(crate.id)).toBe(crate);
+    expect(crate.onGround).toBe(true);
+  });
+
+  it('stops climbing before the top boundary of a shallow arena', () => {
+    const { w, crate, bee } = liftBox(390, false, 150);
+    run(w, 25);
+    expect(bee.y).toBeCloseTo(160);
+    expect(crate.heldBy).toBe(bee.id);
+    run(w, 60);
+    expect(w.get(crate.id)).toBe(crate);
+    expect(crate.heldBy).toBe(0);
+  });
+
+  it('drops cargo immediately when recalled or packed', () => {
+    for (const x of [300, 180]) {
+      const { w, p, crate } = liftBox(440);
+      p.x = x;
+      step(w, p.id, {}, { sig: true });
+      expect(crate.heldBy).toBe(0);
+      expect(crate.thrower).toBe(p.id);
+      run(w, 60);
+      expect(crate.onGround).toBe(true);
+    }
+  });
+
+  it('a bee rebounds from a zombie and transfers its momentum', () => {
     const { w, p } = keeper();
     step(w, p.id, {}, { action: true });
     step(w, p.id, {}, { action: true });
@@ -402,7 +457,7 @@ describe('beekeeper', () => {
     p.data.carry = b.heldBy = 0;
     Object.assign(b.data, { mode: 'thrown', timer: 0.95 });
     Object.assign(b, { x: 300, y: 215, vx: 600, vy: -500 / 60 });
-    const target = kind === 'crate' ? makeCrate(w, 360, 213) : makeZombie(w, 360, 213, false);
+    const target = makeZombie(w, 360, 213, false);
     target.spawn = 0;
     target.hitH = 40;
     target.hitHw = 20;

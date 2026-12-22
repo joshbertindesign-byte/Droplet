@@ -14,7 +14,7 @@ import type { PlayerClass } from './player';
  *   A next to a bee      pick it up
  *   A while carrying     standing: set it down to patrol the platform the way you face
  *                        in the air: let go, it flies wall to wall
- *                        moving: throw it (banks off targets, then patrols)
+ *                        moving: throw it (lifts crates, banks off monsters, then patrols)
  *                        ↑: toss it up to fly at that height
  *                        ↓: set it down to stay still
  *                        ↓ + ←/→: swoop it diagonally down through your platform
@@ -77,6 +77,7 @@ export function packHive(w: World, p: Entity, msg?: string) {
   const hive = hiveOf(w, p);
   for (const b of beesOf(w, p)) {
     if (!b.heldBy) puff(w, b.x, b.y - 22);
+    dropCargo(w, b);
     stow(b, p);
   }
   p.data.carry = 0;
@@ -92,6 +93,7 @@ function recallBees(w: World, p: Entity) {
   let n = 0;
   for (const b of beesOf(w, p)) {
     if (b.heldBy || b.data.mode === 'home') continue;
+    dropCargo(w, b);
     b.data.mode = 'home';
     n++;
   }
@@ -116,7 +118,7 @@ export function keeperTarget(w: World, p: Entity):
     if (d.inDown && Math.abs(ax) > 0.05) return { act: 'swoop', label: 'swoop: dives, stings, then patrols' };
     if (d.inDown) return { act: 'still', label: onFloor(p) ? 'set down: stays still' : 'let go: hovers still' };
     if (d.inUp) return { act: 'toss', label: 'toss up: flies at that height' };
-    if (moving) return { act: 'throw', label: 'throw: stings, lands, patrols' };
+    if (moving) return { act: 'throw', label: 'throw: lift crates or sting monsters' };
     return onFloor(p) ? { act: 'set', label: 'set down: patrols this platform' } : { act: 'fly', label: 'let go: flies this way' };
   }
   const hive = hiveOf(w, p);
@@ -130,7 +132,7 @@ export function keeperTarget(w: World, p: Entity):
   let best: Entity | null = null;
   let bd = 80;
   for (const b of beesOf(w, p)) {
-    if (b.heldBy || ['home', 'thrown', 'falling', 'swoop'].includes(b.data.mode)) continue;
+    if (b.heldBy || ['home', 'thrown', 'falling', 'swoop', 'lift'].includes(b.data.mode)) continue;
     const dist = Math.hypot(b.x - p.x, b.y - 22 - (p.y - 28));
     if (dist < bd) {
       bd = dist;
@@ -332,12 +334,80 @@ function stingTargets(w: World, b: Entity) {
   });
 }
 
+const LIFT = { height: 3.5 * TS, grab: 0.12, climb: 0.55, hover: 0.12 };
+
+/** Catch the crate where it is, then fly directly above it. Leave room for
+ * both bodies under solid ceilings. One-way platforms catch the drop. */
+function liftCrate(w: World, b: Entity, crate: Entity) {
+  const top = crate.y - crate.h;
+  // A light brush can catch a handle even below the damage threshold.
+  if (Math.abs(crate.x - b.x) > b.hw + crate.hw || b.y < top || b.y - b.h > crate.y) return false;
+  const limit = Math.max(top - LIFT.height, (crate.data.home?.zone.y0 ?? -Infinity) + 10);
+  let end = limit;
+  const left = Math.floor((crate.x - b.hw) / TS);
+  const right = Math.floor((crate.x + b.hw) / TS);
+  for (let row = Math.floor((top - 1) / TS); row >= Math.floor((limit - b.h) / TS); row--) {
+    for (let col = left; col <= right; col++) {
+      if (w.map.solid(col, row)) end = Math.max(end, (row + 1) * TS + b.h);
+    }
+  }
+  if (end >= top) return false;
+  crate.heldBy = b.id;
+  crate.onGround = false;
+  crate.ground = null;
+  crate.vx = crate.vy = crate.flying = 0;
+  b.vx = b.vy = 0;
+  b.onGround = false;
+  b.ground = null;
+  b.data.mode = 'lift';
+  b.data.cargo = { id: crate.id, x: b.x, y: b.y, top, end, elapsed: 0 };
+  puff(w, crate.x, top);
+  return true;
+}
+
+function dropCargo(w: World, b: Entity) {
+  const cargo = b.data.cargo;
+  if (!cargo) return;
+  delete b.data.cargo;
+  const crate = w.get(cargo.id);
+  if (!crate || crate.gone || crate.heldBy !== b.id) return;
+  crate.heldBy = 0;
+  fling(crate, 0, 0, 0, 1.2);
+  crate.thrower = b.data.owner;
+  crate.throwerT = 2;
+  crate.data.beeUntil = w.time + 0.3;
+}
+
+function carryCrate(w: World, b: Entity, dt: number) {
+  const cargo = b.data.cargo;
+  const crate = w.get(cargo.id);
+  if (crate && !crate.gone && crate.heldBy === b.id) {
+    cargo.elapsed += dt;
+    const grab = Math.min(1, cargo.elapsed / LIFT.grab);
+    const t = clamp((cargo.elapsed - LIFT.grab) / LIFT.climb, 0, 1);
+    const rise = (cargo.top - cargo.end) * t * t * (3 - 2 * t);
+    const y = cargo.y + (cargo.top - cargo.y) * grab - rise;
+    b.vy = (y - b.y) / dt;
+    b.x = cargo.x + (crate.x - cargo.x) * grab;
+    b.y = y;
+    crate.y = cargo.top + crate.h - rise;
+    if (cargo.elapsed < LIFT.grab + LIFT.climb + LIFT.hover) return;
+    puff(w, b.x, b.y);
+  }
+  dropCargo(w, b);
+  b.data.mode = 'air';
+  b.vx = b.data.tdir * PATROL;
+  b.vy = 0;
+  settle(w, b);
+}
+
 /** A flying bee pays for the sting, but both velocities come from the
  * same contact impulse as other throws. A bank can hit the same target again. */
 function ricochet(w: World, b: Entity) {
   const d = b.data;
   const swoop = d.mode === 'swoop';
   for (const m of stingTargets(w, b)) {
+    if (m.kind === 'crate' && liftCrate(w, b, m)) return true;
     const result = impactImpulse(b, m);
     if (!result) continue;
     strike(w, m, pct(m, swoop ? 0.26 : 0.2), COLORS.gold, swoop ? 22 : 20, d.owner);
@@ -385,10 +455,12 @@ export const beeBehavior: Behavior = {
     const owner = w.get(d.owner);
     const hive = owner ? hiveOf(w, owner) : undefined;
     if (!owner || !hive || hive.gone) {
+      dropCargo(w, b);
       b.gone = true;
       return;
     }
     if (d.hp <= 0) {
+      dropCargo(w, b);
       const s = slots(owner)[d.slot];
       s.hp = 0;
       s.down = 8;
@@ -402,6 +474,7 @@ export const beeBehavior: Behavior = {
     if (b.vx) d.dir = sign(b.vx);
 
     switch (d.mode) {
+      case 'lift': return carryCrate(w, b, dt);
       case 'home': {
         const ax = hive.x - b.x;
         const ay = hive.y - 10 - b.y;
@@ -465,6 +538,7 @@ export const beeBehavior: Behavior = {
             (b.x - hive.x) * b.vx > 0) b.vx *= -BEE_REBOUND.hard;
         if (b.vx) d.tdir = sign(b.vx);
         ricochet(w, b);
+        if (d.mode === 'lift') return;
         if (b.onGround || (d.toss && b.vy >= 0) || d.timer <= 0) {
           if (b.ground) toPlat(b, b.ground);
           else d.mode = 'air';
