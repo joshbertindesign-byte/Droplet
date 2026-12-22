@@ -4,6 +4,7 @@ import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { LEAF_FILES, planting, PlantView, projectedSize } from './underleaf';
+import { Campfire } from './campfire';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
 import { findNode, isModelFile, MODELS, request } from './models';
@@ -873,15 +874,26 @@ function decorName(e: Entity): string {
   return e.data.t;
 }
 
+function fireView(): View3D {
+  const fire = new Campfire(MODELS[MIDDLE].scene.getObjectByName('fire') as Mesh);
+  return {
+    obj: fire.obj,
+    layer: 'props',
+    sync(_e, _v, x, y, time) {
+      fire.obj.position.set(x, -y, LAYERS.props.flatZ);
+      fire.update(time);
+    },
+    dispose: () => fire.dispose(),
+  };
+}
+
 const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
   const name = decorName(e);
-  let sy = 1;
   let angle = 0;
   const scale = d.s ?? 1;
   if (name === 'tent') return { name: campTent(d.col), x, y, scale, layer: layerOf(e) };
-  if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
   if (fixtureLibrary.has(name)) {
     writeOnModel(v, name);
@@ -889,9 +901,14 @@ const decorStill = still((e, v, x, y, T) => {
   }
   const model = name === 'fountain' ? 'Brook.fountain' : villageName(name);
   if (model.startsWith('Estuary')) writeOnModel(v, name);
-  return { name: model, x, y, scale: name === 'fountain' ? 1.18 : scale, sy, angle, layer: layerOf(e) };
+  return { name: model, x, y, scale: name === 'fountain' ? 1.18 : scale, angle, layer: layerOf(e) };
 });
-VIEWS3D.decor = (e, ctx) => planting(e) ? new PlantView(planting(e)!) : (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
+VIEWS3D.decor = (e, ctx) => {
+  if (e.data.t === 'fire') return fireView();
+  const plant = planting(e);
+  if (plant) return new PlantView(plant);
+  return e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx);
+};
 VIEWS3D.bank = still((e, _v, x, y) => {
   return { name: 'Walnut.vault', x, y, layer: layerOf(e) };
 });
@@ -1139,6 +1156,7 @@ NEEDS3D.decor = (e) => {
   const { t, col } = e.data;
   const library = fixtureLibrary.get(decorName(e));
   if (library) return [library];
+  if (t === 'fire') return [MIDDLE];
   if (t === 'tent') return [campTent(col)];
   if (t === 'fountain') return ['Brook.fountain'];
   if (planting(e)) return LEAF_FILES;
