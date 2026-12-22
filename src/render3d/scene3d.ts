@@ -6,7 +6,7 @@ import { BufferGeometry, DirectionalLight, Fog, ShaderChunk, type Group, type In
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYERS, type LayerName, depthOnLayer, OVERLAY_STAYS } from './layers';
 import { Container, Text } from 'pixi.js';
-import { CAVE_SCENERY, DEPTH, depthOf, dressRoom, frontGround, hazeShown, PAINTED, paintedGround } from './depth';
+import { CAVE_SCENERY, QUARRY_FILE, DEPTH, depthOf, dressRoom, frontGround, hazeShown, PAINTED, paintedGround } from './depth';
 import { KITS, wantKit } from './kits';
 import { WallSpikes } from './spikes3d';
 import { Warmup } from './warm';
@@ -98,7 +98,7 @@ export class Scene3D {
   private leaves?: ReturnType<typeof leafGeometry>;
   private ledgeMeshes = new Map<string, { motion: ReturnType<typeof leafGeometry>; island?: Mesh; blades: Mesh; stems: Mesh; version: number }>();
   /** The painted ground per room, and what it was built for (map version, Activity plane). */
-  private painted = new Map<string, { group: Group; version: number; front: number; cover: boolean }>();
+  private painted = new Map<string, { group: Group; version: number; front: number; cover: boolean; quarry: boolean }>();
   /** When the Activity plane setting last changed (the painted ground is rebuilt once it settles). */
   private frontSeen = { value: -1, at: 0 };
   /** The ground in front of the activity plane, per room (see frontGround), and the map version it was built from. */
@@ -284,7 +284,7 @@ export class Scene3D {
     if (key && !cave && room.id !== 'overworld') for (const sp of SPECIES) for (const l of [levels.back, levels.far]) if (!groveLoaded(sp, l)) wantGrove(sp, l);
     // In caves the rows are spires and crystal clusters (Tributary): asked for on entry, rebuilt once they arrive.
     if (key && cave) for (const n of CAVE_SCENERY) request(n);
-    const trees = `${art ? 'kit' : ''}:${levels.back}${levels.far}:${SPECIES.map((sp) => +groveLoaded(sp, levels.back) + +groveLoaded(sp, levels.far)).join('')}:${cave ? CAVE_SCENERY.map((n) => +!!MODELS[n]).join('') : ''}`;
+    const trees = `${room.id === 'overworld' && ready(QUARRY_FILE)}:${art ? 'kit' : ''}:${levels.back}${levels.far}:${SPECIES.map((sp) => +groveLoaded(sp, levels.back) + +groveLoaded(sp, levels.far)).join('')}:${cave ? CAVE_SCENERY.map((n) => +!!MODELS[n]).join('') : ''}`;
     if (key && room.id && (!d || d.trees !== trees)) {
       d?.group.removeFromParent();
       const tree = (seed: number, plane: 'back' | 'far') => groveTree(speciesFor(seed), levels[plane]);
@@ -383,7 +383,8 @@ export class Scene3D {
     const settled = now - this.frontSeen.at > 180;
     let p = this.painted.get(here);
     wantKit('sedge');
-    if (!p || p.version !== map.version || (p.front !== CAMERA.front && settled) || p.cover !== !!KITS.sedge) {
+    const quarry = here === 'overworld' && ready(QUARRY_FILE);
+    if (!p || p.quarry !== quarry || p.version !== map.version || (p.front !== CAMERA.front && settled) || p.cover !== !!KITS.sedge) {
       if (p) {
         p.group.removeFromParent();
         p.group.traverse((o) => {
@@ -397,7 +398,7 @@ export class Scene3D {
           }
         });
       }
-      p = { group: paintedGround(box, map, art, CAMERA.front, KITS.sedge), version: map.version, front: CAMERA.front, cover: !!KITS.sedge };
+      p = { group: paintedGround(box, map, art, CAMERA.front, KITS.sedge), version: map.version, front: CAMERA.front, cover: !!KITS.sedge, quarry };
       this.painted.set(here, p);
       this.scene.add(p.group);
     }

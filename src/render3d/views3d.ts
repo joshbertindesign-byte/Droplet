@@ -10,7 +10,7 @@ import { findNode, isModelFile, MODELS, request } from './models';
 import { CAMERA, perspectiveOn, VIEW } from './camera';
 import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
 import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species, wantGrove } from './grove';
-import { depthOf } from './depth';
+import { depthOf, inQuarry, QUARRY_FILE } from './depth';
 import { follow } from '../kits/hollow/drive.js';
 import { equipmentFiles, hatId, takeOff, wear, wornBy } from './equipment';
 import { LAYERS, type LayerName, layerOf } from './layers';
@@ -616,6 +616,8 @@ VIEWS3D.bee = () => new BeeView3D();
 // ---------------------------------------------------------------- props and still models
 
 const fixtureLibrary = new Map([
+  ['quarryBank', QUARRY_FILE],
+  ['quarryStack', QUARRY_FILE],
   ['tower', 'Reed.lookout'],
   ['flag', 'Reed.lookout'],
   ['lamp', 'Sprig.sprig'],
@@ -864,10 +866,17 @@ function campTent(color: string) {
   return color === '#81b29a' ? 'Husk.cool' : 'Husk.warm';
 }
 
+function decorName(e: Entity): string {
+  if (e.data.t === 'rock' && inQuarry(e.x, e.y)) {
+    return e.x === 8300 ? 'quarryBank' : 'quarryStack';
+  }
+  return e.data.t;
+}
+
 const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
-  let name = d.t;
+  const name = decorName(e);
   let sy = 1;
   let angle = 0;
   const scale = d.s ?? 1;
@@ -1128,7 +1137,7 @@ NEEDS3D.bank = () => ['Walnut.vault'];
 NEEDS3D.bench = () => ['Brook.bench'];
 NEEDS3D.decor = (e) => {
   const { t, col } = e.data;
-  const library = fixtureLibrary.get(t);
+  const library = fixtureLibrary.get(decorName(e));
   if (library) return [library];
   if (t === 'tent') return [campTent(col)];
   if (t === 'fountain') return ['Brook.fountain'];

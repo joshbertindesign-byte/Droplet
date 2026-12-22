@@ -1,14 +1,22 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, type Texture } from 'three';
+import { CanvasTexture, MirroredRepeatWrapping, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cover, scatter } from '../kits/sedge/cover.js';
 import { finish, group, kit } from '../basin/tools.js';
 import { village } from '../basin/village.js';
+import { OVERWORLD } from '../content/overworld';
 import { MODELS } from './models';
 import { depthOnLayer } from './layers';
 import { hillside, hillMaterial } from './hills';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
 import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
+
+export const QUARRY_FILE = 'Quarry.quarry';
+const quarry = OVERWORLD.zones!.find(zone => zone.id === 'old-quarry')!;
+
+export function inQuarry(x: number, y: number) {
+  return x >= quarry.x0 && x < quarry.x1 && y >= quarry.y0 && y <= quarry.y1;
+}
 
 /**
  * The depth look (after Donkey Kong Country: Tropical Freeze): a perspective
@@ -134,7 +142,7 @@ export function solidRects(room: Box, map: TileMap): SolidRect[] {
         let b = r;
         while (b < r1 && solid(c, b) && spiky(c, b) === spike) b++;
         const kind = kindOf(c, r);
-        const key = `${r}:${b}:${kind}:${spike}`;
+        const key = `${r}:${b}:${kind}:${spike}:${!cave && inQuarry(c * TS, r * TS)}`;
         next.set(key, open.get(key) ?? { x0: c * TS, x1: 0, top: r * TS, bottom: b * TS, kind, spike });
         r = b - 1;
       }
@@ -175,6 +183,24 @@ type CoverItem = { type: number; x: number; y: number; z: number; size?: number;
 export const isShelf = (s: SolidRect) => !s.spike && s.bottom - s.top <= 2 * TS && s.x1 - s.x0 <= 6 * TS;
 export const backOf = (kind: string) => (DEPTH.ground[kind] ?? DEPTH.ground.dirt)[2];
 
+// Reuse the dry face from the model atlas with Rill's repeating ground UVs.
+let drySlate: MeshStandardMaterial | undefined;
+function quarryGround(base: MeshStandardMaterial) {
+  if (drySlate) return drySlate;
+  const bank = MODELS[QUARRY_FILE]?.scene.getObjectByName('quarryBank') as Mesh | undefined;
+  if (!bank) return base;
+  const atlas = (bank.material as MeshStandardMaterial).map!;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  canvas.getContext('2d')!.drawImage(atlas.image, 10, 10, 607, 607, 0, 0, 512, 512);
+  const paint = new CanvasTexture(canvas);
+  paint.colorSpace = SRGBColorSpace;
+  paint.wrapS = paint.wrapT = MirroredRepeatWrapping;
+  drySlate = base.clone();
+  drySlate.map = paint;
+  return drySlate;
+}
+
 /** The painted-ground kit (Rill): see kits.ts. */
 interface GroundKit {
   ground(width: number, height: number, front: number, back: number, kind?: string, worldX?: number): Object3D;
@@ -194,10 +220,11 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
   out.name = 'painted ground';
   const CHUNK = 1280;
   const chunks = new Map<number, Map<Material, BufferGeometry[]>>();
-  const add = (chunk: number, mesh: Mesh, at: Matrix4) => {
+  const add = (chunk: number, mesh: Mesh, at: Matrix4, dry: boolean) => {
     let byMat = chunks.get(chunk);
     if (!byMat) chunks.set(chunk, (byMat = new Map()));
-    const base = mesh.material as MeshStandardMaterial;
+    const source = mesh.material as MeshStandardMaterial;
+    const base = dry ? quarryGround(source) : source;
     const mat = room.style === 'cave' ? base : outdoorGroundMaterial(base);
     let list = byMat.get(mat);
     if (!list) byMat.set(mat, (list = []));
@@ -230,7 +257,8 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
     const g = art.ground(s.x1 - s.x0, s.bottom - s.top, f, back, s.kind, s.x0);
     const at = new Matrix4().makeTranslation(s.x0, -s.top, 0);
     const chunk = Math.floor(s.x0 / CHUNK);
-    g.traverse((o) => (o as Mesh).isMesh && add(chunk, o as Mesh, at));
+    const dry = s.kind === 'stone' && inQuarry(s.x0, s.top);
+    g.traverse((o) => (o as Mesh).isMesh && add(chunk, o as Mesh, at, dry));
     // Sparse shrubs just inside the front lip, when there's room for them.
     if (f > 38 && !shelf && s.kind === 'dirt')
       for (let x = s.x0 + between(r, 60, 260); x < s.x1 - 40; x += between(r, 260, 620)) {
@@ -271,7 +299,8 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
           items.push({ type: 3, x, y: -s.y, z: -between(r, 45, backOf('stone') - 40), size: between(r, 16, 30), flip: r.next() < 0.5, shade: between(r, 0.7, 1), yaw: between(r, -0.3, 0.3) });
       }
     }
-    if (items.length) out.add(cover(coverTexture, items));
+    const coverItems = items.filter(item => !inQuarry(item.x, -item.y));
+    if (coverItems.length) out.add(cover(coverTexture, coverItems));
   }
   return out;
 }
@@ -479,6 +508,7 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
       for (let x = s.x + between(r, 40, 200); x < s.x + s.w - 40; x += between(r, row.step[0], row.step[1])) {
         // Underleaf owns the continuous meadow and village rows.
         if (room.id === 'overworld' && x < 5150) continue;
+        if (room.id === 'overworld' && inQuarry(x, s.y)) continue;
         const z = between(r, row.z0, row.z1);
         const y = s.y + (row.drop ?? 0);
         const k = between(r, 0.8, 1.25) * (row.drop ? 1.35 : 1);
@@ -499,6 +529,27 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
   };
   back(DEPTH.nearRow, 11);
   back(cave ? { ...DEPTH.farRow, drop: 130 } : DEPTH.farRow, 23);
+  const quarryArt = MODELS[QUARRY_FILE]?.scene;
+  if (room.id === 'overworld' && quarryArt) {
+    // Frame the fight from its edges. The low rubble sits on the deck,
+    // with a gap behind the golem at x 8160 and the spike pillars.
+    const place = (name: string, x: number, z: number, scale: number, yaw: number) => {
+      const rock = quarryArt.getObjectByName(name)!.clone();
+      rock.position.set(x, -1520, z);
+      rock.rotation.y = yaw;
+      rock.scale.setScalar(scale);
+      rows.add(rock);
+    };
+    place('quarryStack', 7230, -206, 1.12, .32);
+    place('quarryBank', 7370, -201, 1, -.35);
+    place('quarryStack', 7820, -212, 1.28, -.24);
+    place('quarryBank', 7940, -197, 1, .18);
+    place('quarryStack', 8650, -215, 1.15, .49);
+    place('quarryBank', 8780, -192, 1, -.43);
+    for (const x of [7150, 7435, 7470, 7740, 7998, 8365, 8412, 8590, 8890, 9100, 9230]) {
+      place('scree', x, -106 - x % 65, .52 + (x % 13) / 24, x % 5);
+    }
+  }
   out.add(mergeStatic(rows));
   // Continue the deck into the scenery bed and the textured hills behind it.
   if (art && !cave && land.length) {
