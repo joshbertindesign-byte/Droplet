@@ -35,7 +35,7 @@ export function chestTier(toughness: number, r: number, bonus = 0): 0 | 1 | 2 {
 }
 
 /** Chance a defeated monster drops a chest for each player who hit it (big ones more often). */
-export const DROP_CHANCE = { normal: 0.15, big: 0.3 };
+export const DROP_CHANCE = { normal: 0.10, big: 0.20 };
 /** Loose chests a player can have lying around; past this the oldest one goes. */
 const MAX_LOOSE = 8;
 
@@ -57,7 +57,9 @@ export const KEY_RING = 3;
 export const KEY_LIFE = 15;
 export const CHEST_HP = 40;
 export const LOST_TIME = 300;
-const MAX_BARRELS = 12;
+const INITIAL_BARRELS = 4;
+const MAX_BARRELS = 8;
+const BARREL_REFILL_SECONDS = 30;
 
 const say = (w: World, p: Entity, text: string, color = COLORS.grey, size = 14) => w.emit({ t: 'float', x: p.x, y: p.y - 96, text, color, size });
 
@@ -361,7 +363,8 @@ export function barrelSystem() {
         timers.set(p.id, t);
         continue;
       }
-      timers.set(p.id, mine < 6 ? 0 : 20);
+      // Once initial stocking ends, breaking several barrels cannot restart it.
+      if (timers.has(p.id) || mine + 1 >= INITIAL_BARRELS) timers.set(p.id, BARREL_REFILL_SECONDS);
       // Barrels only appear out in regions (never in towns).
       const regs = (w.state.regions ?? []) as { def: { x0: number; x1: number; y0: number; y1: number } }[];
       const inRegion = (x: number, y: number) => !regs.length || regs.some((r) => x >= r.def.x0 && x < r.def.x1 && y >= r.def.y0 && y <= r.def.y1);

@@ -8,6 +8,6 @@ The [habitat brief](../Habitat/GUIDE.md) calls for bark boards on forked stems w
 | post | 72 | Two directional arrows at Crossroads Camp |
 | lamp | 160 | Two village lamps |
 
-Run `python3 assets/Sprig/build.py` with NumPy to rebuild sprig.glb from paint.png. The three static meshes share one double-sided material and a 1254 × 1254 atlas. The loader requests Sprig.sprig and clones one named node per ground anchor on the props layer. The overlays use MODEL_TEXT in views3d.ts. The upper arrow carries Windy Peaks and Stone Hollow, the lower arrow points back to the village.
+Run `python3 assets/Sprig/build.py` with NumPy to rebuild sprig.glb from paint.png. The three static meshes share one double-sided material and a 1254 × 1254 atlas. The loader requests Sprig.sprig and clones one named node per ground anchor on the props layer. The lettering uses a depth-tested canvas texture in src/render3d/signText.ts, just above the bark face. The upper arrow carries Windy Peaks and Stone Hollow, the lower arrow points back to the village.
 
 Review.png shows the unlabelled fixtures in paint, clay and wireframe. Village.png and Camp.png show their live text and surrounding scenery at 1280 × 720.

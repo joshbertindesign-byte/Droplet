@@ -67,7 +67,6 @@ export const DECOR: Record<string, DecorLook> = {
       g.rect(-4, -70, 8, 70).fill(0x8f643a);
       g.roundRect(-80, -96, 160, 32, 6).fill(0xc99a5e).stroke({ width: 3, color: DARK });
     },
-    text: (d) => [{ text: d.txt ?? '', x: 0, y: -80, size: 14, color: 0x3a2a14 }],
   },
   post: {
     draw(g) {
@@ -78,11 +77,6 @@ export const DECOR: Record<string, DecorLook> = {
         g.closePath().fill(0xc99a5e).stroke({ width: 3, color: DARK });
       }
     },
-    text: () => [
-      { text: 'Windy Peaks', x: 52, y: -86, size: 12, color: 0x3a2a14 },
-      { text: 'Stone Hollow', x: 54, y: -60, size: 12, color: 0x3a2a14 },
-      { text: 'Village', x: -44, y: -34, size: 12, color: 0x3a2a14 },
-    ],
   },
   tent: {
     draw(g, d) {

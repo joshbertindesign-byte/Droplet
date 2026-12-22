@@ -1,3 +1,4 @@
+import { PENNON } from './render3d/arenaFlags';
 import { loadSky } from './render3d/sky3d';
 import { loadModels, request } from './render3d/models';
 import { SPIKE_MODELS } from './render3d/spikes3d';
@@ -84,7 +85,7 @@ async function boot() {
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
   const me = world.get(playerId)!;
-  const start = [...new Set([...dropletNeeds(me.data.cls), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
+  const start = [...new Set([...dropletNeeds(me.data.cls), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, PENNON, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
   // Progress: each start model counts one, and the 2D art, sky and UI art one each.
   let done = 0;
   const total = start.length + 3;

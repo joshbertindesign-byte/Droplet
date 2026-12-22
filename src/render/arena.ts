@@ -2,45 +2,44 @@ import { Container, Graphics, Text } from 'pixi.js';
 import type { World } from '../sim/world';
 import type { Entity } from '../sim/entity';
 import type { Input } from '../sim/input';
-import { arenaBorders } from '../game/regions';
+import { flagPlacements } from '../render3d/arenaFlags';
 
 const gold = 0xffd262;
 const ink = 0x112d40;
 const mint = 0x7ef1af;
 const purple = 0xdaa1ff;
 
-/** The pennant sits on the ground at the exact point where the area changes. */
+/** Overlay for the 3D arena pennants. */
 export class ArenaBorders {
   root = new Container();
   private glints = new Graphics();
-  private posts: {x: number; y: number; top: number}[] = [];
+  private posts: {x: number; y: number; top: number; name: Text; reveal: number}[] = [];
 
   constructor(w: World) {
     const g = new Graphics();
     this.root.addChild(g, this.glints);
-    for (const {x, y, top, dir, name: label} of arenaBorders(w)) {
-      // Give town signs their own space above the pennant.
-      const pole = y - 60;
-      this.posts.push({ x, y, top });
-      g.moveTo(x, pole + 1).lineTo(x, top).stroke({ color: gold, width: 3, alpha: 0.26 });
-      g.roundRect(x - 4, pole, 8, 61, 3).fill(0xb56b37).stroke({color: 0x462f2b, width: 2});
-      g.rect(x - 2, pole + 3, 2, 53).fill(0xffca75);
-      g.circle(x, pole, 6).fill(gold).stroke({color: ink, width: 2});
-      g.poly([x,pole+8,x+dir*43,pole+8,x+dir*34,pole+20,x+dir*43,pole+32,x,pole+32])
-        .fill(0x12685c).stroke({color: ink, width: 2, join: 'round'});
-      diamond(g, x+dir*17, pole+20, 7, gold);
+    for (const {x, y, top, dir, name: label} of flagPlacements(w)) {
+      // Only the boundary guides and names are HUD art. The pennant is a world mesh.
+      g.moveTo(x, y - 75).lineTo(x, top).stroke({ color: gold, width: 3, alpha: 0.26 });
       const name = new Text({text: label, style: { fontFamily: 'system-ui', fontWeight: '800',
         fontSize: 13, fill: 0xffedb5, stroke: {color: ink, width: 4, join:'round'} }});
       name.anchor.set(dir > 0 ? 0 : 1, 1);
       name.position.set(x + dir * 5, y - 117);
+      this.posts.push({ x, y, top, name, reveal: 0 });
       this.root.addChild(name);
     }
+  }
+
+  /** Let the larger zone-entry announcement clear before showing the same name. */
+  announce(label: string, time: number) {
+    for (const p of this.posts) if (p.name.text === label) p.reveal = time + .8;
   }
 
   draw(time: number) {
     const g = this.glints.clear();
     for (const p of this.posts) {
-      for (let y = p.y - 73 - (time * 23) % 54; y > p.top; y -= 54) {
+      p.name.alpha = Math.max(0, Math.min(1, (time - p.reveal) * 6));
+      for (let y = p.y - 82 - (time * 23) % 54; y > p.top; y -= 54) {
         diamond(g, p.x, y, 2.4 + Math.sin(time * 3 + y * 0.03), gold);
       }
     }

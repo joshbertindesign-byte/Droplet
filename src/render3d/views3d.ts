@@ -5,6 +5,7 @@ import type { World } from '../sim/world';
 import { build } from '../basin/creatures.js';
 import { village, town } from '../basin/village.js';
 import { LEAF_FILES, planting, PlantView, projectedSize } from './underleaf';
+import { signText } from './signText';
 import { Campfire } from './campfire';
 import { Rig } from './rig';
 import { hasSkill } from '../game/player';
@@ -284,7 +285,7 @@ export class DropletView extends RigView {
     const turn = this.climbTurn;
     const phase = y * Math.PI / 24;
     // Stay on the camera side of the island lip until the feet clear it.
-    this.inner.position.z = perspectiveOn() ? 32 * turn : 0;
+    this.inner.position.z = perspectiveOn() ? 52 * turn : 0;
     this.inner.rotation.y = SIDE_TURN + (Math.PI - SIDE_TURN) * turn;
     this.inner.rotation.z = turn * .075 * Math.sin(phase);
     if (d.vine) this.hands.forEach((hand, i) => {
@@ -922,36 +923,32 @@ class TreeView implements View3D {
   }
 }
 
-/**
- * Where a model's own boards are, for the words the 2D view writes on them
- * (in the order the 2D view makes them; px from the model's base, font size,
- * and the widest a line may be: longer names shrink to fit).
- * The village sign's board is lower and larger than the old 2D one; the
- * village signpost has two arrows, right (top) and left, where the 2D one had
- * three boards, so the two places to the right share the top arrow.
- */
-const MODEL_TEXT: Record<string, { x: number; y: number; size: number; w: number }[]> = {
-  sign: [{ x: 0, y: -69, size: 17, w: 124 }],
-  post: [
-    { x: 8, y: -82, size: 9, w: 120 },
-    { x: 8, y: -72, size: 9, w: 120 },
-    { x: -6, y: -50, size: 12, w: 112 },
-  ],
-};
-/** Put the 2D view's words where this model's boards are (once). */
-function writeOnModel(v: any, model: string) {
-  const at = MODEL_TEXT[model];
-  if (!at || !v.spot || v.spot.writtenFor === model) return;
-  v.spot.writtenFor = model;
-  const texts = (v.spot.children as any[]).filter((c) => c.text !== undefined && c.style);
-  texts.forEach((t, i) => {
-    const a = at[i];
-    if (!a) return;
-    t.position.set(a.x, a.y);
-    t.style.fontSize = a.size;
-    // Long names shrink to fit the board (w: px across).
-    t.scale.set(Math.min(1, a.w / Math.max(1, t.width)));
-  });
+/** Keep writing in the world depth buffer so each actor masks only the letters it crosses. */
+function signView(e: Entity, kind: 'sign' | 'post'): View3D {
+  const obj = new Group();
+  const board = prop(kind);
+  const ink = signText(kind, e.data.txt ?? '');
+  const layer = layerOf(e);
+  ink.visible = LAYERS[layer].text;
+  obj.add(board, ink);
+  obj.scale.setScalar(e.data.s ?? 1);
+  return {
+    obj, layer,
+    sync(_e, _v, x, y) {
+      obj.position.set(x, -y, LAYERS[layer].flatZ);
+    },
+    dispose() {
+      obj.removeFromParent();
+      ink.material.map?.dispose();
+      ink.material.dispose();
+      ink.geometry.dispose();
+      board.traverse(o => {
+        if (o instanceof Mesh) {
+          for (const material of [o.material].flat()) material.dispose();
+        }
+      });
+    },
+  };
 }
 
 function campTent(color: string) {
@@ -978,7 +975,7 @@ function fireView(): View3D {
   };
 }
 
-const decorStill = still((e, v, x, y, T) => {
+const decorStill = still((e, _v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
   const name = decorName(e);
@@ -987,14 +984,13 @@ const decorStill = still((e, v, x, y, T) => {
   if (name === 'tent') return { name: campTent(d.col), x, y, scale, layer: layerOf(e) };
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
   if (fixtureLibrary.has(name)) {
-    writeOnModel(v, name);
     return { name, x, y, scale, angle, layer: layerOf(e) };
   }
   const model = name === 'fountain' ? 'Brook.fountain' : villageName(name);
-  if (model.startsWith('Estuary')) writeOnModel(v, name);
   return { name: model, x, y, scale: name === 'fountain' ? 1.18 : scale, angle, layer: layerOf(e) };
 });
 VIEWS3D.decor = (e, ctx) => {
+  if (e.data.t === 'sign' || e.data.t === 'post') return signView(e, e.data.t);
   if (e.data.t === 'fire') return fireView();
   const plant = planting(e);
   if (plant) return new PlantView(plant);

@@ -14,7 +14,13 @@ it('grows every non-island platform from solid terrain behind the player', () =>
         // Vines share the painted blade batch but have no supporting stalk.
         blades.computeBoundingBox();
         const box = blades.boundingBox!;
-        expect(box.max.y).toBe(-l.y);
+        const pos = blades.attributes.position;
+        // Even the rear strand must clear the deepest Reach island face.
+        for (let i = 0; i < pos.count; i++) {
+          if (pos.getY(i) >= -l.y - 47) expect(pos.getZ(i)).toBeGreaterThan(31);
+        }
+        expect(box.max.y).toBeGreaterThanOrEqual(-l.y);
+        expect(box.max.y).toBeLessThan(-l.y + 5);
         expect(box.min.y).toBeLessThanOrEqual(-l.y - l.vine);
         expect(box.min.x).toBeLessThan(l.x + l.w/2);
         expect(box.max.x).toBeGreaterThan(l.x + l.w/2);

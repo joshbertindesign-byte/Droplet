@@ -1,3 +1,4 @@
+import { ArenaFlags, PENNON } from './arenaFlags';
 import { RingRopes } from './ringRopes';
 import { graphics } from '../render/quality';
 import { leafGeometry, leafPaint } from './leafPlatforms';
@@ -95,6 +96,7 @@ export class Scene3D {
   /** Gate tiles (Estuary kit). */
   private gates = new GateFixtures();
   readonly ropes = new RingRopes();
+  private flags?: ArenaFlags;
   private optsKey = '';
   /** The one-way ledges per room (Reach kit), and the map version they were built from. */
   private leaves?: ReturnType<typeof leafGeometry>;
@@ -209,6 +211,14 @@ export class Scene3D {
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time, perspectiveOn() ? CAMERA.front : 0);
     this.gates.update(map, this.depth);
     this.ropes.begin();
+    if (!this.flags) {
+      const pennon = MODELS[PENNON]?.scene.getObjectByName('Pennon');
+      if (pennon instanceof Mesh) {
+        this.flags = new ArenaFlags(this.ctx.w, pennon);
+        this.scene.add(this.flags.group);
+      } else request(PENNON);
+    }
+    this.flags?.update(T);
     if (this.depth) this.beginDepth(map, camX, camY, viewW, viewH, room);
     this.leaves?.frameX(camX, viewW, VIEW.D, this.stemScale);
     this.garden?.draw(T);
@@ -466,8 +476,8 @@ export class Scene3D {
   }
 
   /**
-   * The 2D overlay of a thing behind the play plane (its labels, a sign's
-   * words) goes where the thing really is: in perspective a point at depth z
+   * The 2D overlay of a thing behind the play plane (such as a bank
+   * label) goes where the thing really is: in perspective a point at depth z
    * shows at the eye's spot plus D/(D − z) of its offset from it, so the whole
    * overlay is scaled by that about the eye. Its layer decides whether it may
    * show text at all (layers.ts). Overlays that mark the play plane itself

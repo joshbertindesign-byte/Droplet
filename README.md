@@ -235,8 +235,9 @@ jumps, no class actions) and sets it down; ↓+F opens it with a key of its tier
 better, and the loot spills out to collect. Monsters damage chests; a damaged
 chest drops a tier (a wooden one smashes). Knocked out while carrying, you drop it
 and have 5 minutes to get it back. Keys come from your own barrels around the
-map: any hit or dash breaks one and its key waits 15 s. The ring holds 3; extras
-go to the bank. Items in chests are placeholders until the real attachments,
+map. Each player starts with four barrels. Another can appear every 30 seconds,
+up to eight at a time. Any hit or dash breaks one and its key waits 15 seconds.
+The ring holds three keys and extras go to the bank. Items in chests are placeholders until the real attachments,
 hats and equipment are designed.
 
 ## Brutes, shieldbearers and golems
@@ -281,7 +282,7 @@ at levels 1, 5 and 10. Crafting at a town workbench spends ingredients.
   Each worn rank above the first adds 0.25 seconds of heat retention for Luchadors,
   5% reload speed for Pirates or 5% downed-bee recovery speed for Beekeepers.
 
-**Chest drops:** a defeated monster drops a chest 15% of the time (30% for big
+**Chest drops:** a defeated monster drops a chest 10% of the time (20% for big
 ones) for each player who hit it, with the tier set by its toughness
 (`chestTier` in `game/loot.ts`, tunable).
 

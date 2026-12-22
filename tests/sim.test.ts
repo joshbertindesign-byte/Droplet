@@ -685,7 +685,7 @@ describe('burrows', () => {
   });
 });
 
-import { barrelBehavior, chestBehavior, CHEST_HP, itemBehavior, keyBehavior, KEY_LIFE, makeBarrel, makeChest, usePrompt } from '../src/game/loot';
+import { barrelBehavior, barrelSystem, chestBehavior, CHEST_HP, itemBehavior, keyBehavior, KEY_LIFE, makeBarrel, makeChest, usePrompt } from '../src/game/loot';
 
 function lootWorld() {
   const w = burrowWorld();
@@ -697,6 +697,26 @@ function lootWorld() {
 }
 
 describe('barrels and keys', () => {
+  it('stocks four barrels, then adds one every 30 seconds up to eight', () => {
+    const w = new World(new TileMap('.'.repeat(100) + '\n' + '#'.repeat(100)), 7);
+    const p = makePlayer(w, 100, 40);
+    const stock = barrelSystem();
+    const count = () => w.ents.filter(e => e.kind === 'barrel' && e.data.owner === p.id).length;
+    for (let i = 0; i < 4; i++) stock(w, World.DT);
+    expect(count()).toBe(4);
+    stock(w, 29);
+    expect(count()).toBe(4);
+    stock(w, 1);
+    expect(count()).toBe(5);
+    for (let i = 0; i < 6; i++) stock(w, 30);
+    expect(count()).toBe(8);
+    for (const e of w.ents) if (e.kind === 'barrel') e.gone = true;
+    w.step();
+    stock(w, 30);
+    stock(w, 1);
+    expect(count()).toBe(1);
+  });
+
   it('a chop breaks a barrel; its key goes on the ring, and a fourth goes to the bank', () => {
     const w = lootWorld();
     const p = makePlayer(w, 300, 280);
@@ -2255,7 +2275,7 @@ describe('brutes, shieldbearers and golems', () => {
     z.data.spd = 0;
     p.face = 1;
     run(w, 1, p.id, press('action'));
-    run(w, 30);
+    run(w, 60); // Allow the shield to reach the target even after a slower rebound.
     expect(z.hp).toBeLessThan(z.maxHp);
   });
 

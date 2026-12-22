@@ -109,7 +109,13 @@ function stem(out: Patches, l: Surface, root: Vector3) {
 // free end from the receding support stalks on the walkable leaf platforms.
 function vine(out: Patches, l: Surface, length: number) {
   const x = l.x + l.w / 2;
-  const axis = (t: number) => new Vector3(x + 3*sin(t*9 + x), -l.y - length*t, -9);
+  // Reach islands extend to z=31 and down by up to 47 px. Keep both
+  // strands clear of the front lip, then curl back behind passing players.
+  const axis = (t: number) => {
+    const drop = length*t;
+    const bend = Math.min(1, Math.max(0, (drop-54)/Math.max(1, Math.min(52, length-54))));
+    return new Vector3(x + 3*sin(t*9 + x), -l.y - drop, 35 - 44*bend*bend*(3-2*bend));
+  };
   const steps = Math.ceil(length/9);
   for (const side of [-1,1]) {
     out.patch('stem', 3, steps, (u,t) => {
@@ -128,6 +134,9 @@ function vine(out: Patches, l: Surface, length: number) {
         p.z + 6 - 4*Math.abs(fold) + 2*v);
     }, 0xecff92, (u,v) => .8 + .5*v + .35*sin(PI*u));
   }
+  // Small folded leaves frame the attachment at the grassy edge.
+  sprout(4/length, -1, 16);
+  sprout(4/length, 1, 20);
   for (let i=0; i*31+45 < length-16; i++) sprout((i*31+45)/length, i%2 ? 1 : -1, 22);
   sprout(.97, -1, 18);
   sprout(.97, 1, 23);

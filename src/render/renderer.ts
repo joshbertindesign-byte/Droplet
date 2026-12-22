@@ -88,6 +88,7 @@ export class Renderer {
 
   event(ev: SimEvent) {
     this.director.event(this.world, ev, this.world.get(this.playerId));
+    if (ev.t === 'float' && ev.size === 26) this.borders.announce(ev.text, this.T);
     if (ev.t === 'leaf') {
       this.scene3d.landOnLeaf(ev.surface, ev.impact);
       return;
