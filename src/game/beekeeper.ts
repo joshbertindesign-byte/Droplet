@@ -4,8 +4,9 @@ import { clamp, sign } from '../sim/math';
 import { impactImpulse, moveEntity, REBOUND } from '../sim/physics';
 import { TS, type Surface } from '../sim/tiles';
 import type { Behavior, World } from '../sim/world';
-import { COLORS, fling, nestDamage, pct, strike } from './combat';
-import type { PlayerClass } from './player';
+import { blast, COLORS, fling, nestDamage, pct } from './combat';
+import { finalSting, honeyNets, hurtBee, liveMonster, splitSwarm, sting, stingsInFlight } from './beeSkills';
+import { hasSkill, type PlayerClass } from './player';
 
 /**
  * The beekeeper: plants a hive that claims a ring of ground, and works three bees inside it.
@@ -20,7 +21,8 @@ import type { PlayerClass } from './player';
  *                        ↓: set it down to stay still
  *                        ↓ + ←/→: swoop it diagonally down through your platform
  *   S at the hive        pick the hive up
- *   S elsewhere          call every bee home
+ *   S elsewhere          call every bee home, or move the hive inside its original ring with Mobile Hive
+ *   ↓ + S                call every bee home with Mobile Hive
  *
  * Bees only work inside the ring. Leave the ring for 3 s and the hive packs up.
  * Out on the field a bee stings and blocks monsters that touch it, and anyone can
@@ -54,15 +56,31 @@ export const hiveOf = (w: World, p: Entity) => w.get(p.data.hive);
 export const beesOf = (w: World, p: Entity) => w.ents.filter((e) => e.kind === 'bee' && e.data.owner === p.id && !e.gone);
 const surf = (w: World, id: number | null): Surface | null => (id ? w.map.surfaces[id - 1] ?? null : null);
 
+export const ringScale = (p: Entity) => hasSkill(p, 'vigilant') ? 1.35 : 1;
+export const ringX = (h: Entity) => h.data.anchorX ?? h.x;
+export const ringY = (h: Entity) => h.data.anchorY ?? h.y;
 export function inRing(hive: Entity | undefined, x: number, y: number) {
   if (!hive || hive.gone) return false;
-  const dx = (x - hive.x) / HIVE_RX;
-  const dy = (y - hive.y) / HIVE_RY;
+  const dx = (x - ringX(hive)) / (HIVE_RX * (hive.data.range ?? 1));
+  const dy = (y - ringY(hive)) / (HIVE_RY * (hive.data.range ?? 1));
   return dx * dx + dy * dy <= 1;
 }
 
 const puff = (w: World, x: number, y: number) => w.emit({ t: 'splat', x, y, color: 0xfff1a0, n: 8 });
 const say = (w: World, p: Entity, text: string, color = COLORS.grey, size = 14) => w.emit({ t: 'float', x: p.x, y: p.y - 92, text, color, size });
+
+function downBee(w: World, b: Entity, owner: Entity) {
+  const d = b.data;
+  finalSting(w, b, owner);
+  dropCargo(w, b);
+  const s = slots(owner)[d.slot];
+  s.hp = 0;
+  s.down = 8;
+  if (owner.data.carry === b.id) owner.data.carry = 0;
+  b.gone = true;
+  w.emit({ t: 'splat', x: b.x, y: b.y - 22, color: COLORS.gold, n: 16 });
+  w.emit({ t: 'float', x: b.x, y: b.y - 60, text: 'bee down', color: COLORS.red, size: 16 });
+}
 
 /** Bee goes back into its slot in the hive (keeping its health). */
 function stow(b: Entity, owner: Entity | undefined) {
@@ -78,8 +96,8 @@ export function packHive(w: World, p: Entity, msg?: string) {
   const hive = hiveOf(w, p);
   for (const b of beesOf(w, p)) {
     if (!b.heldBy) puff(w, b.x, b.y - 22);
-    dropCargo(w, b);
-    stow(b, p);
+    if (b.data.hp <= 0) downBee(w, b, p);
+    else { dropCargo(w, b); stow(b, p); }
   }
   p.data.carry = 0;
   if (hive && !hive.gone) {
@@ -96,6 +114,7 @@ function recallBees(w: World, p: Entity) {
     if (b.heldBy || b.data.mode === 'home') continue;
     dropCargo(w, b);
     b.data.mode = 'home';
+    b.data.returnHits = hasSkill(p, 'bumble') ? [] : null;
     n++;
   }
   // Counted, so the drawing can play the recall gesture (it never affects play).
@@ -133,7 +152,7 @@ export function keeperTarget(w: World, p: Entity):
   let best: Entity | null = null;
   let bd = 80;
   for (const b of beesOf(w, p)) {
-    if (b.heldBy || ['home', 'thrown', 'falling', 'swoop', 'lift'].includes(b.data.mode)) continue;
+    if (b.heldBy || b.data.hp <= 0 || ['home', 'thrown', 'falling', 'swoop', 'lift', 'guard'].includes(b.data.mode)) continue;
     const dist = Math.hypot(b.x - p.x, b.y - 22 - (p.y - 28));
     if (dist < bd) {
       bd = dist;
@@ -158,7 +177,7 @@ function newBee(w: World, p: Entity, slot: number): Entity {
     topHalf: 34,
     heldBy: p.id,
     flags: { standable: true, noPush: true, plug: true },
-    data: { owner: p.id, slot, hp: slots(p)[slot].hp, mode: 'held', platId: null, t: 0, flash: 0, tdir: p.face, toss: false, timer: 0, fallY: 0, skipId: null, dir: p.face },
+    data: { owner: p.id, slot, hp: slots(p)[slot].hp, lastHurt: w.time, jellySpent: false, mode: 'held', platId: null, t: 0, flash: 0, tdir: p.face, toss: false, timer: 0, fallY: 0, skipId: null, dir: p.face },
   });
 }
 
@@ -176,7 +195,7 @@ function keeperPress(w: World, p: Entity) {
   const t = keeperTarget(w, p);
   if (t.act === 'hive') {
     const pl = p.ground!;
-    const hive = w.add('hive', t.hiveX, pl.y, { hw: HIVE_HALF_WIDTH, h: 60, data: { owner: p.id, away: 0 } });
+    const hive = w.add('hive', t.hiveX, pl.y, { hw: HIVE_HALF_WIDTH, h: 60, data: { owner: p.id, away: 0, anchorX: t.hiveX, anchorY: pl.y, range: ringScale(p) } });
     d.hive = hive.id;
     puff(w, hive.x, hive.y - 26);
     say(w, p, 'hive placed', COLORS.gold, 16);
@@ -205,6 +224,7 @@ function keeperPress(w: World, p: Entity) {
   b.heldBy = 0;
   Object.assign(b.data, { t: 0, platId: null, skipId: null, toss: false });
   const bd = b.data;
+  bd.swarmReady = t.act === 'swoop' || t.act === 'throw' || t.act === 'toss';
   if (t.act === 'swoop') {
     const dir = (sign(d.inAx) || p.face) as 1 | -1;
     p.face = dir;
@@ -252,6 +272,51 @@ function settle(w: World, b: Entity) {
   }
 }
 
+function intercept(w: World, p: Entity, damage: number, monsterAttack: boolean) {
+  if (!monsterAttack || !hasSkill(p, 'queen')) return false;
+  const distance = (b: Entity) => Math.hypot(b.x - p.x, b.y - p.y);
+  const b = beesOf(w, p).filter(b => !b.heldBy && b.data.hp > 0 &&
+    (b.data.mode === 'plat' || b.data.mode === 'air') && distance(b) <= 140)
+    .sort((a, b) => distance(a) - distance(b))[0];
+  if (!b) return false;
+  b.data.guard = { x: b.x, y: b.y, vx: b.vx, mode: b.data.mode, toX: p.x, toY: p.y - 10, t: 0 };
+  b.data.mode = 'guard';
+  b.flags.standable = b.flags.plug = false;
+  hurtBee(w, b, damage);
+  if (b.data.hp <= 0) { b.x = p.x; b.y = p.y; }
+  say(w, p, 'Protected!', COLORS.gold);
+  return true;
+}
+
+function guardFlight(b: Entity, dt: number) {
+  const g = b.data.guard;
+  g.t += dt;
+  const k = Math.sin(Math.min(1, g.t / 0.32) * Math.PI);
+  b.x = g.x + (g.toX - g.x) * k;
+  b.y = g.y + (g.toY - g.y) * k - 14 * k;
+  if (g.t >= 0.32) {
+    b.x = g.x; b.y = g.y; b.vx = g.vx;
+    b.data.mode = g.mode;
+    b.flags.standable = b.flags.plug = true;
+    delete b.data.guard;
+  }
+}
+
+function syncFourthBee(w: World, p: Entity) {
+  const s = slots(p);
+  if (hasSkill(p, 'growinghive') && s.length === BEES) {
+    s.push(p.data.reserveBee ?? { hp: 100, down: 0 });
+    delete p.data.reserveBee;
+  } else if (!hasSkill(p, 'growinghive') && s.length > BEES) {
+    const extra = beesOf(w, p).find(b => b.data.slot === BEES);
+    if (extra) {
+      if (extra.data.hp <= 0) downBee(w, extra, p);
+      else { dropCargo(w, extra); stow(extra, p); }
+    }
+    p.data.reserveBee = s.pop();
+  }
+}
+
 export const beekeeper: PlayerClass = {
   name: 'Beekeeper',
   // Hive and bee attachments (slots are placeholders).
@@ -268,8 +333,14 @@ export const beekeeper: PlayerClass = {
     if (d.buf.sig > 0) {
       d.buf.sig = 0;
       const hive = hiveOf(w, p);
-      if (hive && Math.abs(p.x - hive.x) < 90 && Math.abs(p.y - hive.y) < 80) packHive(w, p, 'hive picked up');
-      else if (hive) recallBees(w, p);
+      if (hive && inp.down && hasSkill(p, 'mobilehive')) recallBees(w, p);
+      else if (hive && Math.abs(p.x - hive.x) < 90 && Math.abs(p.y - hive.y) < 80) packHive(w, p, 'hive picked up');
+      else if (hive && hasSkill(p, 'mobilehive') && inRing(hive, p.x, p.y - 20)) {
+        puff(w, hive.x, hive.y);
+        hive.x = hive.px = p.x;
+        hive.y = hive.py = p.y;
+        puff(w, hive.x, hive.y);
+      } else if (hive) recallBees(w, p);
       else say(w, p, 'A places the hive');
     }
   },
@@ -278,6 +349,8 @@ export const beekeeper: PlayerClass = {
     d.inAx = inp.ax;
     d.inUp = inp.up;
     d.inDown = inp.down;
+    syncFourthBee(w, p);
+    if (d.carry && hasSkill(p, 'beelift')) p.vy = Math.min(p.vy, 105);
     const out = new Set(beesOf(w, p).map((b) => b.data.slot));
     slots(p).forEach((s, i) => {
       if (out.has(i)) return;
@@ -300,6 +373,7 @@ export const beekeeper: PlayerClass = {
   canDash: () => true,
   busy: () => false,
   power: () => 1,
+  absorbHit: intercept,
   onHurt() {},
 };
 
@@ -313,6 +387,8 @@ export const hiveBehavior: Behavior = {
       else h.gone = true;
       return;
     }
+    h.data.range = ringScale(p);
+    h.data.nets = hasSkill(p, 'honeynet') ? honeyNets(w, beesOf(w, p)) : undefined;
     if (!inRing(h, p.x, p.y - 20)) {
       h.data.away += dt;
       if (h.data.away >= HIVE_LEAVE) packHive(w, p, 'hive packed up: bees recalled');
@@ -407,12 +483,13 @@ function ricochet(w: World, b: Entity) {
     if (m.kind === 'crate' && liftCrate(w, b, m)) return true;
     const result = impactImpulse(b, m);
     if (!result) continue;
-    strike(w, m, m.kind === 'burrow' ? nestDamage(b, result.closing) : pct(m, swoop ? 0.26 : 0.2), COLORS.gold, swoop ? 22 : 20, d.owner);
+    const owner = w.get(d.owner)!;
+    if (liveMonster(m)) splitSwarm(w, b, owner, m);
+    sting(w, m, m.kind === 'burrow' ? nestDamage(b, result.closing) : pct(m, swoop ? 0.26 : 0.2), owner);
     fling(m, result.vx, result.vy, swoop ? 1 : 0.9, swoop ? 1.2 : 1.1);
     m.thrower = d.owner;
     m.throwerT = 1.2;
-    d.hp -= (swoop ? 5 : 6) * (m.flags.heavy ? 2 : 1);
-    d.flash = 0.15;
+    hurtBee(w, b, (swoop ? 5 : 6) * (m.flags.heavy ? 2 : 1));
     d.toss = false;
     d.mode = 'thrown';
     d.platId = null;
@@ -457,25 +534,27 @@ export const beeBehavior: Behavior = {
       return;
     }
     if (d.hp <= 0) {
-      dropCargo(w, b);
-      const s = slots(owner)[d.slot];
-      s.hp = 0;
-      s.down = 8;
-      if (owner.data.carry === b.id) owner.data.carry = 0;
-      b.gone = true;
-      w.emit({ t: 'splat', x: b.x, y: b.y - 22, color: COLORS.gold, n: 16 });
-      w.emit({ t: 'float', x: b.x, y: b.y - 60, text: 'bee down', color: COLORS.red, size: 16 });
+      downBee(w, b, owner);
       return;
+    }
+    d.jellyReady = hasSkill(owner, 'jelly') && !d.jellySpent;
+    if (d.jellyReady && d.hp < 100 && w.time - d.lastHurt >= 4) {
+      d.hp = Math.min(100, d.hp + 30);
+      d.jellySpent = true;
+      d.jellyReady = false;
+      say(w, b, 'Royal Jelly', COLORS.gold);
     }
     if (b.heldBy) return;
     if (b.vx) d.dir = sign(b.vx);
 
     switch (d.mode) {
+      case 'guard': return guardFlight(b, dt);
       case 'lift': return carryCrate(w, b, dt);
       case 'home': {
         const ax = hive.x - b.x;
         const ay = hive.y - 10 - b.y;
         const L = Math.hypot(ax, ay);
+        if (d.returnHits && hasSkill(owner, 'bumble')) stingsInFlight(w, b, owner, d.returnHits, 0.12);
         if (L < 300 * dt + 4) return stow(b, owner);
         b.vx = (ax / L) * 300;
         b.x += b.vx * dt;
@@ -487,12 +566,15 @@ export const beeBehavior: Behavior = {
         const py = b.y;
         const dir = d.tdir;
         let end = d.timer <= 0;
+        let landed = false;
         if (!d.platId) {
           b.x += b.vx * dt;
           b.y += b.vy * dt;
           const s = landOn(w, b, py, 6, d.skipId) ?? embedLand(w, b);
           if (s) {
-            toPlat(b, s);
+            b.y = s.y;
+            d.platId = s.id;
+            landed = true;
             b.vy = 0;
             b.vx = dir * SWOOP.run;
             w.emit({ t: 'shake', s: 0.08 });
@@ -510,7 +592,9 @@ export const beeBehavior: Behavior = {
           b.x -= b.vx * dt;
           end = true;
         }
-        if (ricochet(w, b)) return;
+        const hit = ricochet(w, b);
+        if (landed && hasSkill(owner, 'divebomb')) blast(w, b.x, b.y, 95, 0.12, 320, { by: owner.id, noHeat: true });
+        if (hit) return;
         if (end) {
           b.vy = 0;
           d.skipId = null;
@@ -532,7 +616,7 @@ export const beeBehavior: Behavior = {
         // Props are sting targets, so their tops shouldn't catch the bee.
         moveEntity(b, w.map, [], dt, d.toss ? 1500 : 500, BEE_REBOUND);
         if (b.vx && !inRing(hive, b.x + sign(b.vx) * b.hw, b.y - 22) &&
-            (b.x - hive.x) * b.vx > 0) b.vx *= -BEE_REBOUND.hard;
+            (b.x - ringX(hive)) * b.vx > 0) b.vx *= -BEE_REBOUND.hard;
         if (b.vx) d.tdir = sign(b.vx);
         ricochet(w, b);
         if (d.mode === 'lift') return;
@@ -570,8 +654,8 @@ export const beeBehavior: Behavior = {
     b.x += b.vx * dt;
     if (d.mode === 'plat') {
       const pl = surf(w, d.platId)!;
-      const lo = Math.max(pl.x + 34, hive.x - HIVE_RX + 20);
-      const hi = Math.min(pl.x + pl.w - 34, hive.x + HIVE_RX - 20);
+      const lo = Math.max(pl.x + 34, ringX(hive) - HIVE_RX * (hive.data.range ?? 1) + 20);
+      const hi = Math.min(pl.x + pl.w - 34, ringX(hive) + HIVE_RX * (hive.data.range ?? 1) - 20);
       if (b.x < lo) {
         b.x = lo;
         b.vx = Math.abs(b.vx);
@@ -608,13 +692,13 @@ export const beeBehavior: Behavior = {
           m.y <= b.y - 50 || m.y - (m.hitH ?? m.h) >= b.y) continue;
       if ((m.data.beeUntil ?? 0) > w.time) continue;
       const dir = sign(m.x - b.x) || sign(b.vx) || 1;
-      strike(w, m, pct(m, 0.12), COLORS.gold, 18, d.owner);
+      sting(w, m, pct(m, 0.12), owner);
       fling(m, dir * (b.vx ? 460 : 340) * (m.flags.heavy ? 0.75 : 1), -240, 0.6, 0.9);
       m.thrower = d.owner;
       m.throwerT = 1;
       m.data.beeUntil = w.time + 0.5;
-      d.hp -= m.flags.heavy ? 20 : 12;
-      d.flash = 0.15;
+      hurtBee(w, b, m.flags.heavy ? 20 : 12);
+      if (d.hp <= 0) break;
       w.emit({ t: 'hitstop', s: 0.02 });
     }
   },

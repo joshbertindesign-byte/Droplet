@@ -45,6 +45,21 @@ const silhouettes: Record<string, number[]> = {
   spikes: [0, -8, 2, -3, 8, -4, 4, 1, 7, 7, 0, 4, -7, 7, -4, 1, -8, -4, -2, -3],
   chest: [-8, -3, -5, -6, 5, -6, 8, -3, 8, 6, -8, 6],
   key: [-6, -4, -2, -4, -2, -1, 7, -1, 7, 4, 4, 4, 4, 1, -2, 1, -2, 4, -6, 4],
+  beelift: [-8, 5, -5, -1, 8, -8, 6, -3, 0, 1, 5, 0, 2, 4, -3, 6],
+  queen: [-8, -5, -3, -1, 0, -7, 3, -1, 8, -5, 6, 5, -6, 5],
+  honeynet: [-8, -5, -4, -3, 0, -5, 4, -3, 8, -5, 6, 5, 0, 8, -6, 5],
+  growinghive: [-8, 5, -7, -1, -5, -5, -2, -7, 2, -7, 5, -5, 7, -1, 8, 5],
+  mobilehive: [-8, -3, 1, -3, 1, -7, 9, 0, 1, 7, 1, 3, -8, 3],
+  vigilant: [-9, 0, -5, -4, 0, -6, 5, -4, 9, 0, 5, 4, 0, 6, -5, 4],
+  venom: [0, -8, 6, 1, 6, 5, 2, 8, -3, 7, -6, 4, -5, 0],
+  divebomb: [-7, -7, 3, -3, 6, 6, -4, 2, -4, -1, -8, -3, -3, -3],
+  jelly: [-5, -7, 5, -7, 5, -5, 3, -5, 3, -3, 6, -1, 6, 6, 4, 8, -4, 8, -6, 6, -6, -1, -3, -3, -3, -5, -5, -5],
+  bumble: [-9, 1, -3, -5, -3, -2, 1, -2, 4, -4, 6, -7, 7, -3, 4, 1, 0, 3, -3, 3, -3, 6],
+  forthehive: [0, -9, 3, -4, 8, -5, 5, 0, 8, 4, 3, 4, -3, 9, -2, 4, -8, 5, -5, 0, -7, -5, -2, -4],
+};
+const beeColors: Record<string, number> = {
+  beelift: ivory, queen: brass, honeynet: brass, growinghive: brass, mobilehive: brass, vigilant: ivory,
+  venom: 0xa9de68, divebomb: 0xff9a59, jelly: 0xffb64f, hiveswarm: brass, bumble: brass, forthehive: 0xff9462,
 };
 export function icon(g: Graphics, label: string, x: number, y: number) {
   const name =
@@ -52,7 +67,7 @@ export function icon(g: Graphics, label: string, x: number, y: number) {
       .toLowerCase()
       .replace(/keys/g, 'key')
       .split(/[^a-z]+/)
-      .find((w) => w in silhouettes || ['cape', 'earring', 'wheels', 'whirlwind', 'shadowbox', 'heel', 'bigstar', 'starpower', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
+      .find((w) => w in silhouettes || w in beeColors || ['cape', 'earring', 'wheels', 'whirlwind', 'shadowbox', 'heel', 'bigstar', 'starpower', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
     '';
   const key = ({ cape: 'back', earring: 'ear' } as Record<string, string>)[name] || name;
   const color = /wooden/i.test(label) ? 0xdb9154 : /grand|gold/i.test(label) ? brass : /fine|silver/i.test(label) ? ivory : mint;
@@ -101,18 +116,23 @@ export function icon(g: Graphics, label: string, x: number, y: number) {
     pearl(g, x + 4, y + 2, 4, brass);
     return;
   }
-  if (key === 'grape') {
+  if (key === 'grape' || key === 'hiveswarm') {
     for (const [u, v] of [
       [0, -4],
       [-4, 3],
       [4, 3],
     ])
-      pearl(g, x + u, y + v, 4, color);
+      pearl(g, x + u, y + v, 4, beeColors[key] ?? color);
     return;
   }
   if (silhouettes[key]) {
-    g.poly(silhouettes[key].map((p, i) => p + (i % 2 ? y : x))).fill(color);
-    if (['buckle', 'combs', 'door', 'patch', 'chest'].includes(key)) g.circle(x, y, 3).fill(pool);
+    g.poly(silhouettes[key].map((p, i) => p + (i % 2 ? y : x))).fill(beeColors[key] ?? color);
+    if (['buckle', 'combs', 'door', 'patch', 'chest', 'vigilant'].includes(key)) g.circle(x, y, 3).fill(pool);
+    if (key === 'honeynet') for (const dx of [-3, 2]) {
+      g.moveTo(x + dx - 2, y - 3).lineTo(x + dx + 2, y + 5)
+        .moveTo(x + dx + 2, y - 3).lineTo(x + dx - 2, y + 5).stroke({ width: 1, color: pool });
+    }
+    if (key === 'growinghive') g.moveTo(x - 3, y).lineTo(x + 3, y).moveTo(x, y - 3).lineTo(x, y + 3).stroke({ width: 2, color: pool });
   } else {
     pearl(g, x, y, 7, key === 'shadow' ? 0xb780ff : color);
     if (key === 'wheels' || key === 'roll') g.circle(x, y, 3).fill(pool);

@@ -383,7 +383,13 @@ breakable it hits.
 Open `?test=showstopper` for this path alone or `?test=luchador` for both
 paths together. H refills heat and R resets the field.
 
-Both Beekeeper paths are still previews.
+**Beekeeper paths** use the same three tiers. Each row offers two skills per path.
+
+| Tier | Worker Bee | Soldier Bee |
+| --- | --- | --- |
+| 1 | **Bee Lift** boosts jump height and slows descent while carrying a bee. **Protect the Queen** sends a nearby posted bee to absorb a monster hit and return. | **Bee Venom** poisons stung monsters for three seconds. **Dive Bomb** adds a shockwave on swoop landing. |
+| 2 | **Honey Net** halves monster movement along an entire platform patrolled by two bees. **Growing the Hive** adds a fourth bee. | **Royal Jelly** restores up to 30 HP once per deployment after four seconds without damage. **Hive Swarm** sends two temporary flankers out and back on the first direct monster hit of each throw or swoop. |
+| 3 | **Mobile Hive** moves the hive to the keeper with S inside the original ring. Down + S recalls bees and S beside the hive packs it up. **Vigilant Bees** increases both ring radii by 35%. | **Bumble Strike** stings each monster once per manually recalled bee. **For the Hive!** delivers a final sting to the nearest monster when a bee goes down. |
 
 ## Art
 

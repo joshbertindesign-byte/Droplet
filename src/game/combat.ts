@@ -148,7 +148,7 @@ export function explode(w: World, x: number, y: number, skip: number) {
     if (Math.hypot(o.x - x, o.y - 25 - y) > (o.kind === 'player' ? R * 0.8 : R)) continue;
     const dir = sign(o.x - x) || 1;
     if (o.kind === 'player') {
-      hurtPlayer(w, o, 18, dir, 380, 400, 0.35);
+      hurtPlayer(w, o, 18, dir, 380, 400, 0.35, true);
       continue;
     }
     if (o.flags.hittable) strike(w, o, pct(o, 0.35), 0xffe680, 22);
@@ -261,6 +261,14 @@ export function collisions(w: World, dt: number) {
     if (e.data.starThrow && (e.impact > 0 || e.wallHit > 0 || e.data.ringOut?.rope)) throwImpact(w, e);
     if (e.flying <= 0 && e.data.starThrow) delete e.data.starThrow;
     if (e.data.burn && e.hp > 0) tickBurn(w, e);
+    const venom = e.data.venom;
+    if (venom && e.hp > 0) {
+      if (venom.next <= venom.until + 1e-8 && e.age + 1e-8 >= venom.next) {
+        strike(w, e, pct(e, 0.025), 0x9cdb68, 14, venom.by, true);
+        venom.next++;
+      }
+      if (e.age + 1e-8 >= venom.until) delete e.data.venom;
+    }
     if (e.kind === 'slamRock') {
       const holder = w.get(e.heldBy);
       // Let an already committed pile drive reach the ground.
@@ -299,7 +307,7 @@ export function collisions(w: World, dt: number) {
           // A release overlaps the thrower briefly. Only an incoming monster
           // can hurt them, including a throw banked back off a wall.
           if (!hit || e.vx * hit.nx + e.vy * hit.ny <= REBOUND.minSpeed) continue;
-          hurtPlayer(w, p, 14, sign(hit.nx) || sign(e.vx) || 1, 380, 320, 0.35);
+          hurtPlayer(w, p, 14, sign(hit.nx) || sign(e.vx) || 1, 380, 320, 0.35, true);
         }
       }
       const eb = box(e);

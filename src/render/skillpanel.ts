@@ -150,8 +150,7 @@ export class SkillPanel {
     const points = pointsLeft(p);
     this.text(`${points} skill point${points === 1 ? '' : 's'}`, ox + pw - 38, oy + 46, 13, 0xffd84a, 1);
     const paths = this.paths(p);
-    const preview = paths.every(path => path.skills.every(s => !s.real));
-    this.text(preview ? 'Beekeeper skills are in development. Earned points stay available.' : 'Learn either skill in a tier to open the next pair.', ox + 42, oy + 76, 12, 0xead2ae, 0);
+    this.text('Learn either skill in a tier to open the next pair.', ox + 42, oy + 76, 12, 0xead2ae, 0);
     const colW = pw / paths.length;
     const top = oy + 96;
     const nodeW = 110;

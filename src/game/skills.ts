@@ -19,15 +19,6 @@ export interface SkillPath {
   skills: Skill[];
 }
 
-function placeholderPath(cls: string, letter: string): SkillPath {
-  const skills = Array.from({ length: 6 }, (_, i) => ({
-    id: `${cls}.${letter}${i + 1}`, name: `Skill ${letter}${i + 1}`,
-    desc: 'This skill is in development. Your points stay available.',
-    ranks: 1, row: Math.floor(i / 2), col: i % 2,
-  }));
-  return { id: `${cls}.${letter}`, name: `Path ${letter}`, skills };
-}
-
 export const SKILL_TREES: Record<string, [SkillPath, SkillPath]> = {
   lucha: [
     {
@@ -99,7 +90,42 @@ export const SKILL_TREES: Record<string, [SkillPath, SkillPath]> = {
       ],
     },
   ],
-  bee: [placeholderPath('bee', 'A'), placeholderPath('bee', 'B')],
+  bee: [
+    {
+      id: 'bee.worker', name: 'Worker Bee',
+      skills: [
+        { id: 'beelift', name: 'Bee Lift', ranks: 1, row: 0, col: 0, real: true,
+          desc: 'Carry a bee to jump 50% higher and glide on the way down. Release it to drop.' },
+        { id: 'queen', name: 'Protect the Queen', ranks: 1, row: 0, col: 1, real: true,
+          desc: 'A posted bee within 140 pixels intercepts a monster hit, takes its damage and returns to its post.' },
+        { id: 'honeynet', name: 'Honey Net', ranks: 1, row: 1, col: 0, real: true,
+          desc: 'Two bees patrolling one platform stretch a honey net. Monsters on its entire length move at half speed.' },
+        { id: 'growinghive', name: 'Growing the Hive', ranks: 1, row: 1, col: 1, real: true,
+          desc: 'Deploy a fourth bee. It has its own health and recovery time.' },
+        { id: 'mobilehive', name: 'Mobile Hive', ranks: 1, row: 2, col: 0, real: true,
+          desc: 'Inside the original ring, S moves the hive to you. Down + S recalls bees. S beside the hive packs it up.' },
+        { id: 'vigilant', name: 'Vigilant Bees', ranks: 1, row: 2, col: 1, real: true,
+          desc: 'Extend the reach of your hive ring by 35% in every direction.' },
+      ],
+    },
+    {
+      id: 'bee.soldier', name: 'Soldier Bee',
+      skills: [
+        { id: 'venom', name: 'Bee Venom', ranks: 1, row: 0, col: 0, real: true,
+          desc: 'Stings poison monsters for 3 seconds. Another sting refreshes the duration.' },
+        { id: 'divebomb', name: 'Dive Bomb', ranks: 1, row: 0, col: 1, real: true,
+          desc: 'A swooping bee releases a shockwave where it lands, hitting nearby monsters and lifting them into the air.' },
+        { id: 'jelly', name: 'Royal Jelly', ranks: 1, row: 1, col: 0, real: true,
+          desc: 'Once per deployment, a wounded bee heals 30 HP after 4 seconds without taking damage.' },
+        { id: 'hiveswarm', name: 'Hive Swarm', ranks: 1, row: 1, col: 1, real: true,
+          desc: 'The first monster hit by a thrown or swooping bee splits it into three. Two flankers sting along their paths and rejoin.' },
+        { id: 'bumble', name: 'Bumble Strike', ranks: 1, row: 2, col: 0, real: true,
+          desc: 'Bees you manually recall sting every monster they cross once on their flight back.' },
+        { id: 'forthehive', name: 'For the Hive!', ranks: 1, row: 2, col: 1, real: true,
+          desc: 'A downed bee delivers a final sting to the nearest monster within 100 pixels for 35% of its max health before recovering.' },
+      ],
+    },
+  ],
 };
 
 export const ranks = (p: Entity): Record<string, number> => (p.data.skills ??= {});

@@ -1,3 +1,4 @@
+import { swarmBehavior } from './beeSkills';
 import { altarBehavior, altarPrompt, altarUse, batBehavior, bossBehavior, bossDefeated, makeAltar, makeBat, maybeDropToken, rockBehavior, summonMatriarch } from './altar';
 import { beeBehavior, beekeeper, hiveBehavior, packHive } from './beekeeper';
 import { collisions } from './combat';
@@ -42,7 +43,7 @@ export const classes: Feature = {
   name: 'classes',
   classes: { lucha: luchador, pirate, bee: beekeeper },
   awake: ['slamRock', 'powerStar', 'shadowThrow'],
-  behaviors: { powerStar, shadowThrow, ball: ballBehavior, hive: hiveBehavior, bee: beeBehavior },
+  behaviors: { powerStar, shadowThrow, ball: ballBehavior, hive: hiveBehavior, bee: beeBehavior, swarmBee: swarmBehavior },
   // Going through a door: let go of a grabbed monster, and pack the hive up.
   onTravel: [(w, p) => dropHeld(w, p, 0.4), (w, p) => w.get(p.data.hive) && packHive(w, p, 'hive packed up')],
 };

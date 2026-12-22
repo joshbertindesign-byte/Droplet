@@ -1,3 +1,4 @@
+import { honeySpeed } from './beeSkills';
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import { TS } from '../sim/tiles';
@@ -167,6 +168,7 @@ export const bossBehavior: Behavior = {
     }
     const d = m.data;
     const A = d.arena;
+    dt *= honeySpeed(w, m);
     const fy = A.fy;
     const hy = fy - 230;
     const p = target(w, m);
@@ -250,7 +252,7 @@ export const bossBehavior: Behavior = {
           for (const q of players(w))
             if (q.data.inv <= 0 && Math.abs(q.x - m.x) < 64 && Math.abs(q.y - 20 - (m.y - 50)) < 72) {
               d.hitP = true;
-              hurtPlayer(w, q, 26, sign(q.x - m.x) || 1, 460, 380, 0.4);
+              hurtPlayer(w, q, 26, sign(q.x - m.x) || 1, 460, 380, 0.4, true);
             }
         if (d.bt <= 0 || m.x < A.x0 || m.x > A.x1) {
           m.x = clamp(m.x, A.x0, A.x1);
@@ -302,7 +304,7 @@ export const rockBehavior: Behavior = {
     let hit = false;
     for (const p of players(w))
       if (p.data.inv <= 0 && Math.abs(p.x - r.x) < 34 && r.y > p.y - 50 && r.y - 24 < p.y) {
-        hurtPlayer(w, p, 21, sign(p.x - r.x) || 1, 300, 300, 0.35);
+        hurtPlayer(w, p, 21, sign(p.x - r.x) || 1, 300, 300, 0.35, true);
         hit = true;
       }
     for (const m of w.near(r.x - 100, r.y - 80, r.x + 100, r.y + 120)) {
@@ -374,6 +376,7 @@ export const batBehavior: Behavior = {
       d.state = 'rise';
       return;
     }
+    dt *= honeySpeed(w, m);
     m.onGround = false;
     const p = players(w).sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0];
     if (d.state === 'hang') {
@@ -401,7 +404,7 @@ export const batBehavior: Behavior = {
       for (const q of players(w))
         if (q.data.inv <= 0 && Math.abs(m.x - q.x) < 26 * m.size + 4 && Math.abs(m.y - q.y) < 44) {
           d.state = 'rise';
-          hurtPlayer(w, q, Math.round(w.rng.range(9, 14)), sign(q.x - m.x) || 1, 300, 360, 0.3);
+          hurtPlayer(w, q, Math.round(w.rng.range(9, 14)), sign(q.x - m.x) || 1, 300, 360, 0.3, true);
         }
     } else {
       const ax = d.roostX - m.x;

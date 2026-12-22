@@ -5,7 +5,7 @@ import type { Entity } from '../sim/entity';
 import type { TileMap } from '../sim/tiles';
 import type { World } from '../sim/world';
 import { rockLanding } from '../game/altar';
-import { beesOf, HIVE_LEAVE, HIVE_RX, HIVE_RY, hiveOf, inRing, keeperTarget, setSpot } from '../game/beekeeper';
+import { beesOf, HIVE_LEAVE, HIVE_RX, HIVE_RY, hiveOf, inRing, keeperTarget, ringScale, ringX, ringY, setSpot } from '../game/beekeeper';
 import { aimAngle, ballSpec, CHARGE_MAX, predictBall, shotMode } from '../game/pirate';
 import { ART, OUTLINE, SC, type Art } from './art';
 
@@ -239,6 +239,7 @@ export const VIEWS: Record<string, ViewFactory> = {
   crate: () => new CrateView(),
   ball: () => new BallView(),
   bee: () => new BeeView(),
+  swarmBee: () => new BeeView(),
   hive: (_e, c) => new HiveView(c.w),
   burrow: (_e, c) => new BurrowView(c.w, c.me),
   sack: () => new SackView(),
@@ -489,7 +490,8 @@ export class BeeView implements View {
     wg.ellipse(-8, -24, 20, f).fill({ color: 0xe9f0ff, alpha: 0.8 }).stroke({ width: 2, color: DARK });
     wg.ellipse(10, -24, 17, f * 0.85).fill({ color: 0xe9f0ff, alpha: 0.8 }).stroke({ width: 2, color: DARK });
     const bar = this.bar.clear();
-    if (d.mode !== 'home' && !b.heldBy) {
+    if (d.jellyReady) bar.circle(x + 29, y - 65, 4).fill(0xffc345).stroke({ width: 1, color: DARK });
+    if (b.kind !== 'swarmBee' && d.mode !== 'home' && !b.heldBy) {
       bar.rect(x - 26, y - 64, 52, 7).fill(DARK);
       bar.rect(x - 24, y - 62, 48 * Math.max(0, d.hp / 100), 3).fill(d.hp > 35 ? YELLOW : BAD);
     }
@@ -522,16 +524,27 @@ export class HiveView implements View {
     this.hive.position.set(x, y);
     const away = h.data.away as number;
     const r = this.ring.clear();
-    r.ellipse(x, y, HIVE_RX, HIVE_RY).fill({ color: YELLOW, alpha: 0.05 });
-    dashedEllipse(r, x, y, HIVE_RX, HIVE_RY, 8);
+    const rx = HIVE_RX * (h.data.range ?? 1), ry = HIVE_RY * (h.data.range ?? 1);
+    r.ellipse(ringX(h), ringY(h), rx, ry).fill({ color: YELLOW, alpha: 0.05 });
+    dashedEllipse(r, ringX(h), ringY(h), rx, ry, 8);
     r.stroke({ width: 2, color: YELLOW, alpha: away > 0 ? 0.55 + 0.35 * Math.sin(T * 14) : 0.28 });
 
     const p = this.w.get(h.data.owner);
+    for (const net of (h.data.nets ?? []) as import('../game/beeSkills').HoneyNet[]) {
+      const { platform, left, right } = net;
+      const y = platform.y - 24;
+      r.moveTo(platform.x, platform.y - 2).lineTo(platform.x + platform.w, platform.y - 2)
+        .stroke({ width: 4, color: 0xffab32, alpha: 0.72 });
+      for (const offset of [0, 7]) {
+        r.moveTo(left, y + offset).quadraticCurveTo((left + right) / 2, y + 20 - offset, right, y + offset)
+          .stroke({ width: 2.5, color: 0xffc44c, alpha: 0.85 });
+      }
+    }
     const pg = this.pips.clear();
     if (p) {
       const out = new Set(beesOf(this.w, p).map((b) => b.data.slot));
       (p.data.slots as { down: number }[]).forEach((s, i) => {
-        pg.circle(x - 12 + i * 12, y - 72, 4).fill(!out.has(i) && s.down <= 0 ? YELLOW : 0x5a5f78).stroke({ width: 1.5, color: DARK });
+        pg.circle(x + (i - (p.data.slots.length - 1) / 2) * 12, y - 72, 4).fill(!out.has(i) && s.down <= 0 ? YELLOW : 0x5a5f78).stroke({ width: 1.5, color: DARK });
       });
     }
     const wg = this.warn.clear();
@@ -578,7 +591,7 @@ export class KeeperView implements View {
     const t = keeperTarget(this.w, p);
     const hive = hiveOf(this.w, p);
     if (t.act === 'hive' && p.ground) {
-      dashedEllipse(g, t.hiveX, p.ground.y, HIVE_RX, HIVE_RY, 5);
+      dashedEllipse(g, t.hiveX, p.ground.y, HIVE_RX * ringScale(p), HIVE_RY * ringScale(p), 5);
       g.stroke({ width: 2, color: YELLOW, alpha: 0.45 });
     }
     if (t.act === 'grab') {

@@ -73,6 +73,7 @@ export function hideModelArt(kind: string, v: any) {
     case 'zombie': return hide((v.base ?? v).inner, v.arms);
     case 'golem': return hide(v.outer);
     case 'boss':
+    case 'swarmBee':
     case 'bee': return hide(v.body);
     case 'bank': return hide(v.spot?.children?.[0]);
     case 'door': return hide(v.g, v.glow);
@@ -668,7 +669,7 @@ class BeeView3D extends RigView {
   }
   sync(e: Entity, v: any, x: number, y: number, T: number, dt: number) {
     const d = e.data;
-    this.obj.visible = d.mode !== 'home';
+    this.obj.visible = d.mode !== 'home' || !!d.returnHits;
     this.obj.position.set(x, -v.body.y, e.heldBy ? 450 : 70);
     const r = this.rig;
     const moving = Math.hypot(e.vx, e.vy) > 30;
@@ -676,7 +677,7 @@ class BeeView3D extends RigView {
     // first, stinger behind), points along its flight, holds its dive pose and
     // jabs (Sting) each time it hits something. It never tumbles like a thrown
     // body. Settled again, it returns to a three-quarter view.
-    const attacking = !e.heldBy && (d.mode === 'thrown' || d.mode === 'swoop');
+    const attacking = !e.heldBy && (d.mode === 'thrown' || d.mode === 'swoop' || d.mode === 'guard' || (d.mode === 'home' && !!d.returnHits));
     let face = d.dir || e.face || 1;
     let target = 0;
     if (attacking) {
@@ -695,13 +696,14 @@ class BeeView3D extends RigView {
     const ease = Math.min(1, dt * 18);
     this.angle += (target - this.angle) * ease;
     this.inner.rotation.y += ((attacking ? BEE_PROFILE : BEE_REST) - this.inner.rotation.y) * ease;
-    this.obj.scale.set(face, 1, 1);
+    const scale = e.kind === 'swarmBee' ? 0.72 : 1;
+    this.obj.scale.set(face * scale, scale, scale);
     this.obj.rotation.z = this.angle;
     r.glow(flashing(e) ? 0xffffff : 0);
     super.sync(e, v, x, y, T, dt);
   }
 }
-VIEWS3D.bee = () => new BeeView3D();
+VIEWS3D.swarmBee = VIEWS3D.bee = () => new BeeView3D();
 
 // ---------------------------------------------------------------- props and still models
 
@@ -1232,7 +1234,7 @@ NEEDS3D.zombie = (e) => [zombieModel(e)];
 NEEDS3D.golem = (e) => [e.size > 1 ? 'quarry' : 'golem'];
 NEEDS3D.bat = (e) => [e.data.swift ? 'swift' : e.data.brood ? 'brood' : 'bat'];
 NEEDS3D.boss = () => ['boss', 'boulder'];
-NEEDS3D.bee = () => ['bee'];
+NEEDS3D.swarmBee = NEEDS3D.bee = () => ['bee'];
 NEEDS3D.hive = () => ['hive'];
 NEEDS3D.shield = () => ['shield'];
 NEEDS3D.ball = (e) => [ballModel(e)];

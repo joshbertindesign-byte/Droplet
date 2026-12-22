@@ -10,7 +10,7 @@ const art = { lucha, pirate, bee };
 const descriptions = {
   lucha: 'Build heat with throws, then slam enemies into the ground.',
   pirate: 'Charge your cannon, aim your shots and ride cannonballs with a skill.',
-  bee: 'Place a hive and command your bees. Skill paths are in development.',
+  bee: 'Plant a hive, throw bees and command a swarm.',
 };
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, copy = '') {

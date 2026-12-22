@@ -1,3 +1,4 @@
+import { honeySpeed } from './beeSkills';
 import type { Entity } from '../sim/entity';
 import { sign } from '../sim/math';
 import type { Behavior, World } from '../sim/world';
@@ -64,6 +65,7 @@ export const zombieBehavior: Behavior = {
         d.st -= dt;
         if (d.st <= 0) d.state = 'walk';
       } else if (!(d.ai && MONSTER_AI[d.ai]?.(w, m, dt))) walk(w, m);
+      if (m.stun <= 0 && m.flying <= 0) m.vx *= honeySpeed(w, m);
     }
     w.move(m);
 
@@ -74,7 +76,7 @@ export const zombieBehavior: Behavior = {
         if (Math.abs(m.x - p.x) < 26 * m.size + 4 && Math.abs(m.y - p.y) < 44) {
           const lunge = d.state === 'lunge';
           const dmg = Math.round(lunge ? w.rng.range(18, 24) : w.rng.range(9, 14));
-          hurtPlayer(w, p, dmg, sign(p.x - m.x) || 1, lunge ? 380 : 300, lunge ? 420 : 360, 0.3);
+          hurtPlayer(w, p, dmg, sign(p.x - m.x) || 1, lunge ? 380 : 300, lunge ? 420 : 360, 0.3, true);
         }
       }
     if (m.y > w.map.height + 40) m.gone = true;

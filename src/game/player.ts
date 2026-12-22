@@ -31,7 +31,7 @@ export interface PlayerClass {
   /** Damage multiplier for things this player throws or blasts. */
   power(p: Entity): number;
   /** Absorb a hit before knockback and dropping held objects. */
-  absorbHit?(w: World, p: Entity, damage: number): boolean;
+  absorbHit?(w: World, p: Entity, damage: number, monsterAttack: boolean): boolean;
   onHurt(p: Entity): void;
   /** Called when something this player sent flying causes a collision (the luchador gains heat). */
   credit?(p: Entity, n: number): void;
@@ -118,12 +118,12 @@ export function credit(p: Entity, n: number) {
   classOf(p).credit?.(p, n);
 }
 
-export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: number, ky: number, lock: number) {
+export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: number, ky: number, lock: number, monsterAttack = false) {
   const d = p.data;
   if (d.dead > 0 || d.inv > 0) return;
   const cls = classOf(p);
   d.inv = 0.9;
-  if (cls.absorbHit?.(w, p, dmg)) return;
+  if (cls.absorbHit?.(w, p, dmg, monsterAttack)) return;
   dropHeld(w, p, 0.4);
   cls.onHurt(p);
   p.hp -= dmg;
@@ -208,7 +208,8 @@ export const playerBehavior: Behavior = {
         p.dropFrom = p.ground;
         d.buf.jump = 0;
       } else if (d.buf.jump > 0 && d.coyote > 0 && cls.canJump(p)) {
-        p.vy = -Math.sqrt(2 * GRAVITY * (carrying ? CARRY_JUMP + boost(p, 'jump') * 0.8 : JUMP_HEIGHT + boost(p, 'jump')));
+        const lift = d.cls === 'bee' && d.carry && hasSkill(p, 'beelift') ? 1.5 : 1;
+        p.vy = -Math.sqrt(2 * GRAVITY * (carrying ? CARRY_JUMP + boost(p, 'jump') * 0.8 : JUMP_HEIGHT * lift + boost(p, 'jump')));
         d.coyote = 0;
         d.buf.jump = 0;
         p.onGround = false;

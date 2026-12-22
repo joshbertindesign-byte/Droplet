@@ -1,3 +1,4 @@
+import { hurtBee } from './beeSkills';
 import type { NestBands } from '../content/types';
 import type { Entity } from '../sim/entity';
 import { sign } from '../sim/math';
@@ -457,8 +458,7 @@ export function defendBurrow(w: World, m: Entity): boolean {
   const q = w.get(b.data.plugId);
   if (!q) return true;
   if (q.kind === 'bee') {
-    q.data.hp -= 10;
-    q.data.flash = 0.15;
+    hurtBee(w, q, 10);
   } else if (!q.flags.noPush) {
     fling(q, (sign(q.x - m.x) || 1) * 280, -120, 0, 0);
     w.emit({ t: 'float', x: q.x, y: q.y - q.h - 10, text: 'shoved', color: 0xff9a8a, size: 13 });

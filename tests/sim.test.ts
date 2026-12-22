@@ -930,7 +930,7 @@ describe('skill trees', () => {
     for (const paths of Object.values(SKILL_TREES)) expect(paths).toHaveLength(2);
   });
 
-  it('earns one point per level, keeps points for preview paths and rejects foreign skills', () => {
+  it('earns one point per level, keeps unspent points and rejects foreign skills', () => {
     const w = flatWorld();
     const p = makePlayer(w, 100, 280, 'bee');
     expect(pointsLeft(p)).toBe(1);
@@ -941,7 +941,7 @@ describe('skill trees', () => {
   });
 
   it('allows either choice at each tier and protects later skills during refunds', () => {
-    for (const cls of ['lucha', 'pirate']) for (const path of SKILL_TREES[cls]) {
+    for (const cls of ['lucha', 'pirate', 'bee']) for (const path of SKILL_TREES[cls]) {
       for (let route = 0; route < 8; route++) {
         const w = flatWorld();
         const p = makePlayer(w, 100, 280, cls);
