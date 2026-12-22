@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="384" viewBox="0 0 256 128">
+<defs>
+ <linearGradient id="soil" x2=".35" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#aa814e"/><stop offset=".52" stop-color="#7b5540"/><stop offset="1" stop-color="#493937"/></linearGradient>
+ <linearGradient id="shell" x1="0" x2=".8" y2="1"><stop stop-color="#e5aa61"/><stop offset=".32" stop-color="#ba7441"/><stop offset=".74" stop-color="#985433"/><stop offset="1" stop-color="#653b32"/></linearGradient>
+ <linearGradient id="brass" x2=".7" y2="1"><stop stop-color="#ffe09a"/><stop offset=".32" stop-color="#c39145"/><stop offset=".59" stop-color="#a16a39"/><stop offset=".84" stop-color="#e8b762"/><stop offset="1" stop-color="#895735"/></linearGradient>
+ <linearGradient id="glaze" x2=".6" y2="1"><stop stop-color="#70ada2"/><stop offset=".46" stop-color="#367e7c"/><stop offset="1" stop-color="#214c52"/></linearGradient>
+</defs>
+<!-- Front elevation. The irregular outline is cut by the mesh. -->
+<rect width="256" height="128" fill="url(#soil)"/>
+<g transform="translate(76 6)" stroke-linejoin="round" stroke-linecap="round">
+ <!-- Wet soil, pebble faces, pale broken waterline and a fringe of moss. -->
+ <path fill="#956842" d="M-75 62 Q-65 31 -48 28 L-30 31 -40 49 -57 52Z M33 30 Q58 32 73 56 L58 51 45 52Z"/>
+ <path fill="#7a924e" d="M-74 52 Q-64 33 -47 26 Q-39 22 -28 29 L-34 36 -43 32 -47 38 -54 36 -58 42 -63 40Z M29 27 Q56 24 74 53 L61 45 57 46 51 39 44 41 39 35 31 37Z"/>
+ <path fill="#afaf68" d="M-65 39 Q-55 26 -40 27 L-46 30 -54 32Z M43 30 Q57 32 65 42 L52 36Z"/>
+ <path fill="none" stroke="#ba9471" stroke-width="1.5" d="M-69 61l9-3 6 1 7-2m88 1 8 1 9-3 7 2"/>
+ <path fill="#513c34" d="M-65 67l8-7 9 1 5 8z M42 69l5-8 13 2 5 8z"/>
+ <path fill="#a08361" d="M-65 66l8-6 8 1-5 4z M45 66l4-5 11 2-7 3z"/>
+ <!-- The two lobes and branching furrows of the walnut. -->
+ <path fill="url(#shell)" stroke="#694132" stroke-width="2.5" d="M-44 74 Q-49 55 -43 35 Q-40 21 -28 13 Q-18 4 -6 6 L0 2 6 5 Q25 3 37 21 Q49 38 45 65 L42 78Z"/>
+ <g fill="none" stroke="#80462e" stroke-width="3">
+ <path d="M-37 68q-5-13 0-19t2-14q0-8 8-11t7-10m-8 52q-7-8-2-17t1-14m8-11q1-9 9-12l5-4m5 20Q-7 21-2 15L0 5"/>
+ <path d="M13 10q-4 7 3 11t6 10m3-16q1 7 7 12t3 13q-2 5 3 10t2 12m-10-9q-4 7 3 14m-74-10q4-3 5-8"/>
+ </g>
+ <g fill="none" stroke="#e3ab68" stroke-width="1.7">
+ <path d="M-39 63q-3-10 1-16m2-9q-2-9 6-12m7-7 3-6m6 5 7-6m3 13q-3-5 0-10m19-3q-2 4 3 8m10 0 6 7m2 7q-3 7 1 12"/>
+ </g>
+ <!-- Recessed ceramic door and its brass lip. -->
+ <ellipse cy="48" rx="29" ry="25" fill="#53382e"/>
+ <ellipse cy="47" rx="27" ry="24" fill="url(#brass)" stroke="#714c34" stroke-width="1"/>
+ <ellipse cy="47" rx="22.4" ry="19.3" fill="url(#glaze)" stroke="#594735" stroke-width="1.8"/>
+ <path d="M-24 41q4-14 17-16m14 43q12-3 16-13" fill="none" stroke="#ffe0a0" stroke-width="1.4"/>
+ <path d="M-18 44q2-9 9-12m12 32q10-1 14-9" fill="none" stroke="#93c3ae" stroke-width="1" opacity=".72"/>
+ <!-- Deposit slot with a worn projecting sill. -->
+ <path d="M-16 36.5q15-2 32 0l-1 7q-15 2-30 0z" fill="#473b2f" stroke="#d5a04e" stroke-width="1.7"/>
+ <path d="M-13 39q13-1.4 26 0" stroke="#252e2d" fill="none" stroke-width="2"/>
+ <path d="M-15 44q15 1.5 30-.3" stroke="#ffda8b" fill="none" stroke-width="1.5"/>
+ <!-- Shield-shaped escutcheon with an oversized dark keyhole. -->
+ <path d="M-8 50q8-5 16 0l-1 9-7 5-7-5z" fill="url(#brass)" stroke="#604531" stroke-width="1.6"/>
+ <path d="M-6 51q6-3 11-1" fill="none" stroke="#ffe6ad" stroke-width="1.1"/>
+ <circle cy="53.8" r="2.9" fill="#303634"/><path d="M-1.5 55h3l1 5h-5z" fill="#303634"/>
+ <g fill="#674e35" stroke="#f3cc82" stroke-width=".65"><circle cx="-24" cy="47" r="1.5"/><circle cx="24" cy="47" r="1.5"/><circle cy="25.5" r="1.4"/><circle cy="68.3" r="1.4"/></g>
+</g>
+<!-- Side UV island: walnut growth channels wrap back from the face. -->
+<rect x="156" width="100" height="128" fill="url(#shell)"/>
+<g fill="none" stroke-linecap="round">
+ <path d="M156 13q20 10 39 0t61-3m-99 20q18-8 30-2t30 2 39 4m-99 14q14 6 26 0t33-3 40-3m-99 23q18-6 35 1t35-2 29-3m-99 24q19-9 34-2t22 0 43-5m-99 24q21-4 30 1t34-2 35 0" stroke="#925534" stroke-width="3"/>
+ <path d="M159 10q20 9 35 1m-33 17q16-6 26-2m9 22 15-3m-49 18q13-3 25 1m31-1 16-3m-73 24q15-6 28-1m17 20 16-3" stroke="#dca467" stroke-width="1.5"/>
+</g>
+</svg>

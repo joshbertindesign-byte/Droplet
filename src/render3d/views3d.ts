@@ -615,6 +615,13 @@ VIEWS3D.bee = () => new BeeView3D();
 
 // ---------------------------------------------------------------- props and still models
 
+const fixtureLibrary = new Map([
+  ['tower', 'Reed.lookout'],
+  ['flag', 'Reed.lookout'],
+  ['lamp', 'Sprig.sprig'],
+  ['sign', 'Sprig.sprig'],
+  ['post', 'Sprig.sprig'],
+]);
 const protos = new Map<string, Object3D>();
 /** A copy of a prop GLB (cannon, ball, hive, shield, boulder) or a Watershed model by name. */
 export function prop(name: string): Object3D {
@@ -622,7 +629,14 @@ export function prop(name: string): Object3D {
   if (!p) {
     // A model file that hasn't arrived: the view should have waited (NEEDS3D).
     if (!MODELS[name] && isModelFile(name)) throw new Error(`model "${name}" isn't loaded yet`);
-    p = name.startsWith('Estuary') ? estuaryPiece(name.split(':')[1], name.startsWith('Estuary2')) : (MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name)));
+    const library = fixtureLibrary.get(name);
+    if (library) {
+      p = MODELS[library].scene.getObjectByName(name)!;
+    } else if (name.startsWith('Estuary')) {
+      p = estuaryPiece(name.split(':')[1], name.startsWith('Estuary2'));
+    } else {
+      p = MODELS[name]?.scene ?? (town.includes(name) ? village(name) : build(name));
+    }
     protos.set(name, p);
   }
   const c = p.clone(true);
@@ -823,7 +837,7 @@ class TreeView implements View3D {
  * three boards, so the two places to the right share the top arrow.
  */
 const MODEL_TEXT: Record<string, { x: number; y: number; size: number; w: number }[]> = {
-  sign: [{ x: 0, y: -69, size: 17, w: 132 }],
+  sign: [{ x: 0, y: -69, size: 17, w: 124 }],
   post: [
     { x: 8, y: -82, size: 9, w: 120 },
     { x: 8, y: -72, size: 9, w: 120 },
@@ -846,6 +860,10 @@ function writeOnModel(v: any, model: string) {
   });
 }
 
+function campTent(color: string) {
+  return color === '#81b29a' ? 'Husk.cool' : 'Husk.warm';
+}
+
 const decorStill = still((e, v, x, y, T) => {
   const d = e.data;
   if (!town.includes(d.t)) return undefined;
@@ -853,16 +871,20 @@ const decorStill = still((e, v, x, y, T) => {
   let sy = 1;
   let angle = 0;
   const scale = d.s ?? 1;
-  if (name === 'tent' && d.col === '#81b29a') name = 'tent2';
+  if (name === 'tent') return { name: campTent(d.col), x, y, scale, layer: layerOf(e) };
   if (name === 'fire') sy = 1 + 0.1 * Math.sin(T * 14);
   if (name === 'flag') angle = 0.035 * Math.sin(T * 3);
+  if (fixtureLibrary.has(name)) {
+    writeOnModel(v, name);
+    return { name, x, y, scale, angle, layer: layerOf(e) };
+  }
   const model = name === 'fountain' ? 'Brook.fountain' : villageName(name);
   if (model.startsWith('Estuary')) writeOnModel(v, name);
   return { name: model, x, y, scale: name === 'fountain' ? 1.18 : scale, sy, angle, layer: layerOf(e) };
 });
 VIEWS3D.decor = (e, ctx) => planting(e) ? new PlantView(planting(e)!) : (e.data.t === 'tree' ? new TreeView(e) : decorStill(e, ctx));
 VIEWS3D.bank = still((e, _v, x, y) => {
-  return { name: villageName('bank'), x, y, layer: layerOf(e) };
+  return { name: 'Walnut.vault', x, y, layer: layerOf(e) };
 });
 VIEWS3D.bench = still((e, _v, x, y) => {
   return { name: 'Brook.bench', x, y, layer: layerOf(e) };
@@ -1102,8 +1124,18 @@ NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 NEEDS3D.chest = (e) => ['chest0', 'chest1', 'chest2'].slice(0, (e.data.tier ?? 0) + 1);
 // A tree waits for its species' middle detail (small); the other levels follow as wanted.
 // Cave spires and crystal clusters are model files (Tributary); the rest of the decor is the village's.
+NEEDS3D.bank = () => ['Walnut.vault'];
 NEEDS3D.bench = () => ['Brook.bench'];
-NEEDS3D.decor = (e) => e.data.t === 'fountain' ? ['Brook.fountain'] : planting(e) ? LEAF_FILES : (e.data.t === 'tree' ? [groveFile(speciesFor(e.x * 0.37 + e.y), 1)] : e.data.t === 'stal' || e.data.t === 'cryst' ? [e.data.t] : []);
+NEEDS3D.decor = (e) => {
+  const { t, col } = e.data;
+  const library = fixtureLibrary.get(t);
+  if (library) return [library];
+  if (t === 'tent') return [campTent(col)];
+  if (t === 'fountain') return ['Brook.fountain'];
+  if (planting(e)) return LEAF_FILES;
+  if (t === 'tree') return [groveFile(speciesFor(e.x * 0.37 + e.y), 1)];
+  return t === 'stal' || t === 'cryst' ? [t] : [];
+};
 // Keys, item drops and relics (Tributary); ingredient pickups and the altar token (Eddy); crates and sacks (Slip).
 NEEDS3D.key = (e) => ['key' + (e.data.tier ?? 0)];
 NEEDS3D.item = (e) => [e.data.item?.type ?? 'equipment'];
