@@ -18,7 +18,7 @@ import meadHive from '../../assets/Mead/hive.glb?url';
  *   boulder, ingredient pickups, altar token; not its fallen droplet: every
  *   monster keeps its own model as a corpse), Shoal (bee,
  *   bats, brute), Tarn (the shared player body, Elder's kit, skull zombies,
- *   knight and shield, both golems), Mantle (the Bat Matriarch) and Mead
+ *   both golems), Stag (beetle and bark shield), Mantle (the Bat Matriarch) and Mead
  *   (the keeper's hive);
  * - Headgear: the class hats and mask, worn on that body (equipment.ts).
  *   (SourceDrop is the body's authoring copy: Tarn's player.glb, which adds
@@ -30,9 +30,9 @@ import meadHive from '../../assets/Mead/hive.glb?url';
  * Models are loaded once; views clone them (rigs with SkeletonUtils.clone).
  */
 // The players' old class rigs are replaced by the shared body (Tarn) and its equipment; the old
-// props by Eddy (ball, boulder), Slip (cannon) and Mead (hive); the old shield by Tarn's.
+// props by Eddy (ball, boulder), Slip (cannon) and Mead (hive); the old shield by Stag's.
 const ORIGINAL = import.meta.glob(['../../assets/droplet-motion/Props/*.glb', '!../../assets/droplet-motion/Props/{shield,ball,boulder,cannon,hive}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-// The revised creatures are all replaced by Shoal, Tarn, Eddy and Mantle, and the shield by Tarn's.
+// The revised creatures are all replaced by Shoal, Tarn, Eddy and Mantle, and the shield by Stag's.
 // The Watershed Rainwood is replaced by the Grove kit's trees (render3d/grove.ts).
 const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.glb', '!../../assets/droplet-models/Props/shield.glb', '!../../assets/droplet-models/World/Rainwood.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /**
@@ -46,7 +46,7 @@ const REVISED = import.meta.glob(['../../assets/droplet-models/{Props,World}/*.g
  */
 const KIT = import.meta.glob(['../../assets/Bramble/Bramble.glb', '../../assets/Copse/Copse.glb', '../../assets/Sprig/sprig.glb', '../../assets/Reed/lookout.glb', '../../assets/Walnut/vault.glb', '../../assets/Husk/{warm,cool}.glb', '../../assets/Brook/{fountain,bench}.glb', '../../assets/{Hollow,Briar,Grove}/*.glb', '../../assets/Estuary/Estuary_LOD{0,1}.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** Kits whose files replace models by plain name (Tributary's hive is left out: the Mead kit owns the hive). */
-const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn}/*.glb', '!../../assets/Tributary/hive.glb', '!../../assets/Eddy/corpse.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const REPLACING = import.meta.glob(['../../assets/{Tributary,Slip,Eddy,Shoal,Tarn,Stag}/*.glb', '!../../assets/Tarn/{shieldbearer,shield}.glb', '!../../assets/Tributary/hive.glb', '!../../assets/Eddy/corpse.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** The Regalia kit's class hats, five levels each, as 'hat.pirate1' ... 'hat.lucha5' (they replace the Headgear kit's three, which are its level 3 designs). */
 const HEADGEAR = import.meta.glob('../../assets/Regalia/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const nameOf = (path: string) => path.split('/').pop()!.replace('.glb', '');

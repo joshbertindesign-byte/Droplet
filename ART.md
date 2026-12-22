@@ -71,7 +71,8 @@ Every droplet (the three classes, the adventurers and Elder Drip) is the same bo
 
 - **Eddy**: a model per shot (`ballModel`: grape, spiked, hot, shadow, plain, in that order; the glow and the shadow's fade stay effects on top), the boulder, the three ingredient pickups, and the altar token. (Its fallen droplet isn't used: every monster keeps its own model as a corpse, below.)
 - **Shoal**: bee (rests at a three-quarter turn, 0.99, turning to 1.28 to attack: the kit's patch), bats, swift and brood bats, brute.
-- **Tarn**: skull zombies, the crowned big skull, the Kite Knight and its shield, the Stone and Quarry golems (Strata), the shared player body and Elder's kit.
+- **Stag**: the shieldbearer beetle and its bark sheet, using Tarn’s animation tracks. Only the head and abdomen are solid. Painted cutouts form the appendages and the bowed bark sheet.
+- **Tarn**: skull zombies, the crowned big skull, the Stone and Quarry golems (Strata), the shared player body and Elder's kit.
 - **Mantle**: the Bat Matriarch.
 - **Tributary**: wood, silver and gold keys, the three item drops, the three relics (Echo Crystal, Dripstone Heart, Roost Feather), and cave spires: `stal` hangs from ceilings, `stalagmite` and `cryst` stand in the cave's rows (asked for on entering a cave; the built-in ones stand in until they arrive). Its hive is left out: the Mead kit owns the hive.
 - **Slip**: crate, sack and the pirate's cannon.
@@ -112,8 +113,8 @@ Simulation timing is the authority: clips follow what the sim is doing and never
 - **Golems:** Hop, Down, WindUp, Slam, Walk, Idle.
 - **Bats:** Held, Thrown, Hang, Unfold then Swoop, Rise, Hover. **Matriarch:** Down, Summon, WindUp, Swoop, CarryRock (with the boulder), DropRock, Hover. **Bees:** Held, Thrown, Swoop, Patrol, Still, Hover.
 - **Bees attack, they don't tumble:** thrown, tossed or swooping, a bee turns side-on (1.28), points along its flight path, holds its Swoop pose and plays Sting on each hit; settled, it rests at a three-quarter turn (0.99).
-- **Ground monsters:** zombies and big zombies are bouncing skulls, the shieldbearer a Kite Knight, all turned 0.49 toward their side and mirrored by facing; the brute (Rainjaw) is 1.5 and turned 0.67. The wisp, plume and cape are fixed double-sided sheets (Tarn). Golems are articulated rock with loose fists, at entity size (the Quarry Golem above size 1).
-- **The knight's shield** is its own model: planted (33 up, turned 0.87), carried (40 up, turned 1.08, tipped -0.165), flat (6 up, lying down), and spinning around its centre when held or thrown. Plant stretches to fit the 0.35 s warning (0.9 s when turning round).
+- **Ground monsters:** zombies and big zombies are bouncing skulls, the shieldbearer a stag beetle, all turned 0.49 toward their side and mirrored by facing; the brute (Rainjaw) is 1.5 and turned 0.67. The wisp is a fixed double-sided sheet (Tarn). Golems are articulated rock with loose fists, at entity size (the Quarry Golem above size 1).
+- **The beetle's bark shield** is its own model: planted (33 up, turned 0.87), carried (40 up, turned 1.08, tipped -0.165), flat (6 up, lying down), and spinning around its centre when held or thrown. Plant stretches to fit the 0.35 s warning (0.9 s when turning round).
 - **Chests and barrels** are drawn larger (chests 1.35×, barrels 1.15×) so they don't read as flat sprites. Chests turn on one axis to show a side (alternating by entity); barrels are tipped to show their tops and slowly sway back and forth through 90° (`PROP_LOOK` in views3d.ts). Collision is unchanged.
 - **Chests:** wood, silver and gold models; a cracked chest swaps down a tier, and an opened chest plays its lid opening (Open, 0.38 s) after the entity is gone.
 - **Props:** the cannon follows the 2D cannon's aim and recoil; balls scale with radius and spin, each shot type its own model, glowing red when hot, faded when shadow.

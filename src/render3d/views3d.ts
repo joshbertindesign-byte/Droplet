@@ -361,8 +361,8 @@ const CORPSE_FADE = 4;
  * How the rigid ground monsters stand (per the models guide): turned `yaw`
  * toward their side (mirrored when facing left), at a fixed scale or the
  * entity's size, with no procedural squash. Parts marked billboard are turned
- * back to face the camera (the current models have none: their wisp, plume and
- * cape are fixed double-sided sheets). Models not listed follow the 2D view's
+ * back to face the camera (the current models have none: the skull wisp is
+ * a fixed double-sided sheet). Models not listed follow the 2D view's
  * size, squash and lean.
  *
  * Corpses: every monster keeps its own model when it dies, with one standard
@@ -1037,7 +1037,7 @@ VIEWS3D.rock = still((_e, _v, x, y) => {
   return { name: 'boulder', x, y: y - 19 };
 });
 /**
- * The Kite Knight's shield, its own model (origin at the middle of its 66 height),
+ * The stag beetle's bark sheet, its own model (origin at the middle of its 66 height),
  * posed per the models guide: planted it stands 33 up turned 0.87 toward its
  * front; carried it's 40 up, turned 1.08 and tipped -0.165 with the bearer's
  * facing; flat it lies 6 up. Held or thrown, it spins around its centre the
