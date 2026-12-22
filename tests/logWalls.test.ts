@@ -58,7 +58,8 @@ function checkWall(world: World, left: number, base: number, width: number) {
 
 it.each([1, 2, 3, 4, 5])('has one flat cut face on a %i-tile painted log', tiles => {
   const bark = new Texture();
-  const { geometry, material } = paintedLog(tiles * TS, 0, bark);
+  const post = paintedLog(tiles * TS, tiles % 3, bark);
+  const { geometry, material } = post;
   expect(material[0].map).toBe(bark);
   const pos = geometry.attributes.position;
   const indices = geometry.index!;
@@ -70,6 +71,14 @@ it.each([1, 2, 3, 4, 5])('has one flat cut face on a %i-tile painted log', tiles
     const acX = pos.getX(c) - pos.getX(a), acZ = pos.getZ(c) - pos.getZ(a);
     area += Math.abs(abX * acZ - abZ * acX) / 2;
   }
-  // A single 24-sided disk, inset by the two-pixel bevel.
-  expect(area).toBeCloseTo(12 * (TS / 2 - 2) ** 2 * Math.sin(Math.PI / 12), 2);
+  // One full-width twelve-sided disk. The bevel is paint.
+  expect(geometry.parameters.radialSegments).toBe(12);
+  expect(geometry.parameters.heightSegments).toBe(1);
+  expect(indices.count / 3).toBe(48);
+  // One open wrap and two flat sprigs share a single cutout material.
+  expect(post.children).toHaveLength(1);
+  const trim = post.children[0] as import('three').Mesh;
+  expect(trim.geometry.index!.count / 3).toBe(28);
+  expect(trim.geometry.attributes.uv.count).toBe(trim.geometry.attributes.position.count);
+  expect(area).toBeCloseTo(6 * (TS / 2) ** 2 * Math.sin(Math.PI / 6), 2);
 });

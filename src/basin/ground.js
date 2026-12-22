@@ -7,16 +7,10 @@ const LOG = TILE_TYPES['|'].id;
 // A whole trunk per vertical run, so bark and roots don't repeat at tile seams.
 function logPost(h, seed, texture) {
   const m = group();
-  const { ring, sprig } = kit(m);
-  const side = seed % 2 ? 1 : -1;
-  const x = TS / 2;
   const trunk = paintedLog(h, seed, texture);
-  trunk.position.x = x;
+  trunk.position.x = TS / 2;
   m.add(trunk);
-  for (const y of [-12, -17]) ring(0xe8a74f, x, y, 0, 20, 2, true);
-  sprig(x + side * 13, -13, 17, 0.75);
-  sprig(x - side * 12, -h, 20, 1.1, leaf);
-  return finish(m);
+  return m;
 }
 const soilMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 export function tile(name, top, seed, depth) {
