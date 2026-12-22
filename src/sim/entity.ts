@@ -56,6 +56,8 @@ export interface Entity {
   /** Half-width of the top others can stand on, if standable (defaults to hw). */
   topHalf?: number;
   mass: number;
+  /** Horizontal deceleration while resting on a surface, in px/s². */
+  groundFriction?: number;
   /** Fraction of speed kept when bouncing off a wall. */
   bounce: number;
   face: 1 | -1;

@@ -9,6 +9,7 @@ import { lockPage, TouchControls } from './client/touch';
 import { CameraPanel } from './client/camerapanel';
 import { menuPointer } from './client/menupointer';
 import { createGame } from './game';
+import { createPhysicsTest } from './game/physicsTest';
 import { createGrapplerTest } from './game/grapplerTest';
 import { spawn } from './game/registry';
 import { loadArt } from './render/art';
@@ -42,8 +43,9 @@ async function boot() {
   new ResizeObserver(() => app.resize()).observe(box);
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
-  const practice = new URLSearchParams(location.search).get('test') === 'grappler';
-  const { world, playerId } = practice ? createGrapplerTest() : createGame(Date.now() >>> 0);
+  const test = new URLSearchParams(location.search).get('test');
+  const practice = test === 'physics' ? createPhysicsTest : test === 'grappler' ? createGrapplerTest : null;
+  const { world, playerId } = practice ? practice() : createGame(Date.now() >>> 0);
   // Classes can switch and deploy instantly. Load their props and hazards before play.
   const me = world.get(playerId)!;
   const start = [...new Set([...['lucha', 'pirate', 'bee'].flatMap(dropletNeeds), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
@@ -57,7 +59,8 @@ async function boot() {
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);
   if (practice) {
-    document.title = 'Grappler practice · Droplet';
+    const label = test === 'physics' ? 'Ricochet room' : 'Grappler practice';
+    document.title = label + ' · Droplet';
     const bar = document.createElement('div');
     bar.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:7px 12px;border-radius:16px;background:#102030e6;color:white;font:600 13px system-ui;white-space:nowrap';
     const hints = document.createElement('span');
@@ -70,7 +73,7 @@ async function boot() {
     window.addEventListener('resize', positionBar);
     const refill = () => { me.data.heat = 100; me.data.heatT = 60; };
     const reset = () => location.reload();
-    hints.textContent = 'Grappler   ·   A Grab / throw   ·   ↓ A Slam   ·   D Dash   ·   S Signature';
+    hints.textContent = label + '   ·   A Grab / throw   ·   ↓ A Slam   ·   D Dash   ·   S Signature';
     bar.appendChild(hints);
     for (const [label, action] of [['H  Full heat', refill], ['R  Reset', reset]] as const) {
       const button = document.createElement('button');
@@ -142,6 +145,8 @@ async function boot() {
   );
 
   // Fixed 60 Hz simulation, drawn at whatever rate the screen runs.
+  // Scale elapsed time, keeping trajectories and collision resolution intact.
+  const GAME_SPEED = 0.8;
   const STEP = World.DT;
   /**
    * At most this many simulation steps per frame. After a slow frame the game
@@ -157,8 +162,9 @@ async function boot() {
   app.ticker.add((tk) => {
     const dt = Math.min(tk.deltaMS / 1000, 0.25);
     input.pollGamepad();
-    if (hitstop > 0) hitstop -= dt;
-    else acc += dt;
+    const gameDt = dt * GAME_SPEED;
+    if (hitstop > 0) hitstop -= gameDt;
+    else acc += gameDt;
     const t0 = performance.now();
     let steps = 0;
     while (acc >= STEP && hitstop <= 0) {
@@ -182,7 +188,7 @@ async function boot() {
     const me = world.get(playerId);
     if (me) touch.update(me.data.cls);
     document.documentElement.classList.toggle('inmenu', menu.open || panel.open);
-    renderer.draw(hitstop > 0 ? 1 : acc / STEP, dt, simMs);
+    renderer.draw(hitstop > 0 ? 1 : acc / STEP, gameDt, simMs, dt);
     // A few frames in (the first ones compile shaders), the loading screen fades away,
     // and the loot models start loading in the background.
     // It also waits for the first shaders to finish compiling (up to ten seconds), so the world is all there.

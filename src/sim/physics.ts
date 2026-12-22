@@ -4,14 +4,54 @@ import { TS, type Surface, type TileMap } from './tiles';
 export const GRAVITY = 1800;
 export const MAX_FALL = 1500;
 
-/**
- * Moves one entity for one step: gravity, walls, ground, one-way ledges, and the
- * tops of standable entities. Kinematic on purpose: things go where their velocity
- * says and stop dead on contact, which keeps movement crisp and easy to predict
- * over a network.
- */
-export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt: number, gravity = GRAVITY) {
+// Fraction of normal speed retained after a collision. Floors are softer
+// so gravity settles a throw after a few skips.
+export const REBOUND = { hard: 0.82, floor: 0.55, minSpeed: 200 };
+
+export function inFlight(e: Entity) {
+  return (e.flying > 0 || e.corpse > 0) && e.kind !== 'ball';
+}
+
+/** Round the contact normal using the combined hitbox radii. */
+export function hardContact(a: Entity, b: Entity) {
+  const ah = a.hitH ?? a.h;
+  const bh = b.hitH ?? b.h;
+  const rx = (a.hitHw ?? a.hw) + (b.hitHw ?? b.hw);
+  const ry = (ah + bh) / 2;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y + (ah - bh) / 2;
+  if (Math.abs(dx) > rx || Math.abs(dy) > ry) return;
+  const x = dx / (rx * rx);
+  const y = dy / (ry * ry);
+  const len = Math.hypot(x, y);
+  if (!len) return;
+  const nx = x / len, ny = y / len;
+  const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+  if (closing <= REBOUND.minSpeed) return;
+  return { nx, ny, closing };
+}
+
+/** Only the closing component changes. A fixed target has zero inverse mass. */
+export function impactImpulse(a: Entity, b: Entity) {
+  const contact = hardContact(a, b);
+  if (!contact) return;
+  const { nx, ny, closing } = contact;
+  const invA = 1 / a.mass;
+  const invB = b.flags.boss || b.flags.noPush ? 0 : 1 / b.mass;
+  const impulse = (1 + REBOUND.hard) * closing / (invA + invB);
+  a.vx -= impulse * invA * nx;
+  a.vy -= impulse * invA * ny;
+  if (a.vy < 0) {
+    a.onGround = false;
+    a.ground = null;
+  }
+  return { vx: b.vx + impulse * invB * nx, vy: b.vy + impulse * invB * ny };
+}
+
+/** Kinematic movement until a launch turns a body into a ricocheting projectile. */
+export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt: number, gravity = GRAVITY, rebound = inFlight(e) ? REBOUND : null) {
   e.vy = Math.min(MAX_FALL, e.vy + gravity * dt);
+  const bounce = rebound?.hard ?? e.bounce;
   const R = e.hw;
   const HH = e.h;
   const prevY = e.y;
@@ -31,7 +71,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
         e.x = c * TS - R - 0.01;
         e.wallHit = Math.abs(e.vx);
         e.wallTile = map.tile(c, r);
-        e.vx *= -e.bounce;
+        e.vx *= -bounce;
         break;
       }
     c = Math.floor((e.x - R) / TS);
@@ -40,7 +80,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
         e.x = (c + 1) * TS + R + 0.01;
         e.wallHit = Math.max(e.wallHit, Math.abs(e.vx));
         e.wallTile = map.tile(c, r);
-        e.vx *= -e.bounce;
+        e.vx *= -bounce;
         break;
       }
   }
@@ -77,7 +117,7 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
     for (let c = c0; c <= c1; c++)
       if (map.solid(c, r)) {
         e.y = (r + 1) * TS + HH + 0.01;
-        e.vy = 0;
+        e.vy = rebound ? -e.vy * bounce : 0;
         break;
       }
   }
@@ -86,11 +126,15 @@ export function moveEntity(e: Entity, map: TileMap, tops: readonly Surface[], dt
     e.dropFrom = null;
     e.impact = wasGround ? 0 : e.vy;
     e.y = best.y;
-    e.vy = 0;
-    e.onGround = true;
-    e.ground = best;
+    const skip = rebound && e.impact > rebound.minSpeed;
+    e.vy = skip ? -e.impact * rebound.floor : 0;
+    e.onGround = !skip;
+    e.ground = skip ? null : best;
+    if (e.onGround && e.groundFriction) {
+      e.vx = Math.sign(e.vx) * Math.max(0, Math.abs(e.vx) - e.groundFriction * dt) || 0;
+    }
   } else e.ground = null;
   // Stay inside the map sideways.
-  if (e.x < R) { e.x = R; e.wallHit = Math.max(e.wallHit, Math.abs(e.vx)); e.vx *= -e.bounce; }
-  if (e.x > map.width - R) { e.x = map.width - R; e.wallHit = Math.max(e.wallHit, Math.abs(e.vx)); e.vx *= -e.bounce; }
+  if (e.x < R) { e.x = R; e.wallHit = Math.max(e.wallHit, Math.abs(e.vx)); e.vx *= -bounce; }
+  if (e.x > map.width - R) { e.x = map.width - R; e.wallHit = Math.max(e.wallHit, Math.abs(e.vx)); e.vx *= -bounce; }
 }

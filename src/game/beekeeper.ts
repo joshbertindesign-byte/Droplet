@@ -1,5 +1,6 @@
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
+import { impactImpulse, moveEntity, REBOUND } from '../sim/physics';
 import { TS, type Surface } from '../sim/tiles';
 import type { Behavior, World } from '../sim/world';
 import { COLORS, fling, pct, strike } from './combat';
@@ -13,7 +14,7 @@ import type { PlayerClass } from './player';
  *   A next to a bee      pick it up
  *   A while carrying     standing: set it down to patrol the platform the way you face
  *                        in the air: let go, it flies wall to wall
- *                        moving: throw it (stings what it passes, lands, patrols)
+ *                        moving: throw it (banks off targets, then patrols)
  *                        ↑: toss it up to fly at that height
  *                        ↓: set it down to stay still
  *                        ↓ + ←/→: swoop it diagonally down through your platform
@@ -32,6 +33,8 @@ export const HIVE_LEAVE = 3;
 export const BEES = 3;
 /** A patrolling bee's speed. */
 export const PATROL = 110;
+// Lift slows the descent, so even a shallow landing should skip.
+const BEE_REBOUND = { ...REBOUND, minSpeed: 90 };
 /**
  * The swoop (↓ + ←/→ while carrying a bee). It used to dive at about 735 px/s and
  * run along a platform at 560, far too fast to follow; now it's quicker than a
@@ -89,7 +92,7 @@ function recallBees(w: World, p: Entity) {
   let n = 0;
   for (const b of beesOf(w, p)) {
     if (b.heldBy || b.data.mode === 'home') continue;
-    Object.assign(b.data, { mode: 'home', hit: [] });
+    b.data.mode = 'home';
     n++;
   }
   // Counted, so the drawing can play the recall gesture (it never affects play).
@@ -146,12 +149,13 @@ export function keeperTarget(w: World, p: Entity):
 
 function newBee(w: World, p: Entity, slot: number): Entity {
   return w.add('bee', p.x, p.y - 58, {
+    mass: 0.5,
     hw: 33,
     h: 44,
     topHalf: 34,
     heldBy: p.id,
     flags: { standable: true, noPush: true, plug: true },
-    data: { owner: p.id, slot, hp: slots(p)[slot].hp, mode: 'held', platId: null, t: 0, hit: [] as number[], flash: 0, tdir: p.face, toss: false, timer: 0, fallY: 0, skipId: null, dir: p.face },
+    data: { owner: p.id, slot, hp: slots(p)[slot].hp, mode: 'held', platId: null, t: 0, flash: 0, tdir: p.face, toss: false, timer: 0, fallY: 0, skipId: null, dir: p.face },
   });
 }
 
@@ -196,7 +200,7 @@ function keeperPress(w: World, p: Entity) {
   }
   d.carry = 0;
   b.heldBy = 0;
-  Object.assign(b.data, { t: 0, hit: [], platId: null, skipId: null, toss: false });
+  Object.assign(b.data, { t: 0, platId: null, skipId: null, toss: false });
   const bd = b.data;
   if (t.act === 'swoop') {
     const dir = (sign(d.inAx) || p.face) as 1 | -1;
@@ -222,7 +226,7 @@ function keeperPress(w: World, p: Entity) {
     b.y = p.y - 20;
     b.vx = dir * 620;
     b.vy = -140;
-    Object.assign(bd, { mode: 'thrown', timer: 0.55, tdir: dir });
+    Object.assign(bd, { mode: 'thrown', timer: 0.95, tdir: dir });
     return;
   }
   // set / still / fly
@@ -319,9 +323,37 @@ export const hiveBehavior: Behavior = {
 
 // ---------------------------------------------------------------- bees
 
-/** Monsters this bee is touching. */
-function touching(w: World, b: Entity, reach: number, below: number) {
-  return w.near(b.x - reach - 80, b.y - 60, b.x + reach + 80, b.y + below + 120).filter((m) => m.kind !== 'player' && m.flags.hittable && m.hp > 0 && m.spawn <= 0 && !m.heldBy && !m.gone && Math.abs(m.x - b.x) < reach + 18 * m.size && m.y > b.y - 50 && m.y - 44 * m.size < b.y + below);
+/** Stings damage living targets and also knock loose props into play. */
+function stingTargets(w: World, b: Entity) {
+  return w.near(b.x - b.hw - 100, b.y - b.h - 100, b.x + b.hw + 100, b.y + 100).filter((m) => {
+    if (m.kind === 'player' || m.spawn > 0 || m.heldBy || m.gone || m.asleep) return false;
+    const prop = m.flags.grabbable && m.flags.standable && !m.flags.noPush;
+    return !!prop || (!!m.flags.hittable && m.hp > 0);
+  });
+}
+
+/** A flying bee pays for the sting, but both velocities come from the
+ * same contact impulse as other throws. A bank can hit the same target again. */
+function ricochet(w: World, b: Entity) {
+  const d = b.data;
+  const swoop = d.mode === 'swoop';
+  for (const m of stingTargets(w, b)) {
+    const result = impactImpulse(b, m);
+    if (!result) continue;
+    strike(w, m, pct(m, swoop ? 0.26 : 0.2), COLORS.gold, swoop ? 22 : 20, d.owner);
+    fling(m, result.vx, result.vy, swoop ? 1 : 0.9, swoop ? 1.2 : 1.1);
+    m.thrower = d.owner;
+    m.throwerT = 1.2;
+    d.hp -= (swoop ? 5 : 6) * (m.flags.heavy ? 2 : 1);
+    d.flash = 0.15;
+    d.toss = false;
+    d.mode = 'thrown';
+    d.platId = null;
+    if (b.vx) d.tdir = sign(b.vx);
+    w.emit({ t: 'hitstop', s: 0.04 });
+    return true;
+  }
+  return false;
 }
 
 /** Landing on a surface between two positions. */
@@ -408,17 +440,7 @@ export const beeBehavior: Behavior = {
           b.x -= b.vx * dt;
           end = true;
         }
-        for (const m of touching(w, b, 42, 10)) {
-          if (d.hit.includes(m.id)) continue;
-          d.hit.push(m.id);
-          strike(w, m, pct(m, 0.26), COLORS.gold, 22, d.owner);
-          fling(m, dir * 480 * (m.flags.heavy ? 0.75 : 1), -340, 1, 1.2);
-          m.thrower = d.owner;
-          m.throwerT = 1.2;
-          d.hp -= m.flags.heavy ? 10 : 5;
-          d.flash = 0.15;
-          w.emit({ t: 'hitstop', s: 0.04 });
-        }
+        if (ricochet(w, b)) return;
         if (end) {
           b.vy = 0;
           d.skipId = null;
@@ -436,59 +458,21 @@ export const beeBehavior: Behavior = {
       }
       case 'thrown': {
         d.timer -= dt;
-        const py = b.y;
-        b.vy += (d.toss ? 1500 : 500) * dt;
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-        let stop = false;
-        if (b.vx && w.map.solid(Math.floor((b.x + (sign(b.vx) || 1) * 34) / TS), Math.floor((b.y - 22) / TS))) {
-          b.x -= b.vx * dt;
-          stop = true;
-        }
-        if (b.vy < 0 && w.map.solid(Math.floor(b.x / TS), Math.floor((b.y - 44) / TS))) {
+        // Use terrain physics without making bees generic combat projectiles.
+        // Props are sting targets, so their tops shouldn't catch the bee.
+        moveEntity(b, w.map, [], dt, d.toss ? 1500 : 500, BEE_REBOUND);
+        if (b.vx && !inRing(hive, b.x + sign(b.vx) * b.hw, b.y - 22) &&
+            (b.x - hive.x) * b.vx > 0) b.vx *= -BEE_REBOUND.hard;
+        if (b.vx) d.tdir = sign(b.vx);
+        ricochet(w, b);
+        if (b.onGround || (d.toss && b.vy >= 0) || d.timer <= 0) {
+          if (b.ground) toPlat(b, b.ground);
+          else d.mode = 'air';
+          b.onGround = false;
+          b.ground = null;
           b.vy = 0;
-          stop = true;
-        }
-        if (b.vy > 0) {
-          const s = landOn(w, b, py, 10);
-          if (s) {
-            toPlat(b, s);
-            stop = true;
-          }
-        }
-        if (!stop) {
-          const s = embedLand(w, b);
-          if (s) {
-            toPlat(b, s);
-            stop = true;
-          }
-        }
-        if (d.toss && b.vy >= 0) stop = true;
-        for (const m of touching(w, b, 40, 6)) {
-          if (d.hit.includes(m.id)) continue;
-          d.hit.push(m.id);
-          strike(w, m, pct(m, 0.2), COLORS.gold, 20, d.owner);
-          fling(m, (sign(b.vx || m.x - b.x) || 1) * 520 * (m.flags.heavy ? 0.75 : 1), -260, 0.9, 1.1);
-          m.thrower = d.owner;
-          m.throwerT = 1.2;
-          d.hp -= m.flags.heavy ? 12 : 6;
-          d.flash = 0.15;
-          b.vx *= 0.7;
-        }
-        if (stop || d.timer <= 0) {
-          b.vy = 0;
-          if (d.mode === 'plat' || d.toss) {
-            b.vx = d.tdir * PATROL;
-            if (d.toss) {
-              d.mode = 'air';
-              d.platId = null;
-            }
-            settle(w, b);
-          } else {
-            d.mode = 'falling';
-            d.fallY = b.y;
-            b.vx = 0;
-          }
+          b.vx = d.tdir * PATROL;
+          settle(w, b);
         }
         return;
       }
@@ -548,7 +532,9 @@ export const beeBehavior: Behavior = {
     }
 
     // Sting and block monsters that touch it.
-    for (const m of touching(w, b, 36, 0)) {
+    for (const m of stingTargets(w, b)) {
+      if (Math.abs(m.x - b.x) >= b.hw + (m.hitHw ?? m.hw) ||
+          m.y <= b.y - 50 || m.y - (m.hitH ?? m.h) >= b.y) continue;
       if ((m.data.beeUntil ?? 0) > w.time) continue;
       const dir = sign(m.x - b.x) || sign(b.vx) || 1;
       strike(w, m, pct(m, 0.12), COLORS.gold, 18, d.owner);

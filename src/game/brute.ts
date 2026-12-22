@@ -2,7 +2,6 @@ import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
 import { COLORS, fling } from './combat';
-import { hurtPlayer } from './player';
 import type { Feature } from './registry';
 import { townAt } from './towns';
 import { makeZombie } from './zombie';
@@ -60,7 +59,6 @@ export function bruteAI(w: World, m: Entity, dt: number): boolean {
       drop(m, held, 0);
       held.x = m.x + m.face * 34;
       fling(held, m.face * clamp(dist * 1.5, 320, 760), -380, 1, 1.4);
-      held.data.bthrown = 1.6;
       d.bcd = 3.2;
     }
     return true;
@@ -92,8 +90,8 @@ export function bruteAI(w: World, m: Entity, dt: number): boolean {
   return true;
 }
 
-/** Keeps the lifted monster overhead, lets go when the brute is knocked about, and makes thrown monsters hurt. */
-function bruteSystem(w: World, dt: number) {
+/** Keeps the lifted monster overhead, lets go when the brute is knocked about. */
+function bruteSystem(w: World) {
   for (const m of w.ents) {
     if (m.data.ai === 'brute' && m.data.held) {
       const h = w.get(m.data.held);
@@ -107,15 +105,6 @@ function bruteSystem(w: World, dt: number) {
         h.stun = 1;
         h.onGround = false;
       }
-    }
-    if (m.data.bthrown > 0) {
-      m.data.bthrown -= dt;
-      for (const p of players(w))
-        if (p.data.inv <= 0 && Math.abs(m.x - p.x) < 26 * m.size + 8 && Math.abs(m.y - p.y) < 46) {
-          m.data.bthrown = 0;
-          hurtPlayer(w, p, 14, sign(p.x - m.x) || 1, 380, 320, 0.35);
-        }
-      if (m.onGround && Math.abs(m.vx) < 60) m.data.bthrown = 0;
     }
   }
 }

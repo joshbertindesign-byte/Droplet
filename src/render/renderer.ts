@@ -108,7 +108,7 @@ export class Renderer {
   }
 
   /** alpha: how far we are between the last tick and the next (0..1), for smooth motion. */
-  draw(alpha: number, dt: number, simMs: number) {
+  draw(alpha: number, dt: number, simMs: number, frameDt = dt) {
     const w = this.world;
     this.quality.setLow(graphics.low);
     const sw = this.app.screen.width;
@@ -235,8 +235,8 @@ export class Renderer {
     if (this.fadeT > 0) this.fade.rect(0, 0, sw, sh).fill({ color: 0x0b0d18, alpha: Math.min(1, this.fadeT / 0.3) });
     this.skills.draw(p, sw, sh);
     this.menu.draw(p, sw, sh);
-    this.debug.draw(w, this.playerId, dt, simMs, sw);
-    this.quality.frame(dt);
-    this.perf.frame(dt, simMs, this.scene3d.stats(), this.debug.visible, 62 * Math.min(3, k) + 6);
+    this.debug.draw(w, this.playerId, frameDt, simMs, sw);
+    this.quality.frame(frameDt);
+    this.perf.frame(frameDt, simMs, this.scene3d.stats(), this.debug.visible, 62 * Math.min(3, k) + 6);
   }
 }

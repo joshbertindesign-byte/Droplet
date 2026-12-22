@@ -15,6 +15,9 @@ npm run dev
 
 Then open the address it prints (usually http://localhost:5173).
 
+Append `/?test=physics` to the local server address to open the Ricochet room.
+Tap A twice to start a chain throw, H to refill heat and R to reset the room.
+
 ## Controls
 
 | Keyboard | Gamepad | Does |
@@ -155,10 +158,21 @@ can do comes from its flags, not its type:
 | `noPush` | Moves itself; blasts and flying things don't shove it |
 | `boss` | Knocks fill a stagger bar instead of moving it |
 
-`src/game/props.ts` makes a crate with no code of its own: just flags. It can
-already be grabbed, thrown, stood on, knocked around by blasts, and it hurts
-monsters it flies into. New objects (bees, cannonballs, chests, shields) start
-the same way and only add behaviour where they really differ.
+Crates in the main game belong to the combat zone where they spawn. Carrying
+one across the boundary or knocking it out of the zone breaks it into splinters.
+A fresh crate appears at its original spot after three seconds of game time.
+Crates grip the ground, but keep their momentum in flight. You can throw one
+into a monster, stand on it or use it to plug a burrow.
+
+Thrown monsters and props follow three rules in `src/sim/physics.ts`.
+
+- Walls, ceilings and planted shields reflect the incoming component of speed.
+  Floors and ledges give a softer bounce until the body settles.
+- A direct hit transfers momentum according to mass. A glancing hit keeps
+  the sideways motion. Bosses and anchored breakables act as fixed bumpers.
+- Only bodies closing faster than 200 px/s along the contact normal deal
+  collision damage to each other. Once they separate, a wall return can
+  score immediately. Tune the speeds and rebound fractions in `REBOUND`.
 
 Maps are text grids (`src/content/`): `#` dirt, `%` stone, `^` spikes, `=` ledge,
 `P` start, `z` zombie, `c` crate, `A` boss altar. A jump rises about 3 tiles (125 px), but only 110 px

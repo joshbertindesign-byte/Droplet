@@ -381,7 +381,94 @@ describe('beekeeper', () => {
     expect(fastest).toBeGreaterThan(PATROL);
   });
 
-  it('a thrown bee stings what it passes, then lands and patrols', () => {
+  it('a thrown bee launches a crate with credit for its keeper', () => {
+    const { w, p } = keeper();
+    const crate = makeCrate(w, 440, 280);
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    for (let i = 0; i < 10; i++) step(w, p.id, { ax: 1 });
+    step(w, p.id, { ax: 1 }, { action: true });
+    run(w, 8);
+    expect(crate.thrower).toBe(p.id);
+    expect(crate.flying).toBeGreaterThan(0);
+    expect(crate.x).toBeGreaterThan(440);
+  });
+
+  it.each(['crate', 'zombie'])('a bee rebounds from a %s and transfers its momentum', (kind) => {
+    const { w, p } = keeper();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    const b = beesOf(w, p)[0];
+    p.data.carry = b.heldBy = 0;
+    Object.assign(b.data, { mode: 'thrown', timer: 0.95 });
+    Object.assign(b, { x: 300, y: 215, vx: 600, vy: -500 / 60 });
+    const target = kind === 'crate' ? makeCrate(w, 360, 213) : makeZombie(w, 360, 213, false);
+    target.spawn = 0;
+    target.hitH = 40;
+    target.hitHw = 20;
+    run(w, 1);
+    expect(b.vx).toBeLessThan(0);
+    expect(target.vx).toBeGreaterThan(0);
+    expect(b.mass * b.vx + target.mass * target.vx).toBeCloseTo(b.mass * 600);
+    expect(target.vx - b.vx).toBeCloseTo(600 * 0.82);
+    const hp = b.data.hp;
+    run(w, 1);
+    expect(b.data.hp).toBe(hp);
+  });
+
+  function keeperByWall() {
+    const w = new World(new TileMap([...Array(7).fill('..............#'), '###############'].join('\n')), 7);
+    w.setBehavior('player', playerBehavior);
+    w.setBehavior('hive', hiveBehavior);
+    w.setBehavior('bee', beeBehavior);
+    const p = makePlayer(w, 300, 280, 'bee');
+    run(w, 2);
+    return { w, p };
+  }
+
+  it('can sting the same anchored target again after banking off a wall', () => {
+    const { w, p } = keeperByWall();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    const b = beesOf(w, p)[0];
+    p.data.carry = b.heldBy = 0;
+    Object.assign(b.data, { mode: 'thrown', timer: 0.95 });
+    Object.assign(b, { x: 440, y: 222, vx: -600, vy: -500 / 60 });
+    const bumper = w.add('zombie', 380, 280, {
+      hw: 20, h: 160, hp: 100, maxHp: 100, flags: { hittable: true, noPush: true },
+    });
+    run(w, 1);
+    expect(bumper.hp).toBe(80);
+    expect(b.vx).toBeGreaterThan(0);
+    run(w, 10);
+    expect(bumper.hp).toBe(80);
+    for (let i = 0; i < 25 && bumper.hp === 80; i++) run(w, 1);
+    expect(bumper.hp).toBe(60);
+    expect(b.vy).toBeGreaterThan(250); // second impact is off-centre
+  });
+
+  it('banks a throw off a wall and skips off the ground before patrolling', () => {
+    const { w, p } = keeperByWall();
+    step(w, p.id, {}, { action: true });
+    step(w, p.id, {}, { action: true });
+    for (let i = 0; i < 10; i++) step(w, p.id, { ax: 1 });
+    step(w, p.id, { ax: 1 }, { action: true });
+    const b = beesOf(w, p)[0];
+    const vy = b.vy;
+    run(w, 1);
+    expect(b.vy - vy).toBeCloseTo(500 / 60);
+    for (let i = 0; i < 20 && !b.wallHit; i++) run(w, 1);
+    expect(b.wallHit).toBeGreaterThan(0);
+    expect(b.vx).toBeLessThan(0);
+    for (let i = 0; i < 50 && !b.impact; i++) run(w, 1);
+    expect(b.impact).toBeGreaterThan(0);
+    expect(b.vy).toBeLessThan(0);
+    expect(b.vx).toBeLessThan(0);
+    run(w, 25);
+    expect(['plat', 'air']).toContain(b.data.mode);
+  });
+
+  it('a thrown bee deflects off a monster, then settles into patrol', () => {
     const { w, p } = keeper();
     step(w, p.id, {}, { action: true });
     step(w, p.id, {}, { action: true });

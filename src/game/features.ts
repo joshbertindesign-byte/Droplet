@@ -5,7 +5,7 @@ import { barrelBehavior, barrelBroken, barrelSystem, chestBehavior, dropChestOnK
 import { luchador } from './luchador';
 import { ballBehavior, pirate } from './pirate';
 import { dropHeld, playerBehavior } from './player';
-import { makeCrate } from './props';
+import { arenaCrates, placeCrate } from './props';
 import { burrowBehavior, pickupBehavior, regionSystem, sackBehavior } from './regions';
 import { register, type Feature, type RegionInfo } from './registry';
 import { makeZombie, zombieBehavior } from './zombie';
@@ -35,7 +35,7 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' ? v : d);
 export const core: Feature = {
   name: 'core',
   behaviors: { player: playerBehavior },
-  systems: [() => collisions],
+  systems: [arenaCrates, () => collisions],
 };
 
 export const classes: Feature = {
@@ -102,7 +102,7 @@ export const monsters: Feature = {
 
 export const props: Feature = {
   name: 'props',
-  spawners: { crate: (w, s) => makeCrate(w, s.x, s.y) },
+  spawners: { crate: (w, s) => placeCrate(w, s.x, s.y) },
   markers: { c: 'crate' },
 };
 

@@ -1,4 +1,5 @@
 import type { Entity } from '../sim/entity';
+import { inFlight, REBOUND } from '../sim/physics';
 import { sign } from '../sim/math';
 import type { World } from '../sim/world';
 import { COLORS } from './combat';
@@ -220,22 +221,18 @@ function shieldSystem(w: World) {
         if (sd && sign(e.vx) === -sd) e.vx = -e.vx;
         continue;
       }
-      if (e.kind === 'chest' || e.kind === 'crate') {
-        const sd = push(s, e, e.hw);
-        if (sd && sign(e.vx) === -sd) e.vx = -e.vx * 0.3;
-        continue;
-      }
-      if (!e.flags.hittable || (e.hp <= 0 && e.corpse <= 0) || e.flags.boss) continue;
-      if (e.kind === 'bat' && e.data.state !== 'swoop') continue;
-      const sd = push(s, e, e.hw + 2);
+      const prop = e.kind === 'chest' || e.kind === 'crate';
+      if (!prop && (!e.flags.hittable || (e.hp <= 0 && e.corpse <= 0) || e.flags.boss)) continue;
+      if (e.kind === 'bat' && !inFlight(e) && e.data.state !== 'swoop') continue;
+      const sd = push(s, e, prop ? e.hw : e.hw + 2);
       if (!sd) continue;
-      const sp = Math.hypot(e.vx, e.vy);
-      if ((e.flying > 0 || e.corpse > 0 || e.stun > 0) && sp > 200) {
-        if (e.flags.heavy && sp > 380) knockFlat(w, s);
-        e.vx = sd * Math.abs(e.vx) * 0.6;
+      const closing = -sd * e.vx;
+      if ((inFlight(e) || e.stun > 0) && closing > REBOUND.minSpeed) {
+        if (e.flags.heavy && closing > 380) knockFlat(w, s);
+        e.vx = sd * closing * REBOUND.hard;
         w.emit({ t: 'splat', x: s.x + sd * 12, y: e.y - 30, color: 0xc9d1e8, n: 4 });
-      } else {
-        if (sign(e.vx) === -sd) e.vx = 0;
+      } else if (closing > 0) {
+        e.vx = prop ? -e.vx * 0.3 : 0;
         e.data.dir = sd;
       }
       if (s.data.mode !== 'planted') break;

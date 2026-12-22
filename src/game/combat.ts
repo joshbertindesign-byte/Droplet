@@ -1,7 +1,7 @@
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
-import { GRAVITY } from '../sim/physics';
+import { GRAVITY, hardContact, impactImpulse, inFlight, REBOUND } from '../sim/physics';
 import { SPIKE } from '../sim/tiles';
 import { credit, hurtPlayer, power } from './player';
 
@@ -73,8 +73,8 @@ function passCredit(from: Entity, to: Entity) {
 /** The box used when things bump into each other. */
 const box = (e: Entity) => ({ hw: e.hitHw ?? e.hw, h: e.hitH ?? e.h });
 
-/** Is this something a flying object can smack into? Players are never hit by thrown things. */
-const bumpable = (o: Entity) => o.kind !== 'player' && !o.heldBy && o.spawn <= 0 && !o.gone && !o.flags.noPush && (o.flags.hittable || o.flags.standable);
+/** Players use their own damage and knockback response. */
+const bumpable = (o: Entity) => o.kind !== 'player' && !o.heldBy && o.spawn <= 0 && !o.gone && (o.flags.hittable || (o.flags.standable && !o.flags.noPush));
 
 export const EN_FUEGO = { heat: 75, ticks: 6, interval: 0.5, share: 0.025 };
 
@@ -262,32 +262,35 @@ export function collisions(w: World, dt: number) {
       w.emit({ t: 'hitstop', s: 0.04 });
     }
     // Hard landing.
-    if (e.flying > 0 && e.onGround && e.impact > 640) {
+    if (e.flying > 0 && e.impact > 640) {
       if (alive) strike(w, e, pct(e, 0.15 * k), COLORS.grey, 18);
       if (thrower) credit(thrower, 7);
-      e.flying = 0;
       w.emit({ t: 'splat', x: e.x, y: e.y, color: COLORS.stone, n: 5 });
     }
-    // Hit another object in flight. Each pair can only bump once in a short while,
-    // but the thing that got hit can go straight on to hit the next one (chains).
+    // After an impulse the pair is separating, so only a fresh approach
+    // (for example a bank off a nearby wall) can score another hit.
     const speed = Math.hypot(e.vx, e.vy);
-    // (Cannonballs have their own hit rules in pirate.ts.)
-    if ((e.flying > 0 || e.corpse > 0) && e.hitCd <= 0 && speed > 200 && e.kind !== 'ball') {
-      const bumped: Record<number, number> = (e.data.bumped ??= {});
+    if (inFlight(e) && e.hitCd <= 0) {
+      if (e.kind === 'zombie' || e.kind === 'bat') {
+        for (const p of w.players()) {
+          if (p.data.inv > 0 || p.data.dead > 0) continue;
+          const hit = hardContact(e, p);
+          // A release overlaps the thrower briefly. Only an incoming monster
+          // can hurt them, including a throw banked back off a wall.
+          if (!hit || e.vx * hit.nx + e.vy * hit.ny <= REBOUND.minSpeed) continue;
+          hurtPlayer(w, p, 14, sign(hit.nx) || sign(e.vx) || 1, 380, 320, 0.35);
+        }
+      }
       const eb = box(e);
       for (const o of w.near(e.x - eb.hw - 100, e.y - eb.h - 100, e.x + eb.hw + 100, e.y + 100)) {
-        if (o === e || o.asleep || !bumpable(o) || (bumped[o.id] ?? 0) > w.time) continue;
-        const ob = box(o);
-        if (Math.abs(o.x - e.x) > eb.hw + ob.hw || Math.abs(o.y - ob.h / 2 - (e.y - eb.h / 2)) > (eb.h + ob.h) / 2) continue;
+        if (o === e || o.asleep || !bumpable(o)) continue;
+        const result = impactImpulse(e, o);
+        if (!result) continue;
         if (alive) strike(w, e, pct(e, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (o.flags.hittable) strike(w, o, pct(o, 0.2 * k), COLORS.cyan, 20, thrower?.id);
         if (thrower) credit(thrower, 14);
         passCredit(e, o);
-        const push = clamp(e.mass / o.mass, 0.3, 1.5);
-        fling(o, e.vx * 0.7 * push, Math.min(e.vy * 0.7, -220), 0.6, 0.6);
-        bumped[o.id] = w.time + 0.3;
-        (o.data.bumped ??= {})[e.id] = w.time + 0.3;
-        e.vx *= e.corpse > 0 ? 0.65 : 0.4;
+        fling(o, result.vx, result.vy, 0.6, 0.6);
         w.emit({ t: 'splat', x: (e.x + o.x) / 2, y: e.y - 28, color: splatColor(o), n: 6 });
         w.emit({ t: 'hitstop', s: 0.04 });
         if (e.kind === 'slamRock') crumble(w, e);
