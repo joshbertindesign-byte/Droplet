@@ -9,6 +9,7 @@ import { lockPage, TouchControls } from './client/touch';
 import { CameraPanel } from './client/camerapanel';
 import { menuPointer } from './client/menupointer';
 import { createGame } from './game';
+import { createGrapplerTest } from './game/grapplerTest';
 import { spawn } from './game/registry';
 import { loadArt } from './render/art';
 import { loadEffects } from './render/fx';
@@ -41,7 +42,8 @@ async function boot() {
   new ResizeObserver(() => app.resize()).observe(box);
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
-  const { world, playerId } = createGame(Date.now() >>> 0);
+  const practice = new URLSearchParams(location.search).get('test') === 'grappler';
+  const { world, playerId } = practice ? createGrapplerTest() : createGame(Date.now() >>> 0);
   // Classes can switch and deploy instantly. Load their props and hazards before play.
   const me = world.get(playerId)!;
   const start = [...new Set([...['lucha', 'pirate', 'bee'].flatMap(dropletNeeds), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
@@ -54,6 +56,36 @@ async function boot() {
   const renderer = new Renderer(app, world, art, playerId);
   // The 3D world goes underneath; Pixi's transparent canvas (HUD, menus, effects) stays on top.
   box.insertBefore(renderer.scene3d.canvas, app.canvas);
+  if (practice) {
+    document.title = 'Grappler practice · Droplet';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:7px 12px;border-radius:16px;background:#102030e6;color:white;font:600 13px system-ui;white-space:nowrap';
+    const hints = document.createElement('span');
+    const positionBar = () => {
+      hints.hidden = innerWidth < 820 || matchMedia('(pointer:coarse)').matches;
+      bar.style.bottom = innerWidth < 1250 ? 'auto' : '12px';
+      bar.style.top = innerWidth < 1250 ? 'max(14vh, 74px)' : 'auto';
+    };
+    positionBar();
+    window.addEventListener('resize', positionBar);
+    const refill = () => { me.data.heat = 100; me.data.heatT = 60; };
+    const reset = () => location.reload();
+    hints.textContent = 'Grappler   ·   A Grab / throw   ·   ↓ A Slam   ·   D Dash   ·   S Signature';
+    bar.appendChild(hints);
+    for (const [label, action] of [['H  Full heat', refill], ['R  Reset', reset]] as const) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.style.cssText = 'border:none;border-radius:10px;padding:6px 10px;color:#152330;background:#ffe198;font:inherit;cursor:pointer';
+      button.onclick = () => { action(); button.blur(); };
+      bar.appendChild(button);
+    }
+    box.appendChild(bar);
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'KeyH') refill();
+      if (e.code === 'KeyR') reset();
+    });
+  }
   const input = new InputSource(window);
   lockPage();
   const touch = new TouchControls(input);
@@ -130,7 +162,9 @@ async function boot() {
     const t0 = performance.now();
     let steps = 0;
     while (acc >= STEP && hitstop <= 0) {
-      world.step(new Map([[playerId, input.take()]]));
+      const controls = input.take();
+      controls.view = renderer.viewBounds;
+      world.step(new Map([[playerId, controls]]));
       for (const ev of world.events) {
         if (ev.t === 'hitstop') hitstop = Math.max(hitstop, ev.s);
         else if (ev.t === 'menu') {

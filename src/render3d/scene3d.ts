@@ -1,3 +1,4 @@
+import { RingRopes } from './ringRopes';
 import { graphics } from '../render/quality';
 import { leafGeometry, leafPaint } from './leafPlatforms';
 import { Garden } from './garden';
@@ -93,6 +94,7 @@ export class Scene3D {
   readonly spikes = new WallSpikes();
   /** Gate tiles (Estuary kit). */
   private gates = new GateFixtures();
+  readonly ropes = new RingRopes();
   private optsKey = '';
   /** The one-way ledges per room (Reach kit), and the map version they were built from. */
   private leaves?: ReturnType<typeof leafGeometry>;
@@ -142,7 +144,7 @@ export class Scene3D {
     this.canvas = this.gl.domElement;
     lighting(this.scene);
     this.terrain = new TerrainCards(this.gl, this.scene, lighting);
-    this.scene.add(this.spikes.group, this.gates.group);
+    this.scene.add(this.spikes.group, this.gates.group, this.ropes.group);
     this.flat.position.z = 1500;
   }
 
@@ -206,6 +208,7 @@ export class Scene3D {
     this.platforms(map, room);
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time, perspectiveOn() ? CAMERA.front : 0);
     this.gates.update(map, this.depth);
+    this.ropes.begin();
     if (this.depth) this.beginDepth(map, camX, camY, viewW, viewH, room);
     this.leaves?.frameX(camX, viewW, VIEW.D, this.stemScale);
     this.garden?.draw(T);

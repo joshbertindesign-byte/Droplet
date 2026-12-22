@@ -261,7 +261,7 @@ sack, 5–14 wooden, 15–29 silver, 30+ gold.
 
 ## Skill trees
 
-`src/game/skills.ts`: three paths per class, rows that open as you spend points
+`src/game/skills.ts`: two paths per class, rows that open as you spend points
 in a path (or a straight chain), prerequisites and ranks. Skills in a path build
 on each other, and no skill ever takes away something you could already do.
 Points are free for testing (K).
@@ -298,7 +298,41 @@ can be both): with both they shredded everything.
 Ball speeds for every pirate are in `BALLS` (`game/pirate.ts`): launch speed,
 how quickly rolling balls slow down, and the top speed of a ridden ball.
 
-The pirate's third path and the other classes are still placeholders.
+**Luchador, Grappler** starts with **Dash Grab**. Dash empty-handed to pick up
+the first eligible enemy ahead automatically, keeping your dash speed. Heavy
+enemies still require a stun or 40 heat. Crates and shields use the usual grab.
+
+**Pogo Pile Drive** comes second. A ground or diving ↓+A slam keeps its
+shockwave and bounces you up with any surviving enemies once per grab.
+Press ↓+A again in the air for a second slam. Signature slams finish normally.
+
+**Unlimited Slam** comes third. Above 50 heat, press grab on solid ground
+with nothing to grab or chop to pull up a rock. It crumbles after two seconds
+or on impact. Throws and regular slams deal half damage. An empty rock slam
+earns no heat. A dive already in progress can finish before the rock breaks.
+
+**En Fuego** comes fourth. Start a signature slam at 75 heat or higher to ignite
+enemies inside its impact ring, including any you slam directly. The slam
+still costs 50 heat. Fire deals 2.5% of max health every half second for
+three seconds, subject to rounding and boss resistance. Another fiery slam
+refreshes the burn.
+
+**Ring Out** comes fifth. Hold A while carrying an enemy to bring the ring
+3D ropes in from ten tiles to two over 1.35 seconds. Release A to throw and lock
+the rebound point. A tap still uses six tiles or the screen edge, whichever
+comes first. The ropes stretch on impact, then snap
+the enemy toward your position at release. A rebound deals 20% of max health once. ↑+A still tosses upward.
+
+**Double Trouble** completes the path.
+While carrying an enemy, hold A for 150 ms facing a second enemy to grab it.
+Release after the second grab to keep both. Continue holding for another
+quarter second to start aiming the ropes, or tap A again to throw one.
+↑+A tosses one straight up. Holding left or right adds a little drift.
+Grab a second enemy and the falling one lands in your free hand. On keyboard,
+you can press A near the jump apex to grab a nearby enemy as you descend. ↓+A and signature slams hit both held enemies.
+Each enemy keeps its own escape timer. Crates and shields still take both hands.
+
+The other Luchador path and both Beekeeper paths are still previews.
 
 ## Art
 

@@ -53,11 +53,37 @@ export function icon(g: Graphics, label: string, x: number, y: number) {
       .toLowerCase()
       .replace(/keys/g, 'key')
       .split(/[^a-z]+/)
-      .find((w) => w in silhouettes || ['cape', 'earring', 'boots', 'wheels', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
+      .find((w) => w in silhouettes || ['cape', 'earring', 'boots', 'wheels', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
     '';
   const key = ({ cape: 'back', earring: 'ear', boots: 'feet' } as Record<string, string>)[name] || name;
   const color = /wooden/i.test(label) ? 0xdb9154 : /grand|gold/i.test(label) ? brass : /fine|silver/i.test(label) ? ivory : mint;
   g.circle(x, y, 11).fill(pool).stroke({ width: 1, color: 0x417180 });
+  if (key === 'dashgrab') {
+    g.moveTo(x - 9, y - 3).lineTo(x, y - 3).moveTo(x - 7, y + 2).lineTo(x, y + 2).stroke({ width: 2, color });
+    pearl(g, x + 4, y, 5, brass);
+    return;
+  }
+  if (key === 'pogo') {
+    g.moveTo(x - 6, y - 5).lineTo(x, y + 5).lineTo(x + 6, y - 5).stroke({ width: 2, color });
+    g.moveTo(x - 6, y + 7).lineTo(x + 6, y + 7).stroke({ width: 2, color: brass });
+    return;
+  }
+  if (key === 'unlimited') {
+    g.poly([x - 8, y + 2, x - 4, y - 6, x + 3, y - 7, x + 8, y + 1, x + 4, y + 6, x - 5, y + 6]).fill(color);
+    g.moveTo(x - 3, y - 5).lineTo(x + 1, y - 1).lineTo(x - 2, y + 3).stroke({ width: 2, color: pool });
+    return;
+  }
+  if (key === 'ringout') {
+    g.moveTo(x - 6, y - 5).lineTo(x + 2, y - 5).quadraticCurveTo(x + 10, y, x + 2, y + 4)
+      .lineTo(x - 5, y + 4).stroke({ width: 2, color });
+    g.poly([x - 8, y + 4, x - 2, y, x - 2, y + 8]).fill(brass);
+    return;
+  }
+  if (key === 'double') {
+    pearl(g, x - 4, y - 2, 4, color);
+    pearl(g, x + 4, y + 2, 4, brass);
+    return;
+  }
   if (key === 'grape') {
     for (const [u, v] of [
       [0, -4],

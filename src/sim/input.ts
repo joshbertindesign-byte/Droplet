@@ -10,6 +10,8 @@ export interface Input {
   jump: boolean; // held
   action: boolean; // held (the pirate charges while it's down)
   pressed: { jump: boolean; action: boolean; sig: boolean; dash: boolean; use: boolean; swap: boolean };
+  /** Visible world bounds before camera shake, used by Ring Out. */
+  view?: { left: number; right: number; top: number; bottom: number };
   /** One-off commands from menus, e.g. "learn:roll". */
   cmds?: string[];
 }

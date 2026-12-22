@@ -247,6 +247,7 @@ export const VIEWS: Record<string, ViewFactory> = {
   boss: () => new BossView(),
   bat: () => new BatView(),
   rock: (_e, c) => new RockView(c.w),
+  slamRock: (_e, c) => new RockView(c.w),
 };
 /** Players are drawn by class. */
 export const PLAYER_VIEWS: Record<string, ViewFactory> = {
@@ -939,6 +940,7 @@ export class RockView implements View {
   }
   sync(r: Entity, x: number, y: number) {
     this.rock.position.set(x, y);
+    if (r.kind === 'slamRock') return;
     const gy = rockLanding(this.w, r);
     dashedEllipse(this.mark.clear(), x, gy - 2, 22, 6, 4);
     this.mark.stroke({ width: 2, color: 0xff5a6a, alpha: 0.8 });

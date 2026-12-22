@@ -1,4 +1,5 @@
-import { Assets, Container, NineSliceSprite, Sprite, type Texture } from 'pixi.js';
+import fireSheet from '../assets/en-fuego.png';
+import { Assets, Container, NineSliceSprite, Sprite, Texture, Rectangle } from 'pixi.js';
 
 /**
  * The finished UI art from the motion handoff (assets/droplet-motion/UI and
@@ -16,13 +17,24 @@ const URLS = import.meta.glob(['../../assets/droplet-motion/{UI,Keyring}/*.png',
 }) as Record<string, string>;
 const TEX: Record<string, Texture> = {};
 
+export const fireFrames: Texture[] = [];
 export async function loadUiArt() {
+  const fire = Assets.load<Texture>(fireSheet);
   await Promise.all(
     Object.entries(URLS).map(async ([path, url]) => {
       const folder = path.includes('/inventory/') ? 'box-' : path.includes('/Keyring/') ? 'ring-' : '';
       TEX[folder + path.split('/').pop()!.replace(/\.(png|webp)$/, '')] = await Assets.load(url);
     }),
   );
+  const atlas = await fire;
+  const size = atlas.width / 2;
+  for (let i = 0; i < 4; i++) {
+    fireFrames[i] = new Texture({
+      source: atlas.source,
+      frame: new Rectangle((i % 2) * size, Math.floor(i / 2) * size, size, size),
+    });
+  }
+  TEX['icon-fuego'] = fireFrames[1];
 }
 
 /** Icons by the words in a label ("Wooden key", "Iron Belly", "Cape of ...") or a skill id. */

@@ -1,6 +1,8 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import type { SimEvent } from '../sim/events';
+import { EN_FUEGO } from '../game/combat';
 import type { World } from '../sim/world';
+import type { Input } from '../sim/input';
 import type { Art } from './art';
 import { DebugOverlay } from './debug';
 import { Fx } from './fx';
@@ -47,6 +49,7 @@ export class Renderer {
   private fx = new Fx();
   private hud = new Hud();
   private views = new Map<number, View>();
+  viewBounds: Input['view'];
   private camX = 0;
   private camY = 0;
   private camReady = false;
@@ -146,6 +149,7 @@ export class Renderer {
       if (Math.abs(tx - this.camX) > viewW) this.camX = tx;
       if (Math.abs(ty - this.camY) > viewH) this.camY = ty;
     }
+    this.viewBounds = { left: this.camX, right: this.camX + viewW, top: this.camY, bottom: this.camY + viewH };
     this.fx.update(dt);
     const shake = this.fx.shake > 0 ? this.fx.shake * 14 : 0;
     const sx = shake ? (Math.random() - 0.5) * shake : 0;
@@ -181,6 +185,29 @@ export class Renderer {
         const x = e.px + (e.x - e.px) * alpha;
         const y = e.py + (e.y - e.py) * alpha + this.scene3d.leafOffset(e);
         v.sync(e, x, y, this.T);
+        const aim = e.data.ropeAim;
+        if (aim?.distance && w.time >= aim.start) {
+          for (const side of [-1, 1]) this.scene3d.ropes.show(x + side * aim.distance, y, side, side === e.face);
+        }
+        const out = e.data.ringOut;
+        if (out?.rope && !out.returning) {
+          const { x: anchor, y: base, side } = out.rope;
+          this.scene3d.ropes.show(anchor, base, side, true, Math.max(0, (x - anchor) * side));
+        } else if (out?.aimed && !out.returning) {
+          const side = x >= out.originX ? 1 : -1;
+          this.scene3d.ropes.show(out.originX + side * out.distance, out.originY, side, true);
+        }
+        const snap = e.data.ropeSnap;
+        if (snap) {
+          const age = w.time - snap.start;
+          const recoil = -16 * Math.sin(age * 54) * Math.exp(-age * 13);
+          this.scene3d.ropes.show(snap.x, snap.y, snap.side, true, recoil);
+        }
+        const burn = e.data.burn;
+        if (burn && e.hp > 0) {
+          const remaining = burn.next - e.age + (burn.left - 1) * EN_FUEGO.interval;
+          this.fx.burning(x, y, e.hw, e.h, e.vx, this.T + e.id, remaining);
+        }
         this.scene3d.sync(e, v, x, y, this.T, dt);
       }
     }

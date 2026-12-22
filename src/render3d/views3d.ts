@@ -78,6 +78,7 @@ export function hideModelArt(kind: string, v: any) {
     case 'crate': return hide(v.box);
     case 'token': return hide(v.gem);
     case 'hive': return hide(v.hive);
+    case 'slamRock':
     case 'rock': return hide(v.rock);
     case 'ball': return hide(v.ball);
     default: return hide(v.g);
@@ -282,9 +283,9 @@ export class DropletView extends RigView {
     if (this.cls === 'lucha') {
       if (d.dive === 'sig' && m.dive !== 'sig') this.shot('Signature');
       if (m.dive === 'slam' && !d.dive) this.shot('Slam');
-      if (m.grab && !d.grab && !d.dive) {
+      if (m.grab && m.grab !== d.grab && !d.dive) {
         const held = this.ctx.w.get(m.grab);
-        this.shot(held && held.vy < -600 ? 'TossUp' : 'Throw');
+        if (held) this.shot(held.vy < -600 ? 'TossUp' : 'Throw');
       }
       if ((d.swing ?? -1) >= 0 && m.swing < 0) this.shot('Chop');
     } else if (this.cls === 'pirate') {
@@ -1059,6 +1060,9 @@ VIEWS3D.rubble = still((_e, v, x, y) => {
 VIEWS3D.hive = still((e, _v, x, y) => {
   return { name: 'hive', x, y, layer: layerOf(e) };
 });
+VIEWS3D.slamRock = still((e, _v, x, y) => {
+  return { name: 'boulder', x, y: y - 19, z: e.heldBy ? 450 : 40 };
+});
 VIEWS3D.rock = still((_e, _v, x, y) => {
   return { name: 'boulder', x, y: y - 19 };
 });
@@ -1144,6 +1148,7 @@ NEEDS3D.hive = () => ['hive'];
 NEEDS3D.shield = () => ['shield'];
 NEEDS3D.ball = (e) => [ballModel(e)];
 NEEDS3D.rock = () => ['boulder'];
+NEEDS3D.slamRock = NEEDS3D.rock;
 NEEDS3D.barrel = () => ['barrel'];
 NEEDS3D.burrow = (e) => [burrowFile(e.data)];
 // A cracked chest swaps to the tier below, so it needs those too.

@@ -151,7 +151,7 @@ export class SkillPanel {
     const paths = this.paths(p);
     if (paths.some((pa) => pa.skills.some((s) => !s.real)))
       this.text('Green dots mark playable skills. Others are previews.', ox + 42, oy + 76, 11, 0xead2ae, 0);
-    const colW = pw / 3;
+    const colW = pw / paths.length;
     const top = oy + 96;
     const nodeW = 110;
     const nodeH = 44;

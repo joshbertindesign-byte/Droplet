@@ -3,6 +3,8 @@ import { Deck } from './uiart';
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import type { World } from '../sim/world';
+import { EN_FUEGO } from '../game/combat';
+import { hasSkill } from '../game/player';
 import { countsAsBall, maxBalls } from '../game/pirate';
 import { beesOf } from '../game/beekeeper';
 import { burrowsIn, regions } from '../game/regions';
@@ -315,6 +317,9 @@ export class Hud {
 
     const heat = p.data.heat / 100;
     g.rect(16 + 104, 33, 2, 10).fill({ color: 0xffffff, alpha: 0.5 });
+    const fuego = hasSkill(p, 'fuego');
+    if (fuego) g.rect(18 + 204 * EN_FUEGO.heat / 100, 32, 2, 12).fill(0xffeda6);
+    this.ready.text = fuego && p.data.heat >= EN_FUEGO.heat ? 'EN FUEGO READY' : 'SIGNATURE READY';
     this.ready.visible = heat >= 0.5;
     this.ready.alpha = 0.75 + 0.25 * Math.sin(T * 6);
   }

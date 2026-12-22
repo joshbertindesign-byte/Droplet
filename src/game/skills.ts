@@ -4,7 +4,7 @@ import { COLORS } from './combat';
 import type { Feature } from './registry';
 
 /**
- * Skill trees: three paths per class. Skills change how class abilities work. A
+ * Skill trees: two paths per class. Skills change how class abilities work. A
  * skill may raise a number when it comes from a physical change you can see (a
  * red-hot ball, a faster-loading cannon), since each is taken once, but a path
  * should never be a series of stat boosts. Any path can be used at the same time
@@ -59,8 +59,41 @@ function placeholderPath(cls: string, letter: string, real: Skill[] = []): Skill
   return { id: `${cls}.${letter}`, name: `Path ${letter}`, skills };
 }
 
-export const SKILL_TREES: Record<string, SkillPath[]> = {
-  lucha: ['A', 'B', 'C'].map((l) => placeholderPath('lucha', l)),
+export const SKILL_TREES: Record<string, [SkillPath, SkillPath]> = {
+  lucha: [
+    {
+      id: 'lucha.grappler',
+      name: 'Grappler',
+      rowGate: 0,
+      skills: [
+        {
+          id: 'dashgrab', name: 'Dash Grab', ranks: 1, row: 0, col: 0.5, real: true,
+          desc: 'Dash empty-handed to automatically scoop up the first enemy in reach ahead of you. Heavy enemies still need a stun or 40 heat.',
+        },
+        {
+          id: 'pogo', name: 'Pogo Pile Drive', ranks: 1, row: 1, col: 0.5, requires: ['dashgrab'], real: true,
+          desc: 'After a ↓ + grab slam, bounce back up with any surviving enemies. Slam again in midair for a second impact. One bounce per grab.',
+        },
+        {
+          id: 'unlimited', name: 'Unlimited Slam', ranks: 1, row: 2, col: 0.5, requires: ['pogo'], real: true,
+          desc: 'Above 50 heat, grab on solid ground with no target to pull up a rock. Throw or slam it for half damage before it crumbles in 2 seconds.',
+        },
+        {
+          id: 'fuego', name: 'En Fuego', ranks: 1, row: 3, col: 0.5, requires: ['unlimited'], real: true,
+          desc: 'Use your signature slam at 75 heat or higher to unleash a ring of fire. Enemies caught in the impact burn for 3 seconds.',
+        },
+        {
+          id: 'ringout', name: 'Ring Out', ranks: 1, row: 4, col: 0.5, requires: ['fuego'], real: true,
+          desc: 'Hold throw to draw the ring ropes closer. Release to throw. The ropes stretch, then snap the enemy back toward you for 20% of its max health.',
+        },
+        {
+          id: 'double', name: 'Double Trouble', ranks: 1, row: 5, col: 0.5, requires: ['ringout'], real: true,
+          desc: 'Carrying one enemy? Hold grab facing another to lift both, or catch your falling upward toss. Release to keep both or keep holding to aim the ropes. ↑ tosses one, ↓ slams both.',
+        },
+      ],
+    },
+    placeholderPath('lucha', 'B'),
+  ],
   pirate: [
     {
       // Josh's design, 2026-12-20. A straight chain: each skill needs the one before.
@@ -90,9 +123,8 @@ export const SKILL_TREES: Record<string, SkillPath[]> = {
         { id: 'spikes', name: "Davy Jones' Spikes", desc: 'Your cannonballs grow iron spikes: monsters a rolling ball hits get stuck on its front and plough into everything else, until it slows and they drop off. Big ones are still knocked away. Bigger balls carry more.', ranks: 1, row: 5, col: 0.5, requires: ['belly'], real: true },
       ],
     },
-    placeholderPath('pirate', 'C'),
   ],
-  bee: ['A', 'B', 'C'].map((l) => placeholderPath('bee', l)),
+  bee: [placeholderPath('bee', 'A'), placeholderPath('bee', 'B')],
 };
 
 export const ranks = (p: Entity): Record<string, number> => (p.data.skills ??= {});

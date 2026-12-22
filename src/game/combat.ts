@@ -1,6 +1,7 @@
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import type { World } from '../sim/world';
+import { GRAVITY } from '../sim/physics';
 import { SPIKE } from '../sim/tiles';
 import { credit, hurtPlayer, power } from './player';
 
@@ -8,6 +9,7 @@ export const COLORS = {
   white: 0xffffff,
   gold: 0xffd84a,
   orange: 0xffb86b,
+  fire: 0xff5722,
   cyan: 0x8fe9ff,
   grey: 0xc9d1e8,
   red: 0xff6b6b,
@@ -25,13 +27,13 @@ export const pct = (e: Entity, f: number) => Math.max(1, Math.round(e.maxHp * f 
  * Damage something. `by` is the player responsible, if any (otherwise whoever last
  * sent it flying). Players who hit a monster share the credit when it dies.
  */
-export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, size = 20, by = 0) {
+export function strike(w: World, e: Entity, dmg: number, color = COLORS.white, size = 20, by = 0, ongoing = false) {
   if (!e.flags.hittable || e.hp <= 0) return;
   const who = w.get(by || e.thrower);
   if (who && who.kind === 'player') {
     const list: number[] = (e.data.hitBy ??= []);
     if (!list.includes(who.id)) list.push(who.id);
-    if (e.flags.boss) {
+    if (e.flags.boss && !ongoing) {
       const hits: Record<number, number> = (e.data.hits ??= {});
       hits[who.id] = (hits[who.id] ?? 0) + 1;
     }
@@ -50,6 +52,8 @@ export function fling(e: Entity, vx: number, vy: number, stun: number, flying: n
     return;
   }
   if (e.flags.noPush) return;
+  if (e.data.ringOut) delete e.data.ringOut;
+  if (e.data.tossedBy) e.data.tossedBy = 0; // A new launch ends the original juggle.
   e.vx = vx;
   e.vy = vy;
   e.onGround = false;
@@ -72,21 +76,37 @@ const box = (e: Entity) => ({ hw: e.hitHw ?? e.hw, h: e.hitH ?? e.h });
 /** Is this something a flying object can smack into? Players are never hit by thrown things. */
 const bumpable = (o: Entity) => o.kind !== 'player' && !o.heldBy && o.spawn <= 0 && !o.gone && !o.flags.noPush && (o.flags.hittable || o.flags.standable);
 
+export const EN_FUEGO = { heat: 75, ticks: 6, interval: 0.5, share: 0.025 };
+
+function tickBurn(w: World, e: Entity) {
+  const burn = e.data.burn;
+  if (e.age + 1e-8 < burn.next) return;
+  // Keep credit with the slammer without counting each tick as a new boss hit.
+  strike(w, e, pct(e, EN_FUEGO.share), COLORS.fire, 14, burn.by, true);
+  burn.next += EN_FUEGO.interval;
+  if (--burn.left === 0 || e.hp <= 0) delete e.data.burn;
+}
+
 /**
  * A radial shockwave: damages hittable things, and pushes everything that isn't a
  * player or being carried, crates included.
  */
-export function blast(w: World, x: number, y: number, R: number, share: number, force: number, opts: { skip?: number; by?: number; noHeat?: boolean } = {}) {
+export function blast(w: World, x: number, y: number, R: number, share: number, force: number, opts: { skip?: number; skipSecond?: number; by?: number; noHeat?: boolean; fire?: boolean; rockDamageScale?: number } = {}) {
   const by = opts.by ? w.get(opts.by) : undefined;
-  const k = by ? power(by) : 1;
+  const k = (by ? power(by) : 1) * (opts.rockDamageScale ?? 1);
   let n = 0;
-  w.emit({ t: 'ring', x, y: y - 10, r: R, color: R > 200 ? COLORS.gold : 0xffaa5a });
+  w.emit({ t: 'ring', x, y: y - 10, r: R, color: opts.fire ? COLORS.fire : R > 200 ? COLORS.gold : 0xffaa5a });
   w.emit({ t: 'shake', s: R > 200 ? 0.35 : 0.18 });
   w.emit({ t: 'hitstop', s: 0.06 });
   w.emit({ t: 'splat', x, y: y - 2, color: COLORS.stone, n: 12 });
   for (const m of w.near(x - R, y - R, x + R, y + R)) {
-    if (m.id === opts.skip || m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || m.flags.noPush) continue;
+    if (m.kind === 'player' || m.heldBy || m.spawn > 0 || m.gone || m.flags.noPush) continue;
     if (Math.hypot(m.x - x, m.y - y) > R) continue;
+    // Directly slammed enemies also ignite, but never take the shockwave twice.
+    if (opts.fire && by && m.flags.hittable && m.hp > 0) {
+      m.data.burn = { by: by.id, left: EN_FUEGO.ticks, next: m.age + EN_FUEGO.interval };
+    }
+    if (m.id === opts.skip || m.id === opts.skipSecond) continue;
     const dir = sign(m.x - x) || (by ? by.face : 1);
     if (m.flags.hittable && m.hp > 0) {
       strike(w, m, pct(m, share * k), COLORS.orange, 20, by?.id);
@@ -99,7 +119,7 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
     }
     m.hitCd = 0.05;
   }
-  if (by && !opts.noHeat) credit(by, 6 + 8 * n);
+  if (by && !opts.noHeat && (!opts.rockDamageScale || n > 0)) credit(by, 6 + 8 * n);
 }
 
 /** A big zombie bursting: hurts monsters around it and players standing too close. */
@@ -122,6 +142,93 @@ export function explode(w: World, x: number, y: number, skip: number) {
   }
 }
 
+// Quick throws retain their six-tile rebound. Holding gives a wider choice.
+export const RING_OUT_DISTANCE = 240;
+export const ropeDistance = (seconds: number) => 400 - 320 * clamp(seconds / 1.35, 0, 1);
+
+// A quarter oscillation loads the cords, then a faster return releases the
+// enemy. Drive the next physics step by velocity so walls stay solid.
+const LOAD_TIME = 0.14;
+const SNAP_TIME = 0.09;
+function tension(w: World, e: Entity, dt: number) {
+  const out = e.data.ringOut;
+  const rope = out.rope;
+  const elapsed = w.time - rope.start;
+  const next = elapsed + dt;
+  if (next < LOAD_TIME + SNAP_TIME && !e.wallHit) {
+    const load = next / LOAD_TIME;
+    const displacement = load < 1
+      ? rope.initial + (rope.stretch - rope.initial) * Math.sin(load * Math.PI / 2)
+      : rope.stretch * Math.cos((next - LOAD_TIME) / SNAP_TIME * Math.PI / 2);
+    e.vx = (rope.x + rope.side * displacement - e.x) / dt;
+    e.vy = -GRAVITY * dt;
+    return;
+  }
+
+  // Aim once at release. The enemy follows a free arc after that.
+  const p = w.get(out.by);
+  const dx = (p?.x ?? out.originX) - e.x;
+  const dy = (p?.y ?? out.originY) - e.y - 24;
+  const speed = 600 + rope.stretch * 3;
+  const flight = clamp(Math.abs(dx) / speed, 0.16, 0.85);
+  e.vx = (sign(dx) || -rope.side) * speed;
+  e.vy = clamp(dy / flight - GRAVITY * flight / 2, -640, -150);
+  e.onGround = false;
+  e.ground = null;
+  out.returning = true;
+  e.data.ropeSnap = { x: rope.x, y: rope.y, side: rope.side, start: w.time };
+  w.emit({ t: 'ring', x: rope.x, y: e.y - e.h / 2, r: 42, color: COLORS.gold });
+}
+
+// Only a direct throw can start Ring Out. Use the thrower's view, never a
+// spectator's camera. Bounce via velocity so terrain still blocks the return.
+function ringOut(w: World, e: Entity, dt: number) {
+  const out = e.data.ringOut;
+  if (e.hp <= 0 || e.heldBy || e.flying <= 0 || e.thrower !== out.by) {
+    delete e.data.ringOut;
+    return;
+  }
+  if (out.rope && !out.returning) return tension(w, e, dt);
+  const view = w.input(out.by).view ?? out.view;
+  // Aimed throws lock their ropes in world space. Taps also respect a closer screen edge.
+  const left = Math.max(out.aimed ? -Infinity : view?.left ?? -Infinity, out.originX - out.distance);
+  const right = Math.min(out.aimed ? Infinity : view?.right ?? Infinity, out.originX + out.distance);
+  const top = view?.top ?? -Infinity;
+  const bottom = view?.bottom ?? Infinity;
+  const { hw, h } = box(e);
+  if (!out.returning) {
+    const margin = out.aimed || (e.vx > 0 ? right !== view?.right : left !== view?.left) ? 0 : hw;
+    const dx = e.x - margin >= right && e.vx > 0 ? -1 : e.x + margin <= left && e.vx < 0 ? 1 : 0;
+    const dy = e.y - h > bottom && e.vy > 0 ? -1 : e.y < top && e.vy < 0 ? 1 : 0;
+    if (!dx && !dy) return;
+    if (dx) {
+      const x = dx < 0 ? right : left;
+      out.rope = {
+        x, side: -dx, y: clamp(out.originY, e.y, e.y + 72), start: w.time,
+        initial: Math.abs(e.x - x),
+        stretch: clamp(Math.abs(e.vx) * 0.083, 36, 66),
+      };
+      e.flying = Math.max(e.flying, 1.2);
+      e.stun = Math.max(e.stun, 1.2);
+      e.throwerT = Math.max(e.throwerT, 1.2);
+      return tension(w, e, dt);
+    }
+    if (dy) e.vy = dy < 0 ? -720 : Math.max(180, Math.abs(e.vy));
+    e.onGround = false;
+    e.stun = Math.max(e.stun, 0.6);
+    e.flying = Math.max(e.flying, 0.6);
+    out.returning = true;
+    return;
+  }
+  // Apply damage when the enemy's centre crosses back inside the ring.
+  const y = e.y - h / 2;
+  if (e.x < left || e.x > right || y < top || y > bottom) return;
+  delete e.data.ringOut;
+  strike(w, e, pct(e, 0.2), COLORS.gold, 22, out.by);
+  w.emit({ t: 'splat', x: e.x, y, color: COLORS.gold, n: 8 });
+  w.emit({ t: 'hitstop', s: 0.04 });
+}
+
 /**
  * The physical rules every object shares, run once per tick after everything moved:
  * flying things hurt what they hit, walls and hard landings hurt flying things, and
@@ -129,9 +236,21 @@ export function explode(w: World, x: number, y: number, skip: number) {
  */
 export function collisions(w: World, dt: number) {
   for (const e of w.ents) {
-    if (e.gone || e.heldBy || e.spawn > 0 || e.asleep) continue;
+    if (e.gone || e.spawn > 0 || e.asleep) continue;
+    if (e.data.ropeSnap && w.time - e.data.ropeSnap.start > 0.25) delete e.data.ropeSnap;
+    if (e.data.ringOut) ringOut(w, e, dt);
+    if (e.data.burn && e.hp > 0) tickBurn(w, e);
+    if (e.kind === 'slamRock') {
+      const holder = w.get(e.heldBy);
+      // Let an already committed pile drive reach the ground.
+      if (!holder?.data.dive && (e.age >= e.data.lifetime || (!holder && (e.onGround || e.impact > 0 || e.wallHit > 0)))) {
+        crumble(w, e);
+        continue;
+      }
+    }
+    if (e.heldBy || (e.data.ringOut?.rope && !e.data.ringOut.returning)) continue;
     const thrower = w.get(e.thrower);
-    const k = thrower ? power(thrower) : 1;
+    const k = (thrower ? power(thrower) : 1) * (e.kind === 'slamRock' ? e.data.damage : 1);
     const alive = e.flags.hittable && e.hp > 0;
 
     // Smacked into a wall (thorns hurt a lot more).
@@ -171,6 +290,7 @@ export function collisions(w: World, dt: number) {
         e.vx *= e.corpse > 0 ? 0.65 : 0.4;
         w.emit({ t: 'splat', x: (e.x + o.x) / 2, y: e.y - 28, color: splatColor(o), n: 6 });
         w.emit({ t: 'hitstop', s: 0.04 });
+        if (e.kind === 'slamRock') crumble(w, e);
         if (e.corpse > 0 && e.flags.heavy) e.corpse = 0.001; // big bodies burst on contact
         break;
       }
@@ -186,7 +306,7 @@ export function collisions(w: World, dt: number) {
   for (const e of w.ents) {
     if (e.gone || e.asleep || e.kind === 'player' || !e.flags.hittable || e.hp > 0 || e.corpse > 0) continue;
     const holder = w.get(e.heldBy);
-    if (holder) releaseHeld(holder);
+    if (holder) releaseHeld(holder, e.id);
     e.heldBy = 0;
     if (e.kind === 'zombie' && e.flying > 0 && (!e.onGround || Math.hypot(e.vx, e.vy) > 200)) {
       // Keep flying as a limp body that still hits things.
@@ -218,9 +338,23 @@ function burst(w: World, e: Entity) {
   if (e.kind === 'zombie' && e.flags.heavy) explode(w, e.x, e.y - 30, e.id);
 }
 
-/** Let go of whatever this entity is carrying. */
-export function releaseHeld(holder: Entity) {
-  const id = holder.data.grab as number;
-  holder.data.grab = 0;
+export function crumble(w: World, rock: Entity) {
+  const holder = w.get(rock.heldBy);
+  if (holder) releaseHeld(holder, rock.id);
+  rock.heldBy = 0;
+  rock.gone = true;
+  w.emit({ t: 'splat', x: rock.x, y: rock.y - 18, color: COLORS.stone, n: 10 });
+}
+
+/** Release one hand, promoting the other without resetting its escape timer. */
+export function releaseHeld(holder: Entity, id: number = holder.data.grab) {
+  const d = holder.data;
+  if (!id || (id !== d.grab && id !== d.grab2)) return 0;
+  if (id === d.grab) {
+    d.grab = d.grab2 || 0;
+    d.holdT = d.holdT2 || 0;
+  }
+  d.grab2 = d.holdT2 = d.secondTarget = 0;
+  d.ropeAim = null;
   return id;
 }

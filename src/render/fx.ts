@@ -1,5 +1,6 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import type { SimEvent } from '../sim/events';
+import { fireFrames } from './uiart';
 import { OUTLINE } from './art';
 
 import sheet from '../assets/impacts.webp';
@@ -66,14 +67,15 @@ export class Fx {
   private effects = new Container();
   private used = 0;
 
-  private draw(art: Art, x: number, y: number, size: number, angle: number, alpha: number, tint = 0xffffff) {
+  private draw(art: Art | Texture, x: number, y: number, size: number, angle: number, alpha: number, tint = 0xffffff) {
     const sprite = (this.effects.children[this.used++] as Sprite | undefined) ?? this.effects.addChild(new Sprite());
     sprite.visible = true;
-    sprite.texture = frames[art];
+    sprite.texture = typeof art === 'number' ? frames[art] : art;
     if (art === Art.Hit) sprite.anchor.set(0.30, 0.63);
+    else if (typeof art !== 'number') sprite.anchor.set(0.5, 0.85);
     else sprite.anchor.set(0.5);
     sprite.position.set(x, y);
-    sprite.scale.set(size / 512);
+    sprite.scale.set(size / sprite.texture.width);
     sprite.rotation = angle;
     sprite.alpha = alpha;
     sprite.tint = tint;
@@ -87,6 +89,28 @@ export class Fx {
 
   constructor() {
     this.over.addChild(this.effects);
+  }
+
+  // Offset the painted animation for each wisp. The front of the face stays
+  // clear while the flames climb the sides and stream behind a flying enemy.
+  private flame(x: number, y: number, size: number, angle: number, phase: number, alpha: number) {
+    this.draw(fireFrames[Math.floor(phase * 11) % 4], x, y, size, angle, alpha);
+  }
+
+  burning(x: number, y: number, width: number, height: number, vx: number, t: number, remaining: number) {
+    const fade = Math.min(1, remaining * 3);
+    const lean = Math.max(-0.9, Math.min(0.9, -vx / 650));
+    const size = Math.min(54, Math.max(24, width * 2));
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1;
+      const age = (t * 1.85 + i * 0.173) % 1;
+      const rise = age * Math.min(80, height * 1.1);
+      const cx = x + side * width * (0.82 + 0.24 * Math.sin(7 * age)) + lean * rise;
+      const cy = y - rise;
+      const alpha = fade * Math.sin(age * Math.PI);
+      this.flame(cx, cy, size * (1.22 - age * 0.65), lean + side * 0.23, t + i * 0.27, alpha);
+      this.draw(Art.Spark, cx + side * 4, cy - rise * 0.6, 10 - age * 5, t + i, alpha);
+    }
   }
 
   add(ev: SimEvent) {
@@ -171,6 +195,13 @@ export class Fx {
       const age = r.t / 0.35;
       const radius = r.r * (0.3 + 0.7 * age);
       this.draw(Art.Wave, r.x, r.y, radius * 2.38, age * 0.5, 1 - age, r.col);
+      if (r.col === COLORS.fire) {
+        for (let i = 0; i < 48; i++) {
+          const a = i * Math.PI / 24;
+          const h = 48 + 13 * Math.sin(i * 7 + age * 15);
+          this.flame(r.x + radius * Math.cos(a), r.y + radius * Math.sin(a), h, a + Math.PI / 2, i * 0.31 + r.t, 1 - age * age);
+        }
+      }
       if (age < 0.45) this.draw(Art.Hit, r.x, r.y, Math.min(120, r.r) * (0.8 + age), 0, 1 - age / 0.45);
     }
     for (let i = this.used; i < this.effects.children.length; i++) this.effects.children[i].visible = false;

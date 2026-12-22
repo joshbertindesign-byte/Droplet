@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { makePlayer } from '../src/game/player';
+import { CLASSES, makePlayer } from '../src/game/player';
 import { makeCrate } from '../src/game/props';
 import { makeZombie } from '../src/game/zombie';
 import { emptyInput, type Input } from '../src/sim/input';
 import { Rng } from '../src/sim/math';
 import { TileMap } from '../src/sim/tiles';
 import { World } from '../src/sim/world';
-import { collisions } from '../src/game/combat';
+import { COLORS, collisions } from '../src/game/combat';
 import { playerBehavior } from '../src/game/player';
 import { zombieBehavior } from '../src/game/zombie';
 
@@ -787,22 +787,23 @@ import { pointsLeft, ROW_GATE, skillState, SKILL_TREES, TEST_POINTS } from '../s
 describe('skill trees', () => {
   const cmd = (w: World, id: number, ...cmds: string[]) => w.step(new Map([[id, { ...emptyInput(), cmds }]]));
 
-  it('every class has three paths', () => {
-    for (const cls of ['lucha', 'pirate', 'bee']) expect(SKILL_TREES[cls].length).toBe(3);
+  it('every registered class has exactly two paths', () => {
+    expect(Object.keys(SKILL_TREES).sort()).toEqual(Object.keys(CLASSES).sort());
+    for (const paths of Object.values(SKILL_TREES)) expect(paths).toHaveLength(2);
   });
 
   it('later rows open only after enough points in that path, and prerequisites first', () => {
     const w = flatWorld();
     const p = makePlayer(w, 100, 280, 'lucha');
     p.data.skills = {};
-    expect(skillState(p, 'lucha.A3')).toBe('locked');
-    cmd(w, p.id, 'learn:lucha.A3');
-    expect(p.data.skills['lucha.A3']).toBeUndefined();
-    cmd(w, p.id, 'learn:lucha.A1', 'learn:lucha.A1');
+    expect(skillState(p, 'lucha.B3')).toBe('locked');
+    cmd(w, p.id, 'learn:lucha.B3');
+    expect(p.data.skills['lucha.B3']).toBeUndefined();
+    cmd(w, p.id, 'learn:lucha.B1', 'learn:lucha.B1');
     expect(ROW_GATE).toBe(2);
-    expect(skillState(p, 'lucha.A3')).toBe('available');
-    cmd(w, p.id, 'learn:lucha.A3');
-    expect(p.data.skills['lucha.A3']).toBe(1);
+    expect(skillState(p, 'lucha.B3')).toBe('available');
+    cmd(w, p.id, 'learn:lucha.B3');
+    expect(p.data.skills['lucha.B3']).toBe(1);
     expect(pointsLeft(p)).toBe(TEST_POINTS - 3);
   });
 
@@ -810,11 +811,11 @@ describe('skill trees', () => {
     const w = flatWorld();
     const p = makePlayer(w, 100, 280, 'lucha');
     p.data.skills = {};
-    cmd(w, p.id, 'learn:lucha.A1', 'learn:lucha.A1', 'learn:lucha.A3');
-    cmd(w, p.id, 'forget:lucha.A1');
-    expect(p.data.skills['lucha.A1']).toBe(2);
-    cmd(w, p.id, 'forget:lucha.A3', 'forget:lucha.A1');
-    expect(p.data.skills['lucha.A1']).toBe(1);
+    cmd(w, p.id, 'learn:lucha.B1', 'learn:lucha.B1', 'learn:lucha.B3');
+    cmd(w, p.id, 'forget:lucha.B1');
+    expect(p.data.skills['lucha.B1']).toBe(2);
+    cmd(w, p.id, 'forget:lucha.B3', 'forget:lucha.B1');
+    expect(p.data.skills['lucha.B1']).toBe(1);
   });
 
   it('forgetting the real "roll" skill stops you riding rolling cannonballs', () => {
@@ -823,6 +824,643 @@ describe('skill trees', () => {
     expect(skillState(p, 'roll')).toBe('maxed');
     cmd(w, p.id, 'forget:roll');
     expect(p.data.skills.roll).toBeUndefined();
+  });
+});
+
+import { createGrapplerTest } from '../src/game/grapplerTest';
+
+it('starts Grappler practice with full heat, the full path and two reachable targets', () => {
+  const { world, playerId } = createGrapplerTest();
+  const p = world.get(playerId)!;
+  run(world, 120);
+  expect(p.data.heat).toBe(100);
+  for (const s of SKILL_TREES.lucha[0].skills) expect(skillState(p, s.id)).toBe('maxed');
+  run(world, 20, playerId, press('action'));
+  run(world, 16, playerId, press('action', { action: true }));
+  expect(world.ents.filter((e) => e.heldBy === playerId)).toHaveLength(2);
+});
+
+describe('Dash Grab', () => {
+  function setup() {
+    const w = flatWorld();
+    const p = makePlayer(w, 200, 280);
+    const z = makeZombie(w, 340, 280, false);
+    z.spawn = 0;
+    z.stun = 1;
+    return { w, p, z };
+  }
+
+  const dash = () => press('dash', { cmds: ['learn:dashgrab'] });
+
+  it('is the first Grappler skill and picks up an enemy at full dash speed without pressing grab', () => {
+    const { w, p, z } = setup();
+    expect(SKILL_TREES.lucha[0].skills[0].id).toBe('dashgrab');
+    expect(skillState(p, 'dashgrab')).toBe('available');
+    run(w, 10, p.id, dash());
+    expect(z.heldBy).toBe(p.id);
+    expect(p.x).toBeCloseTo(200 + 640 * 10 / 60);
+    run(w, 1, p.id, press('action'));
+    expect(z.heldBy).toBe(0);
+    expect(z.flying).toBeGreaterThan(0);
+  });
+
+  it('leaves an unskilled dash unchanged', () => {
+    const { w, p, z } = setup();
+    run(w, 10, p.id, press('dash'));
+    expect(z.heldBy).toBe(0);
+    expect(p.x).toBeCloseTo(200 + 640 * 10 / 60);
+  });
+
+  it('ignores enemies behind, crates and enemies behind walls', () => {
+    const { w, p, z } = setup();
+    const behind = makeZombie(w, 170, 280, false);
+    behind.spawn = 0;
+    behind.stun = 1;
+    makeCrate(w, 225, 280);
+    w.map.setTiles([[7, 5], [7, 6]], 1);
+    z.x = 337;
+    run(w, 10, p.id, dash());
+    expect(p.data.grab).toBe(0);
+  });
+
+  it('respects the heat requirement for an unstunned heavy enemy', () => {
+    for (const heat of [39, 40]) {
+      const { w, p, z } = setup();
+      z.flags.heavy = true;
+      z.stun = 0;
+      z.x = 250;
+      p.data.heat = heat;
+      p.data.heatT = 1;
+      run(w, 1, p.id, dash());
+      expect(z.heldBy).toBe(heat === 40 ? p.id : 0);
+    }
+  });
+
+  it('grabs only one automatically and lets Double Trouble lift the next', () => {
+    const { w, p, z } = setup();
+    const next = makeZombie(w, 360, 280, false);
+    next.spawn = 0;
+    next.stun = 1;
+    run(w, 10, p.id, press('dash', { cmds: SKILL_TREES.lucha[0].skills.map((s) => 'learn:' + s.id) }));
+    expect([z.heldBy, next.heldBy]).toEqual([p.id, 0]);
+    run(w, 12, p.id, press('action', { action: true }));
+    expect([z.heldBy, next.heldBy]).toEqual([p.id, p.id]);
+  });
+});
+
+describe('Pogo Pile Drive', () => {
+  function setup() {
+    const w = flatWorld();
+    const p = makePlayer(w, 200, 280);
+    const z = makeZombie(w, 220, 280, false);
+    z.spawn = 0;
+    expect(skillState(p, 'pogo')).toBe('locked');
+    run(w, 20, p.id, press('action', { cmds: ['learn:dashgrab', 'learn:pogo'] }));
+    expect(skillState(p, 'pogo')).toBe('maxed');
+    return { w, p, z };
+  }
+
+  it('keeps the shockwave and allows exactly one rebound per grab', () => {
+    const { w, p, z } = setup();
+    const nearby = makeZombie(w, 300, 280, false);
+    nearby.spawn = 0;
+    run(w, 15, p.id, press('action', { down: true }));
+    expect(nearby.hp).toBeLessThan(nearby.maxHp);
+    expect(z.hp).toBeLessThan(z.maxHp);
+    expect(z.heldBy).toBe(p.id);
+    expect(p.vy).toBeLessThan(0);
+    const hp = z.hp;
+    run(w, 12, p.id, press('action', { down: true }));
+    expect(z.hp).toBeLessThan(hp);
+    expect(z.heldBy).toBe(0);
+    expect(p.onGround).toBe(true);
+    run(w, 12); // Let the second slam finish its usual recovery.
+    run(w, 20, p.id, press('action'));
+    expect(z.heldBy).toBe(p.id);
+    run(w, 1, p.id, press('action', { down: true }));
+    expect(p.vy).toBeLessThan(0);
+  });
+
+  it('stays grounded on a killing blow', () => {
+    const { w, p, z } = setup();
+    z.hp = 1;
+    run(w, 1, p.id, press('action', { down: true }));
+    expect(p.onGround).toBe(true);
+    expect(p.data.grab).toBe(0);
+  });
+
+  it('lets a low ceiling cut the bounce short without losing the enemy', () => {
+    const { w, p, z } = setup();
+    w.map.setTiles([[4, 4], [5, 4], [6, 4]], 1);
+    run(w, 8, p.id, press('action', { down: true }));
+    expect(p.y - p.h).toBeGreaterThanOrEqual(200);
+    expect(z.heldBy).toBe(p.id);
+    run(w, 10, p.id, press('action', { down: true }));
+    expect(p.onGround).toBe(true);
+    expect(z.heldBy).toBe(0);
+  });
+});
+
+describe('Unlimited Slam', () => {
+  function setup(heat = 75) {
+    const w = flatWorld();
+    const p = makePlayer(w, 200, 280);
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:dashgrab', 'learn:pogo', 'learn:unlimited'] });
+    expect(skillState(p, 'unlimited')).toBe('maxed');
+    p.data.heat = heat;
+    p.data.heatT = 5;
+    p.data.inv = 0;
+    return { w, p };
+  }
+
+  it.each([50, 51])('checks the strict heat cutoff at %i heat', (heat) => {
+    const { w, p } = setup(heat);
+    run(w, 1, p.id, press('action'));
+    expect(w.get(p.data.grab)?.kind).toBe(heat > 50 ? 'slamRock' : undefined);
+    expect(p.data.inv).toBe(0);
+  });
+
+  it('preserves grabs, chops and airborne actions', () => {
+    const { w, p } = setup();
+    const z = makeZombie(w, 240, 280, false);
+    z.spawn = 0;
+    z.flags.grabbable = false;
+    run(w, 1, p.id, press('action'));
+    expect(z.hp).toBeLessThan(z.maxHp);
+    expect(p.data.grab).toBe(0);
+    z.flags.grabbable = true;
+    run(w, 16);
+    run(w, 1, p.id, press('action'));
+    expect(p.data.grab).toBe(z.id);
+    const other = setup();
+    run(other.w, 5, other.p.id, press('jump'));
+    run(other.w, 1, other.p.id, press('action'));
+    expect(other.p.data.grab).toBe(0);
+  });
+
+  it('crumbles in hand after two seconds and frees the player', () => {
+    const { w, p } = setup();
+    run(w, 115, p.id, press('action'));
+    const rock = w.get(p.data.grab)!;
+    expect(rock.kind).toBe('slamRock');
+    run(w, 8);
+    expect(w.get(rock.id)).toBeUndefined();
+    expect(p.data.grab).toBe(0);
+  });
+
+  it('deals half throw damage and breaks on the first collision', () => {
+    const { w, p } = setup();
+    run(w, 20, p.id, press('action'));
+    const id = p.data.grab;
+    const z = makeZombie(w, 300, 280, false);
+    z.spawn = 0;
+    run(w, 10, p.id, press('action'));
+    expect(z.maxHp - z.hp).toBe(5); // 40 HP × 20% × 1.25 power × 0.5
+    expect(w.get(id)).toBeUndefined();
+  });
+
+  it('halves slam damage without a pogo bounce', () => {
+    const { w, p } = setup();
+    run(w, 20, p.id, press('action'));
+    const id = p.data.grab;
+    const z = makeZombie(w, 280, 280, false);
+    z.spawn = 0;
+    run(w, 1, p.id, press('action', { down: true }));
+    expect(z.maxHp - z.hp).toBe(3);
+    expect(w.get(id)).toBeUndefined();
+    expect(p.onGround).toBe(true);
+  });
+
+  it('allows a repeat pull but gives no heat for empty slams', () => {
+    const { w, p } = setup();
+    run(w, 20, p.id, press('action'));
+    run(w, 20, p.id, press('action', { down: true }));
+    expect(p.data.heat).toBe(75);
+    run(w, 1, p.id, press('action'));
+    expect(w.get(p.data.grab)?.kind).toBe('slamRock');
+  });
+
+  it('finishes a diving slam started just before expiry', () => {
+    const { w, p } = setup();
+    run(w, 100, p.id, press('action'));
+    const id = p.data.grab;
+    run(w, 19, p.id, press('jump'));
+    run(w, 4, p.id, press('action', { down: true }));
+    expect(w.get(id)?.heldBy).toBe(p.id);
+    run(w, 12);
+    expect(p.onGround).toBe(true);
+    expect(w.get(id)).toBeUndefined();
+    expect(p.data.heat).toBe(75);
+  });
+});
+
+describe('En Fuego', () => {
+  function setup(heat = 100, learned = true) {
+    const w = flatWorld();
+    const p = makePlayer(w, 400, 280);
+    const z = makeZombie(w, 500, 280, false);
+    z.spawn = 0;
+    z.stun = 8;
+    const cmds = learned ? ['learn:dashgrab', 'learn:pogo', 'learn:unlimited', 'learn:fuego'] : [];
+    run(w, 1, p.id, { ...emptyInput(), cmds });
+    p.data.heat = heat;
+    p.data.heatT = 5;
+    return { w, p, z };
+  }
+
+  it('spends the usual heat and burns nearby enemies six times, starting after half a second', () => {
+    const { w, p, z } = setup();
+    const far = makeZombie(w, 100, 280, false);
+    far.spawn = 0;
+    far.stun = 8;
+    const ally = makePlayer(w, 380, 280);
+    run(w, 1, p.id, press('sig'));
+    expect(p.data.heat).toBe(50);
+    expect(z.data.burn).toBeUndefined();
+    for (let i = 0; i < 60 && p.data.dive; i++) run(w, 1);
+    expect(w.events.some((ev) => ev.t === 'ring' && ev.color === COLORS.fire)).toBe(true);
+    expect(z.data.burn.by).toBe(p.id);
+    expect(ally.data.burn).toBeUndefined();
+    expect(far.data.burn).toBeUndefined();
+    const hp = z.hp;
+    expect(hp).toBe(28);
+    run(w, 29);
+    expect(z.hp).toBe(hp);
+    run(w, 1);
+    expect(z.hp).toBe(hp - 1);
+    run(w, 150);
+    expect(z.hp).toBe(hp - 6);
+    expect(z.data.burn).toBeUndefined();
+    run(w, 32);
+    expect(z.hp).toBe(hp - 6);
+  });
+
+  it.each([[74.99, true], [100, false]] as const)('keeps a normal signature at heat %i with skill learned %s', (heat, learned) => {
+    const { w, p, z } = setup(heat, learned);
+    run(w, 50, p.id, press('sig'));
+    expect(z.hp).toBeLessThan(z.maxHp);
+    expect(z.data.burn).toBeUndefined();
+    expect(w.events.some((ev) => ev.t === 'ring' && ev.color === COLORS.fire)).toBe(false);
+  });
+
+  it('ignites at exactly 75 heat and still spends 50', () => {
+    const { w, p, z } = setup(75);
+    run(w, 45, p.id, press('sig'));
+    expect(p.data.heat).toBe(25);
+    expect(z.data.burn.by).toBe(p.id);
+  });
+
+  it('refreshes a burn without stacking or multiplying boss hit credit', () => {
+    const { w, p, z } = setup();
+    z.flags.boss = true;
+    run(w, 45, p.id, press('sig'));
+    p.data.heat = 100;
+    run(w, 45, p.id, press('sig'));
+    expect(z.data.burn.left).toBe(6);
+    const hp = z.hp;
+    run(w, 185);
+    expect(z.hp).toBe(hp - 6);
+    expect(z.data.hits[p.id]).toBe(2);
+  });
+});
+
+describe('Ring Out', () => {
+  function ready(learn = true) {
+    const w = flatWorld();
+    const p = makePlayer(w, 600, 280);
+    const z = makeZombie(w, 625, 280, false);
+    z.spawn = 0;
+    z.stun = 3;
+    const skills = SKILL_TREES.lucha[0].skills.slice(0, learn ? 5 : 4);
+    run(w, 20, p.id, press('action', { cmds: skills.map((s) => 'learn:' + s.id) }));
+    expect(z.heldBy).toBe(p.id);
+    return { w, p, z };
+  }
+
+  it.each([-1, 1])('locks the visible ropes on release in direction %i even if the camera moves', (dir) => {
+    const { w, p, z } = ready();
+    p.face = dir as -1 | 1;
+    run(w, 12, p.id, press('action', { action: true }));
+    const far = p.data.ropeAim.distance;
+    run(w, 24, p.id, { ...emptyInput(), action: true });
+    const near = p.data.ropeAim.distance;
+    expect(near).toBeLessThan(far);
+    expect(near).toBeGreaterThan(80);
+    expect(z.heldBy).toBe(p.id);
+    const view = { left: 500, right: 700, top: 0, bottom: 320 };
+    run(w, 1);
+    run(w, 40, p.id, { ...emptyInput(), ax: -dir, view });
+    expect(p.data.ropeAim).toBeNull();
+    expect(w.events.some((ev) => ev.t === 'ring' && ev.x === 600 + near * dir)).toBe(true);
+    expect(z.hp).toBe(32);
+  });
+
+  it.each([-1, 1])('loads the cords, then launches toward the player on side %i', (dir) => {
+    const { w, p, z } = ready();
+    p.face = dir as -1 | 1;
+    run(w, 90, p.id, press('action', { action: true }));
+    run(w, 1);
+    for (let i = 0; i < 12 && !z.data.ringOut?.rope; i++) run(w, 1);
+    const anchor = z.data.ringOut.rope.x;
+    const impact = z.x;
+    run(w, 8);
+    expect(dir * (z.x - impact)).toBeGreaterThan(25);
+    expect(z.hp).toBe(z.maxHp);
+    const peak = z.x;
+    // Jump during contact so the return arc must aim above the original launch.
+    run(w, 5, p.id, press('jump'));
+    expect((peak - z.x) * dir).toBeGreaterThan(20);
+    expect(z.data.ropeSnap.x).toBe(anchor);
+    expect(z.vx * dir).toBeLessThan(-600);
+    expect(z.vy).toBeLessThan(-300);
+    run(w, 4);
+    expect(z.hp).toBe(32);
+    expect(z.data.ringOut).toBeUndefined();
+    run(w, 18);
+    expect(z.data.ropeSnap).toBeUndefined();
+  });
+
+  it('reaches the wide starting ropes even at zero heat', () => {
+    const { w, p, z } = ready();
+    run(w, 7, p.id, press('action', { action: true }));
+    const distance = p.data.ropeAim.distance;
+    expect(distance).toBeGreaterThan(390);
+    run(w, 65);
+    expect(w.events.some((ev) => ev.t === 'ring' && ev.x === 600 + distance)).toBe(true);
+    expect(z.hp).toBe(32);
+  });
+
+  it('caps a long hold at two tiles and clears aiming on damage', () => {
+    const { w, p, z } = ready();
+    run(w, 90, p.id, press('action', { action: true }));
+    expect(p.data.ropeAim.distance).toBe(80);
+    hurtPlayerFor(w, p);
+    expect(p.data.ropeAim).toBeNull();
+    expect(z.heldBy).toBe(0);
+    expect(z.data.ringOut).toBeUndefined();
+  });
+
+  it('works from the practice spawn by throwing the closest target left', () => {
+    const { world, playerId } = createGrapplerTest();
+    run(world, 20, playerId, press('action'));
+    const z = world.get(world.get(playerId)!.data.grab)!;
+    const view = { left: 640, right: 2560, top: 0, bottom: 800 };
+    run(world, 38, playerId, press('action', { ax: -1, view }));
+    expect(z.vx).toBeGreaterThan(0);
+    expect(z.hp).toBe(32);
+  });
+
+  it.each([-1, 1])('rebounds from side %i and only damages on re-entry', (dir) => {
+    const { w, p, z } = ready();
+    const view = { left: 420, right: 780, top: -200, bottom: 340 };
+    run(w, 1, p.id, press('action', { ax: dir, view }));
+    for (let i = 0; i < 45 && !z.data.ringOut?.returning; i++) run(w, 1);
+    expect(z.data.ringOut.returning).toBe(true);
+    expect(z.hp).toBe(z.maxHp);
+    expect(z.vx * dir).toBeLessThan(0);
+    run(w, 8);
+    expect(z.hp).toBe(32);
+    expect(z.data.ringOut).toBeUndefined();
+    run(w, 50);
+    expect(z.hp).toBe(32);
+  });
+
+  it('works with a moving full-size camera and a high-heat throw', () => {
+    const { w, p, z } = ready();
+    p.data.heat = 100;
+    p.data.heatT = 2;
+    for (let i = 0; i < 65; i++) {
+      const view = { left: p.x - 480, right: p.x + 480, top: -220, bottom: 320 };
+      run(w, 1, p.id, i ? { ...emptyInput(), ax: -1, view } : press('action', { view }));
+    }
+    expect(z.hp).toBe(32);
+    expect(z.vx).toBeLessThan(0);
+  });
+
+  it('sends an upward toss back down through the top', () => {
+    const { w, p, z } = ready();
+    const view = { left: 120, right: 1080, top: 40, bottom: 580 };
+    run(w, 35, p.id, press('action', { up: true, view }));
+    expect(z.vy).toBeGreaterThan(0);
+    expect(z.hp).toBe(32);
+  });
+
+  it.each([-1, 1])('rebounds at zero heat on a wide screen in direction %i without moving the camera', (dir) => {
+    const { w, p, z } = ready();
+    const view = { left: -680, right: 1880, top: -600, bottom: 600 };
+    run(w, 1, p.id, press('action', { ax: dir, view }));
+    for (let i = 0; i < 60 && !z.data.ringOut?.returning; i++) run(w, 1);
+    expect(z.data.ringOut.returning).toBe(true);
+    expect((z.x - 600) * dir).toBeGreaterThan(240);
+    expect(z.hp).toBe(z.maxHp);
+    expect(w.events.some((ev) => ev.t === 'ring' && ev.x === 600 + dir * 240)).toBe(true);
+    run(w, 10);
+    expect(z.hp).toBe(32);
+    expect(z.vx * dir).toBeLessThan(0);
+  });
+
+  it('keeps ordinary throws unchanged without the skill', () => {
+    const { w, p, z } = ready(false);
+    const view = { left: 0, right: 760, top: -220, bottom: 320 };
+    run(w, 55, p.id, press('action', { view }));
+    expect(z.hp).toBe(z.maxHp);
+    expect(z.vx).toBeGreaterThan(0);
+  });
+
+  it('leaves short throws alone if terrain stops them inside the ring', () => {
+    const { w, p, z } = ready();
+    w.map.setTiles([[19, 4], [19, 5], [19, 6]], 1);
+    run(w, 55, p.id, press('action'));
+    expect(z.hp).toBe(37); // 15% wall damage at half power with zero heat
+    expect(w.events.some((ev) => ev.t === 'ring')).toBe(false);
+  });
+});
+
+describe('Double Trouble', () => {
+  function ready() {
+    const w = flatWorld();
+    const p = makePlayer(w, 200, 280);
+    const a = makeZombie(w, 220, 280, false);
+    const b = makeZombie(w, 255, 280, false);
+    a.spawn = b.spawn = 0;
+    a.stun = b.stun = 3;
+    run(w, 1, p.id, { ...emptyInput(), cmds: SKILL_TREES.lucha[0].skills.map((s) => 'learn:' + s.id) });
+    expect(skillState(p, 'double')).toBe('maxed');
+    run(w, 20, p.id, press('action'));
+    expect(a.heldBy).toBe(p.id);
+    return { w, p, a, b };
+  }
+
+  function pair() {
+    const state = ready();
+    const { w, p, a, b } = state;
+    run(w, 16, p.id, press('action', { action: true }));
+    expect([a.heldBy, b.heldBy]).toEqual([p.id, p.id]);
+    expect(a.x).toBeGreaterThan(b.x);
+    return state;
+  }
+
+  it('allows releasing after a short second grab or continuing to aim one throw', () => {
+    const short = pair();
+    run(short.w, 2);
+    expect([short.a.heldBy, short.b.heldBy]).toEqual([short.p.id, short.p.id]);
+    expect(short.p.data.ropeAim).toBeNull();
+    const { w, p, a, b } = pair();
+    run(w, 30, p.id, { ...emptyInput(), action: true });
+    expect(p.data.ropeAim.distance).toBeGreaterThan(80);
+    run(w, 1);
+    expect(a.data.ringOut.aimed).toBe(true);
+    expect(b.heldBy).toBe(p.id);
+  });
+
+  it('throws on quick release with or without a second target', () => {
+    const { w, p, a, b } = ready();
+    run(w, 4, p.id, press('action', { action: true }));
+    expect(a.heldBy).toBe(p.id);
+    run(w, 1);
+    expect(a.heldBy).toBe(0);
+    expect(b.heldBy).toBe(0);
+    const other = ready();
+    other.b.x = 150;
+    run(other.w, 1, other.p.id, press('action', { action: true }));
+    expect(other.a.heldBy).toBe(other.p.id);
+    run(other.w, 1);
+    expect(other.a.heldBy).toBe(0);
+  });
+
+  it('keeps the first enemy if the intended second target escapes', () => {
+    const { w, p, a, b } = ready();
+    run(w, 4, p.id, press('action', { action: true }));
+    b.x = 600;
+    run(w, 10, p.id, { ...emptyInput(), action: true });
+    run(w, 1);
+    expect([a.heldBy, b.heldBy]).toEqual([p.id, 0]);
+  });
+
+  it('throws one and preserves the remaining hold timer', () => {
+    const { w, p, a, b } = pair();
+    const elapsed = p.data.holdT2;
+    run(w, 1, p.id, press('action', { action: true }));
+    run(w, 1);
+    expect(a.flying).toBeGreaterThan(0);
+    expect(p.data.grab).toBe(b.id);
+    expect(p.data.holdT).toBeGreaterThan(elapsed);
+  });
+
+  it.each([10, 17, 25, 36])('juggles from a standstill with a keyboard follow-up after %i frames', (delay) => {
+    const { w, p, a, b } = ready();
+    const toss = press('action', { up: true, action: true, jump: true });
+    toss.pressed.jump = true;
+    run(w, delay, p.id, toss);
+    expect(a.x).toBe(p.x);
+    run(w, 72 - delay, p.id, press('action'));
+    expect([p.data.grab, p.data.grab2]).toEqual([b.id, a.id]);
+  });
+
+  it('juggles without jumping or moving on gamepad', () => {
+    const { w, p, a, b } = ready();
+    run(w, 18, p.id, press('action', { up: true }));
+    run(w, 54, p.id, press('action'));
+    expect([p.data.grab, p.data.grab2]).toEqual([b.id, a.id]);
+  });
+
+  it('catches a falling upward toss while carrying a different enemy', () => {
+    const { w, p, a, b } = ready();
+    run(w, 17, p.id, press('action', { up: true, action: true }));
+    expect(a.vy).toBeLessThan(0);
+    run(w, 17, p.id, press('action'));
+    expect(p.data.grab).toBe(b.id);
+    run(w, 36, p.id, { ...emptyInput(), ax: 1 });
+    expect(p.data.grab2).toBe(a.id);
+    expect(a.heldBy).toBe(p.id);
+  });
+
+  it.each(['ground', 'dive', 'signature'])('handles both enemies together on a %s slam', (mode) => {
+    const { w, p, a, b } = pair();
+    if (mode === 'dive') run(w, 12, p.id, press('jump'));
+    p.data.heat = 60;
+    if (mode === 'signature') run(w, 65, p.id, press('sig'));
+    else {
+      run(w, 18, p.id, press('action', { down: true }));
+      expect([a.heldBy, b.heldBy]).toEqual([p.id, p.id]);
+      expect(p.y).toBeLessThan(280);
+      const hp = a.hp;
+      run(w, 20, p.id, press('action', { down: true }));
+      expect(a.hp).toBeLessThan(hp);
+      expect(p.onGround).toBe(true);
+    }
+    expect([p.data.grab, p.data.grab2, a.heldBy, b.heldBy]).toEqual([0, 0, 0, 0]);
+    expect(a.hp).toBeLessThan(a.maxHp);
+    expect(b.hp).toBe(a.hp);
+  });
+
+  it('ignites both held enemies without hitting either twice on impact', () => {
+    const { w, p, a, b } = pair();
+    p.data.heat = 100;
+    p.data.heatT = 5;
+    run(w, 45, p.id, press('sig'));
+    for (const z of [a, b]) {
+      expect(z.hp).toBe(24);
+      expect(z.data.burn.by).toBe(p.id);
+    }
+  });
+
+  it('bounces with the sole survivor even if the first enemy dies', () => {
+    const { w, p, a, b } = pair();
+    a.hp = 1;
+    run(w, 1, p.id, press('action', { down: true }));
+    expect(a.heldBy).toBe(0);
+    expect([p.data.grab, p.data.grab2, b.heldBy]).toEqual([b.id, 0, p.id]);
+    expect(p.vy).toBeLessThan(0);
+  });
+
+  it('tucks both enemies beneath a ceiling and releases both on swap', () => {
+    const { w, p, a, b } = pair();
+    w.map.setTiles([[4, 4], [5, 4], [6, 4]], 1);
+    run(w, 1);
+    for (const m of [a, b]) expect(m.y - m.h).toBeGreaterThanOrEqual(200);
+    run(w, 1, p.id, press('swap'));
+    expect([a.heldBy, b.heldBy]).toEqual([0, 0]);
+  });
+
+  it('does not reach through a wall or throw into it', () => {
+    const { w, p, a, b } = ready();
+    p.x = 185;
+    b.x = 255;
+    w.map.setTiles([[5, 4], [5, 5], [5, 6]], 1);
+    run(w, 1, p.id, press('action', { action: true }));
+    run(w, 1);
+    expect(a.heldBy).toBe(0);
+    expect(a.x + a.hw).toBeLessThanOrEqual(200);
+  });
+
+  it('releases both enemies on damage', () => {
+    const { w, p, a, b } = pair();
+    p.data.inv = 0;
+    hurtPlayerFor(w, p);
+    expect([a.heldBy, b.heldBy, p.data.grab, p.data.grab2]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('only releases the second hand when the skill is refunded', () => {
+    const { w, p, a, b } = pair();
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['forget:double'] });
+    expect([a.heldBy, b.heldBy, p.data.grab, p.data.grab2]).toEqual([p.id, 0, a.id, 0]);
+  });
+
+  it('does not grab an unstunned heavy enemy at low heat', () => {
+    const { w, p, a, b } = ready();
+    b.flags.heavy = true;
+    b.stun = 0;
+    run(w, 1, p.id, press('action', { action: true }));
+    run(w, 1);
+    expect(a.heldBy).toBe(0);
+  });
+
+  it('lets the older hold expire without dropping the other enemy', () => {
+    const { w, p, a, b } = pair();
+    p.data.holdT = 4;
+    run(w, 1);
+    expect([a.heldBy, b.heldBy, p.data.grab]).toEqual([0, p.id, b.id]);
   });
 });
 

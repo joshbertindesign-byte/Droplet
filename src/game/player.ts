@@ -93,6 +93,9 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       heatT: 0,
       swing: -1,
       grab: 0,
+      grab2: 0,
+      holdT2: 0,
+      secondTarget: 0,
       grabT: 0,
       holdT: 0,
       dive: null,
@@ -151,8 +154,12 @@ export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: nu
 
 /** Drop whatever the player is carrying, leaving it dazed for a moment. */
 export function dropHeld(w: World, p: Entity, stun: number) {
-  const m = w.get(releaseHeld(p));
-  if (!m) return;
+  for (const id of [p.data.grab, p.data.grab2]) dropHand(w, p, id, stun);
+}
+
+export function dropHand(w: World, p: Entity, id: number, stun: number) {
+  const m = w.get(releaseHeld(p, id));
+  if (!m || m.heldBy !== p.id) return;
   m.heldBy = 0;
   m.stun = Math.max(m.stun, stun);
 }
@@ -185,7 +192,6 @@ export const playerBehavior: Behavior = {
     }
     const cls = classOf(p);
     for (const k of ['inv', 'lock', 'cd', 'sq', 'dashCd', 'heatT'] as const) d[k] = Math.max(0, d[k] - dt);
-    if (d.heatT <= 0) d.heat = Math.max(0, d.heat - 6 * dt);
     d.coyote = p.onGround ? 0.09 : Math.max(0, d.coyote - dt);
     if (d.swing >= 0) {
       d.swing += dt / 0.18;
@@ -226,6 +232,8 @@ export const playerBehavior: Behavior = {
       else d.buf.action = d.buf.sig = 0;
     }
 
+    // Actions use the heat visible when the button was pressed.
+    if (d.heatT <= 0) d.heat = Math.max(0, d.heat - 6 * dt);
     cls.beforeMove(w, p, inp, dt);
     if (d.dash > 0) {
       d.dash -= dt;
@@ -247,14 +255,14 @@ export const playerBehavior: Behavior = {
 };
 
 /** Something to grab within reach, in front of or overlapping the player. */
-export function grabTarget(w: World, p: Entity, reach: number): Entity | null {
+export function grabTarget(w: World, p: Entity, reach: number, eligible?: (m: Entity) => boolean): Entity | null {
   let best: Entity | null = null;
   let bd = Infinity;
   for (const m of w.ents) {
     if (!m.flags.grabbable || m.heldBy || m.gone || m.spawn > 0 || (m.flags.hittable && m.hp <= 0)) continue;
     const dx = Math.abs(m.x - p.x);
     const dy = Math.abs(m.y - m.h / 2 - (p.y - 28));
-    if (dx < reach && dy < 64 && dx < bd) {
+    if (dx < reach && dy < 64 && dx < bd && (!eligible || eligible(m))) {
       bd = dx;
       best = m;
     }

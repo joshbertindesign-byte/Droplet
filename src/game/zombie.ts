@@ -41,7 +41,9 @@ export const zombieBehavior: Behavior = {
 
     if (m.onGround && m.corpse <= 0 && m.hp > 0) {
       if (m.stun > 0) {
-        m.vx *= Math.pow(0.02, dt);
+        // Aimed throws skid to the selected ropes instead of stopping short.
+        const out = d.ringOut;
+        if (!out?.aimed || out.returning || m.vx * (m.x - out.originX) <= 0) m.vx *= Math.pow(0.02, dt);
         d.state = 'walk';
       } else if (d.state === 'wind') {
         m.vx = 0;
