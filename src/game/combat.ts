@@ -136,7 +136,7 @@ export function explode(w: World, x: number, y: number, skip: number) {
     if (Math.hypot(o.x - x, o.y - 25 - y) > (o.kind === 'player' ? R * 0.8 : R)) continue;
     const dir = sign(o.x - x) || 1;
     if (o.kind === 'player') {
-      hurtPlayer(w, o, 12, dir, 380, 400, 0.35);
+      hurtPlayer(w, o, 18, dir, 380, 400, 0.35);
       continue;
     }
     if (o.flags.hittable) strike(w, o, pct(o, 0.35), 0xffe680, 22);

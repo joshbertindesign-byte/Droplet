@@ -9,7 +9,7 @@ import { monsterBlocked, wayOutOfTown } from './towns';
 /** Zombie droplets: shamble along their platform, chase you if you're on it, wind up and lunge. */
 export function makeZombie(w: World, x: number, y: number, big = w.rng.chance(0.2)): Entity {
   const size = big ? 1.35 : w.rng.range(0.9, 1.1);
-  const hp = big ? 70 : 40;
+  const hp = big ? 105 : 60;
   return w.add('zombie', x, y, {
     hw: 14 * size,
     h: 40 * size,
@@ -72,7 +72,7 @@ export const zombieBehavior: Behavior = {
         if (p.data.dead > 0 || p.data.inv > 0) continue;
         if (Math.abs(m.x - p.x) < 26 * m.size + 4 && Math.abs(m.y - p.y) < 44) {
           const lunge = d.state === 'lunge';
-          const dmg = Math.round(lunge ? w.rng.range(12, 16) : w.rng.range(6, 9));
+          const dmg = Math.round(lunge ? w.rng.range(18, 24) : w.rng.range(9, 14));
           hurtPlayer(w, p, dmg, sign(p.x - m.x) || 1, lunge ? 380 : 300, lunge ? 420 : 360, 0.3);
         }
       }
@@ -106,7 +106,7 @@ function walk(w: World, m: Entity) {
   if (target && Math.abs(dx) < 130 && Math.abs(dx) > 50 && d.lungeCd <= 0) {
     d.state = 'wind';
     d.st = 0.45;
-    d.lungeCd = w.rng.range(2.6, 4.2);
+    d.lungeCd = w.rng.range(2.2, 3.5);
     m.face = (sign(dx) || m.face) as 1 | -1;
     m.vx = 0;
   }

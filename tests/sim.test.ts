@@ -936,7 +936,7 @@ describe('skill trees', () => {
     expect(pointsLeft(p)).toBe(1);
     cmd(w, p.id, 'learn:bee.A1', 'learn:roll');
     expect(p.data.skills).toEqual({});
-    gainXp(w, p, 260);
+    gainXp(w, p, LEVELS.xpToNext(1) + LEVELS.xpToNext(2));
     expect(pointsLeft(p)).toBe(3);
   });
 
@@ -945,7 +945,7 @@ describe('skill trees', () => {
       for (let route = 0; route < 8; route++) {
         const w = flatWorld();
         const p = makePlayer(w, 100, 280, cls);
-        gainXp(w, p, 260);
+        gainXp(w, p, LEVELS.xpToNext(1) + LEVELS.xpToNext(2));
         const picks = [0, 1, 2].map(row => path.skills[2 * row + ((route >> row) & 1)].id);
         cmd(w, p.id, 'learn:' + picks[2]);
         expect(pointsLeft(p)).toBe(3);
@@ -1152,7 +1152,7 @@ describe('Unlimited Slam', () => {
     const z = makeZombie(w, 300, 280, false);
     z.spawn = 0;
     run(w, 10, p.id, press('action'));
-    expect(z.maxHp - z.hp).toBe(5); // 40 HP × 20% × 1.25 power × 0.5
+    expect(z.maxHp - z.hp).toBe(Math.round(z.maxHp * 0.2 * 1.25 * 0.5));
     expect(w.get(id)).toBeUndefined();
   });
 
@@ -1163,7 +1163,7 @@ describe('Unlimited Slam', () => {
     const z = makeZombie(w, 280, 280, false);
     z.spawn = 0;
     run(w, 1, p.id, press('action', { down: true }));
-    expect(z.maxHp - z.hp).toBe(3);
+    expect(z.maxHp - z.hp).toBe(Math.round(z.maxHp * 0.12 * 1.25 * 0.5));
     expect(w.get(id)).toBeUndefined();
     expect(p.onGround).toBe(true);
   });
@@ -1221,16 +1221,17 @@ describe('En Fuego', () => {
     expect(ally.data.burn).toBeUndefined();
     expect(far.data.burn).toBeUndefined();
     const hp = z.hp;
-    expect(hp).toBe(28);
+    expect(hp).toBe(z.maxHp - Math.round(z.maxHp * 0.3));
+    const burnTick = Math.round(z.maxHp * 0.025);
     run(w, 29);
     expect(z.hp).toBe(hp);
     run(w, 1);
-    expect(z.hp).toBe(hp - 1);
+    expect(z.hp).toBe(hp - burnTick);
     run(w, 150);
-    expect(z.hp).toBe(hp - 6);
+    expect(z.hp).toBe(hp - 6 * burnTick);
     expect(z.data.burn).toBeUndefined();
     run(w, 32);
-    expect(z.hp).toBe(hp - 6);
+    expect(z.hp).toBe(hp - 6 * burnTick);
   });
 
   it.each([[74.99, true], [100, false]] as const)('keeps a normal signature at heat %i with skill learned %s', (heat, learned) => {
@@ -1291,7 +1292,7 @@ describe('Ring Out', () => {
     run(w, 40, p.id, { ...emptyInput(), ax: -dir, view });
     expect(p.data.ropeAim).toBeNull();
     expect(w.events.some((ev) => ev.t === 'ring' && ev.x === 600 + near * dir)).toBe(true);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
   });
 
   it.each([-1, 1])('loads the cords, then launches toward the player on side %i', (dir) => {
@@ -1313,7 +1314,7 @@ describe('Ring Out', () => {
     expect(z.vx * dir).toBeLessThan(-600);
     expect(z.vy).toBeLessThan(-300);
     run(w, 4);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
     expect(z.data.ringOut).toBeUndefined();
     run(w, 18);
     expect(z.data.ropeSnap).toBeUndefined();
@@ -1326,7 +1327,7 @@ describe('Ring Out', () => {
     expect(distance).toBeGreaterThan(390);
     run(w, 65);
     expect(w.events.some((ev) => ev.t === 'ring' && ev.x === 600 + distance)).toBe(true);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
   });
 
   it('caps a long hold at two tiles and clears aiming on damage', () => {
@@ -1346,7 +1347,7 @@ describe('Ring Out', () => {
     const view = { left: 640, right: 2560, top: 0, bottom: 800 };
     run(world, 38, playerId, press('action', { ax: -1, view }));
     expect(z.vx).toBeGreaterThan(0);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
   });
 
   it.each([-1, 1])('rebounds from side %i and only damages on re-entry', (dir) => {
@@ -1358,10 +1359,10 @@ describe('Ring Out', () => {
     expect(z.hp).toBe(z.maxHp);
     expect(z.vx * dir).toBeLessThan(0);
     run(w, 8);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
     expect(z.data.ringOut).toBeUndefined();
     run(w, 50);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
   });
 
   it('works with a moving full-size camera and a high-heat throw', () => {
@@ -1372,7 +1373,7 @@ describe('Ring Out', () => {
       const view = { left: p.x - 480, right: p.x + 480, top: -220, bottom: 320 };
       run(w, 1, p.id, i ? { ...emptyInput(), ax: -1, view } : press('action', { view }));
     }
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
     expect(z.vx).toBeLessThan(0);
   });
 
@@ -1381,7 +1382,7 @@ describe('Ring Out', () => {
     const view = { left: 120, right: 1080, top: 40, bottom: 580 };
     run(w, 35, p.id, press('action', { up: true, view }));
     expect(z.vy).toBeGreaterThan(0);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
   });
 
   it.each([-1, 1])('rebounds at zero heat on a wide screen in direction %i without moving the camera', (dir) => {
@@ -1394,7 +1395,7 @@ describe('Ring Out', () => {
     expect(z.hp).toBe(z.maxHp);
     expect(w.events.some((ev) => ev.t === 'ring' && ev.x === 600 + dir * 240)).toBe(true);
     run(w, 10);
-    expect(z.hp).toBe(32);
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.2));
     expect(z.vx * dir).toBeLessThan(0);
   });
 
@@ -1410,7 +1411,7 @@ describe('Ring Out', () => {
     const { w, p, z } = ready();
     w.map.setTiles([[19, 4], [19, 5], [19, 6]], 1);
     run(w, 55, p.id, press('action'));
-    expect(z.hp).toBe(37); // 15% wall damage at half power with zero heat
+    expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.075)); // 15% wall damage at half power with zero heat
     expect(w.events.some((ev) => ev.t === 'ring')).toBe(false);
   });
 });
@@ -1540,7 +1541,7 @@ describe('Double Trouble', () => {
     p.data.heatT = 5;
     run(w, 45, p.id, press('sig'));
     for (const z of [a, b]) {
-      expect(z.hp).toBe(24);
+      expect(z.hp).toBe(z.maxHp - Math.round(z.maxHp * 0.4));
       expect(z.data.burn.by).toBe(p.id);
     }
   });
@@ -2263,7 +2264,7 @@ describe('brutes, shieldbearers and golems', () => {
     const g = w.ents.find((e) => e.kind === 'golem')!;
     expect(g.y).toBe(280);
     expect(g.data.tx).not.toBe(g.x);
-    expect(g.maxHp).toBe(Math.round(400 * 1.3));
+    expect(g.maxHp).toBe(Math.round(500 * 1.3));
     p.data.inv = 0;
     at(p, g.x - 200, 280);
     g.data.cool = 0;
@@ -2345,7 +2346,10 @@ describe('adventurer level, gear, crafting and chest drops', () => {
   it('XP builds adventurer levels; kills, bosses, quests and new places all give some', () => {
     const { w, p } = town();
     expect(levelOf(p)).toBe(1);
-    gainXp(w, p, LEVELS.xpToNext(1) + 5);
+    expect([1, 2, 10].map(LEVELS.xpToNext)).toEqual([500, 800, 3200]);
+    gainXp(w, p, 499);
+    expect(levelOf(p)).toBe(1);
+    gainXp(w, p, 6);
     expect(levelOf(p)).toBe(2);
     expect(p.data.xp).toBe(5);
     // A kill, by toughness.

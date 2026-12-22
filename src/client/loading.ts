@@ -1,10 +1,11 @@
 import heroUrl from '../assets/loading/hero.webp';
 import valleyUrl from '../assets/loading/valley.webp';
+import './characters.css';
 
 /**
  * The loading screen: the painted luchador loop (assets/loading, its two
- * paintings as WebP here), drawn on a 1280×720 canvas letterboxed over the
- * page while the game starts, with the real progress, then faded out.
+ * paintings as WebP here), drawn inside the inventory’s wooden frame. The
+ * progress meter stays visible while the artwork and game load.
  *
  * The drawing is the asset's loop.js, unchanged apart from being a module:
  * the valley drifts, the luchador bobs, a golden key turns, leaves blow past,
@@ -20,7 +21,8 @@ export class LoadingScreen {
   private canvas = document.createElement('canvas');
   private g = this.canvas.getContext('2d')!;
   private art?: HTMLImageElement[];
-  private progress: number | null = null;
+  private progress = document.createElement('progress');
+  private label = document.createElement('span');
   private frame = 0;
   private stopped = false;
   private start = performance.now();
@@ -28,19 +30,22 @@ export class LoadingScreen {
   constructor() {
     this.root.setAttribute('role', 'status');
     this.root.setAttribute('aria-label', 'Loading Droplet');
-    Object.assign(this.root.style, {
-      position: 'fixed',
-      inset: '0',
-      zIndex: '50',
-      background: '#08304a',
-      display: 'grid',
-      placeItems: 'center',
-      transition: 'opacity 0.45s ease',
-    });
+    this.root.className = 'loading-screen';
+    const frame = document.createElement('div');
+    frame.className = 'loading-frame';
+    const title = document.createElement('strong');
+    title.textContent = 'Droplet';
+    const footer = document.createElement('div');
+    footer.className = 'loading-progress';
+    this.label.textContent = 'Loading';
+    this.progress.setAttribute('aria-label', 'Game assets loaded');
+    this.progress.max = 1;
+    footer.append(this.label, this.progress);
     this.canvas.width = W;
     this.canvas.height = H;
-    Object.assign(this.canvas.style, { position: 'static', width: 'min(100vw, 177.7778vh)', height: 'auto', display: 'block' });
-    this.root.appendChild(this.canvas);
+    this.canvas.setAttribute('aria-hidden', 'true');
+    frame.append(title, this.canvas, footer);
+    this.root.append(frame);
     Promise.all([valleyUrl, heroUrl].map(async (src) => {
       const i = new Image();
       i.src = src;
@@ -59,7 +64,9 @@ export class LoadingScreen {
 
   /** How far along loading is, 0..1 (null: unknown). */
   set(p: number | null) {
-    this.progress = p === null ? null : Math.max(0, Math.min(1, p));
+    if (p === null) this.progress.removeAttribute('value');
+    else this.progress.value = Math.max(0, Math.min(1, p));
+    this.label.textContent = p === null ? 'Loading' : `Loading ${Math.round(this.progress.value * 100)}%`;
   }
 
   /** Fade out and go. */
@@ -174,24 +181,6 @@ export class LoadingScreen {
       g.ellipse(0, 0, 1.45, 0.83, 0, 0, tau);
       g.fill();
       g.restore();
-    }
-    const shade = g.createLinearGradient(0, 530, 0, 720);
-    shade.addColorStop(0, '#00244c00');
-    shade.addColorStop(1, '#032444de');
-    g.fillStyle = shade;
-    g.fillRect(0, 530, 1280, 190);
-    g.fillStyle = '#fffce9';
-    g.font = 'bold 18px sans-serif';
-    g.textAlign = 'center';
-    g.shadowColor = '#003350';
-    g.shadowBlur = 6;
-    g.fillText('L O A D I N G' + (this.progress === null ? '' : '   ' + Math.round(this.progress * 100) + '%'), 640, 665);
-    g.shadowBlur = 0;
-    for (let i = 0; i < 3; i++) {
-      const y = 624 - 8 * Math.max(0, sin(u * 3 - i * 0.8));
-      g.beginPath();
-      g.arc(618 + i * 22, y, 5, 0, tau);
-      g.fill();
     }
   }
 }

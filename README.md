@@ -247,8 +247,8 @@ Pirate or Beekeeper and starts with that class’s first hat. The game autosaves
 device and resumes at the last town checkpoint. Practice rooms use separate, temporary characters.
 
 Fights, quests and first discoveries grant Adventurer XP. Level 1 starts with one skill
-point. Each new level adds one more. Going from level 1 to 2 costs 100 XP. Each following
-level costs 60 more XP than the previous one. Adventurer level unlocks recipes and gear
+point. Each new level adds one more. Going from level 1 to 2 costs 500 XP. Each following
+level costs 300 more XP than the previous one. Adventurer level unlocks recipes and gear
 at levels 1, 5 and 10. Crafting at a town workbench spends ingredients.
 
 **Gear** comes in two kinds:

@@ -25,7 +25,7 @@ import { townAt } from './towns';
 export const TOKENS_NEEDED = 3;
 export const WAKE_TIME = 6;
 export const TOKEN_CHANCE = { rare: 0.6, common: 0.12 };
-export const BOSS_HP = 900;
+export const BOSS_HP = 1125;
 const ARENA_HALF = 760;
 
 const players = (w: World) => w.players().filter((e) => e.data.dead <= 0);
@@ -250,7 +250,7 @@ export const bossBehavior: Behavior = {
           for (const q of players(w))
             if (q.data.inv <= 0 && Math.abs(q.x - m.x) < 64 && Math.abs(q.y - 20 - (m.y - 50)) < 72) {
               d.hitP = true;
-              hurtPlayer(w, q, 20, sign(q.x - m.x) || 1, 460, 380, 0.4);
+              hurtPlayer(w, q, 26, sign(q.x - m.x) || 1, 460, 380, 0.4);
             }
         if (d.bt <= 0 || m.x < A.x0 || m.x > A.x1) {
           m.x = clamp(m.x, A.x0, A.x1);
@@ -302,7 +302,7 @@ export const rockBehavior: Behavior = {
     let hit = false;
     for (const p of players(w))
       if (p.data.inv <= 0 && Math.abs(p.x - r.x) < 34 && r.y > p.y - 50 && r.y - 24 < p.y) {
-        hurtPlayer(w, p, 16, sign(p.x - r.x) || 1, 300, 300, 0.35);
+        hurtPlayer(w, p, 21, sign(p.x - r.x) || 1, 300, 300, 0.35);
         hit = true;
       }
     for (const m of w.near(r.x - 100, r.y - 80, r.x + 100, r.y + 120)) {
@@ -338,9 +338,9 @@ export function rockLanding(w: World, r: Entity): number {
 /** Bat kinds: plain, swift (faster, reaches further) and brood (big and tough). */
 export type BatKind = 'bat' | 'swift' | 'brood';
 const BAT_KINDS: Record<BatKind, { hp: number; size: number; spd: number; rng: number }> = {
-  bat: { hp: 35, size: 0.8, spd: 1, rng: 1 },
-  swift: { hp: 46, size: 0.8, spd: 1.5, rng: 1.5 },
-  brood: { hp: 91, size: 1.05, spd: 1.1, rng: 1.3 },
+  bat: { hp: 53, size: 0.8, spd: 1, rng: 1 },
+  swift: { hp: 69, size: 0.8, spd: 1.5, rng: 1.5 },
+  brood: { hp: 137, size: 1.05, spd: 1.1, rng: 1.3 },
 };
 
 export function makeBat(w: World, x: number, y: number, kind: BatKind | boolean = 'bat', from = 0): Entity {
@@ -401,7 +401,7 @@ export const batBehavior: Behavior = {
       for (const q of players(w))
         if (q.data.inv <= 0 && Math.abs(m.x - q.x) < 26 * m.size + 4 && Math.abs(m.y - q.y) < 44) {
           d.state = 'rise';
-          hurtPlayer(w, q, Math.round(w.rng.range(6, 9)), sign(q.x - m.x) || 1, 300, 360, 0.3);
+          hurtPlayer(w, q, Math.round(w.rng.range(9, 14)), sign(q.x - m.x) || 1, 300, 360, 0.3);
         }
     } else {
       const ax = d.roostX - m.x;

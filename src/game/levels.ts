@@ -10,7 +10,7 @@ import { zoneAt } from './towns';
  */
 export const LEVELS = {
   /** XP from one level to the next. */
-  xpToNext: (level: number) => 100 + 60 * (level - 1),
+  xpToNext: (level: number) => 500 + 300 * (level - 1),
   xp: {
     /** Defeating a monster, by its toughness (1 = easiest). */
     kill: (t: number) => 4 + 4 * t,

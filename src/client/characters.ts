@@ -21,11 +21,17 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, copy = '') {
 
 function choice(title: string, detail: string, click: () => void, cls?: CharacterClass) {
   const b = element('button');
+  b.className = 'character-choice';
   if (cls) {
     const img = element('img');
     img.src = art[cls];
     img.alt = '';
     b.append(img);
+  } else {
+    const plus = element('span', '+');
+    plus.className = 'new-character';
+    plus.setAttribute('aria-hidden', 'true');
+    b.append(plus);
   }
   b.append(element('strong', title), element('small', detail));
   b.onclick = click;
@@ -74,10 +80,16 @@ export function chooseCharacter(): Promise<Game> {
     actions.className = 'character-actions';
     const status = element('p');
     status.setAttribute('role', 'status');
-    panel.append(title, help, cards, actions, status);
+    const body = element('div');
+    body.className = 'character-body';
+    body.append(help, cards);
+    const footer = element('footer');
+    footer.append(actions, status);
+    panel.append(title, body, footer);
     root.append(panel);
     document.body.append(root);
     const page = (heading: string, hint: string) => {
+      body.prepend(help);
       title.textContent = heading;
       help.textContent = hint;
       status.textContent = '';
@@ -146,6 +158,7 @@ export function chooseCharacter(): Promise<Game> {
     }
     function slots() {
       page('Choose your character', 'Three adventures saved on this device. Continue from your last town.');
+      footer.prepend(help);
       for (let slot = 1; slot <= 3; slot++) {
         const key = characterKey(slot);
         const group = element('div');

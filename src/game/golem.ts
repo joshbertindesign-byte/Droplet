@@ -28,7 +28,7 @@ export const WIND = 1.1;
 export const DOWN = 3.5;
 export const REBUILD = 30;
 const SPEED = 15;
-const BASE_HP = 400;
+const BASE_HP = 500;
 
 /** Which chest a golem drops, by region toughness (tunable). */
 export const golemChestTier = (toughness: number, r: number) => chestTier(toughness, r, 0.15);
@@ -82,7 +82,7 @@ function slam(w: World, g: Entity) {
   w.emit({ t: 'ring', x: g.x, y: cy, r: R, color: 0xffdca0 });
   w.emit({ t: 'splat', x: g.x, y: g.y, color: COLORS.stone, n: 24 });
   for (const p of players(w))
-    if (p.data.inv <= 0 && Math.hypot(p.x - g.x, p.y - 28 - cy) < R) hurtPlayer(w, p, Math.round(w.rng.range(26, 34)), sign(p.x - g.x) || 1, 520, 560, 0.5);
+    if (p.data.inv <= 0 && Math.hypot(p.x - g.x, p.y - 28 - cy) < R) hurtPlayer(w, p, Math.round(w.rng.range(34, 44)), sign(p.x - g.x) || 1, 520, 560, 0.5);
   blast(w, g.x, g.y, R, 0.2, 400, { skip: g.id, noHeat: true });
 }
 
@@ -146,7 +146,7 @@ export const golemBehavior = {
     // Bumping into it hurts.
     if (d.state !== 'down')
       for (const q of ps)
-        if (q.data.inv <= 0 && Math.abs(q.x - g.x) < 60 * g.size && q.y > g.y - 165 * g.size) hurtPlayer(w, q, Math.round(w.rng.range(14, 20)), sign(q.x - g.x) || 1, 400, 420, 0.35);
+        if (q.data.inv <= 0 && Math.abs(q.x - g.x) < 60 * g.size && q.y > g.y - 165 * g.size) hurtPlayer(w, q, Math.round(w.rng.range(18, 26)), sign(q.x - g.x) || 1, 400, 420, 0.35);
   },
 };
 
