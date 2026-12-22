@@ -231,7 +231,7 @@ describe('pirate', () => {
     expect(z.hp).toBeLessThan(z.maxHp);
   });
 
-  it('a resting ball can be stood on; a rolling one only with the roll skill', () => {
+  it('a resting ball can be stood on; Roll Down lets a player ride it in motion', () => {
     const w = pirateWorld();
     const p = makePlayer(w, 100, 280, 'pirate');
     run(w, 2);
@@ -250,6 +250,7 @@ describe('pirate', () => {
     expect(z.ground?.ent).toBe(b.id);
     // Roll it: a zombie without the skill falls off, a skilled player stays on.
     const q = makePlayer(w, b.x, 0, 'pirate');
+    q.data.skills.roll = 1;
     q.data.inv = 99; // the zombie sharing the ball would otherwise knock him off
     run(w, 60);
     expect(q.ground?.ent).toBe(b.id);
@@ -262,16 +263,11 @@ describe('pirate', () => {
     expect(q.ground?.ent ?? 0).not.toBe(b.id);
   });
 
-  it('switches class with the swap button', () => {
+  it('keeps its chosen class when an old client sends swap', () => {
     const w = pirateWorld();
-    const p = makePlayer(w, 100, 280, 'lucha');
-    run(w, 2);
+    const p = makePlayer(w, 100, 280, 'pirate');
     run(w, 1, p.id, press('swap'));
     expect(p.data.cls).toBe('pirate');
-    run(w, 1, p.id, press('swap'));
-    expect(p.data.cls).toBe('bee');
-    run(w, 1, p.id, press('swap'));
-    expect(p.data.cls).toBe('lucha');
   });
 });
 
@@ -568,13 +564,13 @@ describe('beekeeper', () => {
     expect(w.ents.some((e) => e.kind === 'hive')).toBe(false);
   });
 
-  it('switching class away packs the hive and bees', () => {
+  it('a legacy class button leaves the hive deployed', () => {
     const { w, p } = keeper();
     step(w, p.id, {}, { action: true });
     step(w, p.id, {}, { action: true });
     step(w, p.id, {}, { swap: true });
     run(w, 2);
-    expect(w.ents.filter((e) => e.kind === 'hive' || e.kind === 'bee').length).toBe(0);
+    expect(w.ents.filter((e) => e.kind === 'hive' || e.kind === 'bee').length).toBeGreaterThan(0);
   });
 });
 
@@ -924,7 +920,7 @@ describe('altar and the Bat Matriarch', () => {
 
 import { fling, pct, strike } from '../src/game/combat';
 
-import { pointsLeft, ROW_GATE, skillState, SKILL_TREES, TEST_POINTS } from '../src/game/skills';
+import { pointsLeft, skillState, SKILL_TREES } from '../src/game/skills';
 
 describe('skill trees', () => {
   const cmd = (w: World, id: number, ...cmds: string[]) => w.step(new Map([[id, { ...emptyInput(), cmds }]]));
@@ -934,39 +930,36 @@ describe('skill trees', () => {
     for (const paths of Object.values(SKILL_TREES)) expect(paths).toHaveLength(2);
   });
 
-  it('later rows open only after enough points in that path, and prerequisites first', () => {
+  it('earns one point per level, keeps points for preview paths and rejects foreign skills', () => {
     const w = flatWorld();
     const p = makePlayer(w, 100, 280, 'bee');
-    p.data.skills = {};
-    expect(skillState(p, 'bee.B3')).toBe('locked');
-    cmd(w, p.id, 'learn:bee.B3');
-    expect(p.data.skills['bee.B3']).toBeUndefined();
-    cmd(w, p.id, 'learn:bee.B1', 'learn:bee.B1');
-    expect(ROW_GATE).toBe(2);
-    expect(skillState(p, 'bee.B3')).toBe('available');
-    cmd(w, p.id, 'learn:bee.B3');
-    expect(p.data.skills['bee.B3']).toBe(1);
-    expect(pointsLeft(p)).toBe(TEST_POINTS - 3);
+    expect(pointsLeft(p)).toBe(1);
+    cmd(w, p.id, 'learn:bee.A1', 'learn:roll');
+    expect(p.data.skills).toEqual({});
+    gainXp(w, p, 260);
+    expect(pointsLeft(p)).toBe(3);
   });
 
-  it("can't forget a rank another learned skill depends on", () => {
-    const w = flatWorld();
-    const p = makePlayer(w, 100, 280, 'bee');
-    p.data.skills = {};
-    cmd(w, p.id, 'learn:bee.B1', 'learn:bee.B1', 'learn:bee.B3');
-    cmd(w, p.id, 'forget:bee.B1');
-    expect(p.data.skills['bee.B1']).toBe(2);
-    cmd(w, p.id, 'forget:bee.B3', 'forget:bee.B1');
-    expect(p.data.skills['bee.B1']).toBe(1);
+  it('allows either choice at each tier and protects later skills during refunds', () => {
+    for (const cls of ['lucha', 'pirate']) for (const path of SKILL_TREES[cls]) {
+      for (let route = 0; route < 8; route++) {
+        const w = flatWorld();
+        const p = makePlayer(w, 100, 280, cls);
+        gainXp(w, p, 260);
+        const picks = [0, 1, 2].map(row => path.skills[2 * row + ((route >> row) & 1)].id);
+        cmd(w, p.id, 'learn:' + picks[2]);
+        expect(pointsLeft(p)).toBe(3);
+        cmd(w, p.id, ...picks.map(id => 'learn:' + id));
+        expect(Object.keys(p.data.skills)).toEqual(picks);
+        expect(pointsLeft(p)).toBe(0);
+        cmd(w, p.id, 'forget:' + picks[1]);
+        expect(pointsLeft(p)).toBe(0);
+        cmd(w, p.id, 'forget:' + picks[2], 'forget:' + picks[1]);
+        expect(pointsLeft(p)).toBe(2);
+      }
+    }
   });
 
-  it('forgetting the real "roll" skill stops you riding rolling cannonballs', () => {
-    const w = flatWorld();
-    const p = makePlayer(w, 100, 280, 'pirate');
-    expect(skillState(p, 'roll')).toBe('maxed');
-    cmd(w, p.id, 'forget:roll');
-    expect(p.data.skills.roll).toBeUndefined();
-  });
 });
 
 import { createGrapplerTest } from '../src/game/grapplerTest';
@@ -1043,6 +1036,7 @@ describe('Dash Grab', () => {
     const next = makeZombie(w, 360, 280, false);
     next.spawn = 0;
     next.stun = 1;
+    p.data.level = 6;
     run(w, 10, p.id, press('dash', { cmds: SKILL_TREES.lucha[0].skills.map((s) => 'learn:' + s.id) }));
     expect([z.heldBy, next.heldBy]).toEqual([p.id, 0]);
     run(w, 12, p.id, press('action', { action: true }));
@@ -1056,8 +1050,8 @@ describe('Pogo Pile Drive', () => {
     const p = makePlayer(w, 200, 280);
     const z = makeZombie(w, 220, 280, false);
     z.spawn = 0;
-    expect(skillState(p, 'pogo')).toBe('locked');
-    run(w, 20, p.id, press('action', { cmds: ['learn:dashgrab', 'learn:pogo'] }));
+    expect(skillState(p, 'pogo')).toBe('available');
+    run(w, 20, p.id, press('action', { cmds: ['learn:pogo'] }));
     expect(skillState(p, 'pogo')).toBe('maxed');
     return { w, p, z };
   }
@@ -1107,6 +1101,7 @@ describe('Unlimited Slam', () => {
   function setup(heat = 75) {
     const w = flatWorld();
     const p = makePlayer(w, 200, 280);
+    p.data.level = 3;
     run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:dashgrab', 'learn:pogo', 'learn:unlimited'] });
     expect(skillState(p, 'unlimited')).toBe('maxed');
     p.data.heat = heat;
@@ -1203,6 +1198,7 @@ describe('En Fuego', () => {
     const z = makeZombie(w, 500, 280, false);
     z.spawn = 0;
     z.stun = 8;
+    p.data.level = 4;
     const cmds = learned ? ['learn:dashgrab', 'learn:pogo', 'learn:unlimited', 'learn:fuego'] : [];
     run(w, 1, p.id, { ...emptyInput(), cmds });
     p.data.heat = heat;
@@ -1273,6 +1269,7 @@ describe('Ring Out', () => {
     const z = makeZombie(w, 625, 280, false);
     z.spawn = 0;
     z.stun = 3;
+    p.data.level = 5;
     const skills = SKILL_TREES.lucha[0].skills.slice(0, learn ? 5 : 4);
     run(w, 20, p.id, press('action', { cmds: skills.map((s) => 'learn:' + s.id) }));
     expect(z.heldBy).toBe(p.id);
@@ -1426,6 +1423,7 @@ describe('Double Trouble', () => {
     const b = makeZombie(w, 255, 280, false);
     a.spawn = b.spawn = 0;
     a.stun = b.stun = 3;
+    p.data.level = 6;
     run(w, 1, p.id, { ...emptyInput(), cmds: SKILL_TREES.lucha[0].skills.map((s) => 'learn:' + s.id) });
     expect(skillState(p, 'double')).toBe('maxed');
     run(w, 20, p.id, press('action'));
@@ -1556,13 +1554,13 @@ describe('Double Trouble', () => {
     expect(p.vy).toBeLessThan(0);
   });
 
-  it('tucks both enemies beneath a ceiling and releases both on swap', () => {
+  it('tucks both enemies beneath a ceiling and keeps both when a legacy client sends swap', () => {
     const { w, p, a, b } = pair();
     w.map.setTiles([[4, 4], [5, 4], [6, 4]], 1);
     run(w, 1);
     for (const m of [a, b]) expect(m.y - m.h).toBeGreaterThanOrEqual(200);
     run(w, 1, p.id, press('swap'));
-    expect([a.heldBy, b.heldBy]).toEqual([0, 0]);
+    expect([a.heldBy, b.heldBy]).toEqual([p.id, p.id]);
   });
 
   it('does not reach through a wall or throw into it', () => {
@@ -2364,32 +2362,19 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     expect(p.data.xp - x0).toBe(LEVELS.xp.discover);
   });
 
-  it('the level gate is built but not enforced: wearing and crafting still work, and the gate reports it', () => {
+  it('requires Adventurer level to equip gear and caps the combined boosts', () => {
     const { p } = town();
     const grand = makeGear(2, 'back', 'any');
     expect(grand.level).toBe(GEAR_TIERS[2].level);
-    expect(levelGate(p, grand.level)).toEqual({ met: false, allowed: true });
-    expect(wear(p, grand)).toBe(null);
-    LEVELS.enforceGates = true;
-    try {
-      expect(levelGate(p, grand.level)).toEqual({ met: false, allowed: false });
-      expect(wear(p, makeGear(2, 'feet', 'any'))).toMatch(/level/);
-    } finally {
-      LEVELS.enforceGates = false;
-    }
-  });
-
-  it('adventure gear boosts any class, class gear only its own, and every boost is capped', () => {
-    const { p } = town();
-    wear(p, makeGear(0, 'back', 'any'));
-    expect(gearBoost(p, 'jump')).toBe(8);
-    wear(p, makeGear(2, 'back', 'any')); // replaces the plain cape
+    expect(levelGate(p, grand.level).allowed).toBe(false);
+    expect(wear(p, grand)).toMatch(/level/);
+    expect(wear(p, makeGear(0, 'hat', 'pirate'))).toMatch(/requires/);
+    p.data.level = grand.level;
+    expect(wear(p, grand)).toBeNull();
     expect(gearBoost(p, 'jump')).toBe(22);
-    wear(p, { type: 'hat', cls: 'pirate', slot: 'hat', level: 1, name: 'test hat', boosts: { jump: 30 } });
-    expect(gearBoost(p, 'jump')).toBe(22); // a pirate hat does nothing for a luchador
-    p.data.cls = 'pirate';
-    expect(gearBoost(p, 'jump')).toBe(40); // capped
-    expect(Object.keys(equipOf(p)).sort()).toEqual(['back', 'bee:hat', 'lucha:hat', 'pirate:hat']); // the starter hats, and the cape
+    wear(p, { type: 'hat', cls: 'lucha', slot: 'hat', level: 1, name: 'test hat', boosts: { jump: 30 } });
+    expect(gearBoost(p, 'jump')).toBe(40);
+    expect(Object.keys(equipOf(p)).sort()).toEqual(['back', 'lucha:hat']);
   });
 
   it('crafting at a workbench turns ingredients into adventure gear or class gear', () => {
@@ -2406,16 +2391,20 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     expect(canAfford(p, GEAR_TIERS[0].cost)).toBe(false);
     expect(craft(w, p, 0, 'buckle', 'lucha')).toBe(false); // not enough left
     p.data.ing = [100, 100, 100];
+    expect(craft(w, p, 1, 'buckle', 'lucha')).toBe(false);
+    expect(p.data.ing).toEqual([100, 100, 100]);
+    p.data.level = 5;
     // Through the command, as the menu sends it: a belt attachment for the luchador.
     run(w, 1, p.id, { ...emptyInput(), cmds: ['craft:1:buckle'] });
     const names = (p.data.bag as { name: string; cls: string; slot: string }[]).map((i) => `${i.name}/${i.cls}/${i.slot}`);
-    expect(names.slice(3)).toEqual(['Plain boots/any/feet', 'Fine buckle/lucha/buckle']); // after the three starter hats
+    expect(names.slice(1)).toEqual(['Plain boots/any/feet', 'Fine buckle/lucha/buckle']); // after the starter hat
     // And wear it from the bag.
-    run(w, 1, p.id, { ...emptyInput(), cmds: ['gear:wear:4'] });
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['gear:wear:2'] });
     expect(equipOf(p)['lucha:buckle']?.name).toBe('Fine buckle');
-    // Hats: everyone starts in level 1 of each class's; the bench makes the higher levels, on their own ladder.
+    // Hats: a character starts with their own class hat. The bench makes higher ranks.
     expect(hatOf(p)?.name).toBe('Canvas stripe');
-    expect(hatOf(p, 'pirate')?.look).toBe('pirate1');
+    expect(hatOf(p, 'pirate')).toBeUndefined();
+    p.data.level = 15;
     p.data.ing = [200, 100, 100];
     run(w, 1, p.id, { ...emptyInput(), cmds: ['craft:3:hat'] });
     const hat = (p.data.bag as Item[]).at(-1)!;
@@ -2471,7 +2460,7 @@ describe('the pirate Gunner path', () => {
     start: { x: 200, y: 280 },
   };
   const setup = (skills: string[] = []) => {
-    const { world: w, playerId } = createGame(21, DECK);
+    const { world: w, playerId } = createGame(21, DECK, 'pirate');
     w.state.regions = [];
     const p = w.get(playerId)!;
     p.data.cls = 'pirate';
@@ -2488,11 +2477,12 @@ describe('the pirate Gunner path', () => {
   };
   const balls = (w: World) => w.ents.filter((e) => e.kind === 'ball' && !e.gone);
 
-  it('is a chain: each skill needs the one before it', () => {
+  it('can learn every Gunner skill with six points', () => {
     const { w, p } = setup();
     p.data.skills = {};
-    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:deck'] });
-    expect(p.data.skills.deck).toBeUndefined();
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:crack'] });
+    expect(p.data.skills.crack).toBeUndefined();
+    p.data.level = 6;
     for (const id of ['hotshot', 'deck', 'grape', 'through', 'shadow', 'crack']) run(w, 1, p.id, { ...emptyInput(), cmds: [`learn:${id}`] });
     expect(Object.keys(p.data.skills)).toEqual(['hotshot', 'deck', 'grape', 'through', 'shadow', 'crack']);
   });
@@ -2655,7 +2645,7 @@ describe('the pirate Cannoneer path', () => {
     start: { x: 200, y: 280 },
   };
   const setup = (skills: string[]) => {
-    const { world: w, playerId } = createGame(22, FLAT);
+    const { world: w, playerId } = createGame(22, FLAT, 'pirate');
     w.state.regions = [];
     const p = w.get(playerId)!;
     p.data.cls = 'pirate';
@@ -2686,16 +2676,17 @@ describe('the pirate Cannoneer path', () => {
     expect(p.ground?.ent).toBe(b.id);
   };
 
-  it('is a chain that starts from Roll Down', () => {
+  it('opens Cannoneer with either first-tier skill', () => {
     const { w, p } = setup([]);
-    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:sealegs'] });
-    expect(p.data.skills.sealegs).toBeUndefined();
+    run(w, 1, p.id, { ...emptyInput(), cmds: ['learn:call'] });
+    expect(p.data.skills.call).toBeUndefined();
+    p.data.level = 6;
     for (const id of ALL) run(w, 1, p.id, { ...emptyInput(), cmds: [`learn:${id}`] });
     expect(Object.keys(p.data.skills)).toEqual(ALL);
   });
 
   it('Sea Legs: lean on the ball you ride to push it, and kick it off as you jump', () => {
-    const { w, p } = setup(upTo('sealegs'));
+    const { w, p } = setup(['sealegs']);
     const b = ballAt(w, p, 400);
     ride(w, p, b);
     for (let i = 0; i < 40; i++) run(w, 1, p.id, { ...emptyInput(), ax: 1 });

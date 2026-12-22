@@ -62,10 +62,10 @@ export class DebugOverlay {
       d ? `hp ${p!.hp.toFixed(0)}  heat ${d.heat.toFixed(0)}  grab ${d.grab || '-'}  dive ${d.dive ?? '-'}  inv ${d.inv.toFixed(2)}` : '',
       '',
       ...(d?.cls === 'bee'
-        ? ['A place hive / take / pick up / release (hint shows what)', '→+A throw  ↑+A toss  ↓+A still  ↓+→+A swoop  S home/pack  C class']
+        ? ['A place hive / take / pick up / release (hint shows what)', '→+A throw  ↑+A toss  ↓+A still  ↓+→+A swoop  S home/pack']
         : d?.cls === 'pirate'
-        ? ['←→ move  ↑/Space jump  hold A charge, release fire  D dash', '↑ held: lob   ↓ held: skim   ↓+jump drop   C class   ` hide']
-        : ['←→ move  ↑/Space jump  A grab/throw  S signature  D dash', '↑+A toss up   ↓+A slam   ↓+jump drop   C class   ` hide']),
+        ? ['←→ move  ↑/Space jump  hold A charge, release fire  D dash', '↑ held: lob   ↓ held: skim   ↓+jump drop    ` hide']
+        : ['←→ move  ↑/Space jump  A grab/throw  S signature  D dash', '↑+A toss up   ↓+A slam   ↓+jump drop    ` hide']),
       d ? `class ${d.cls}   skills ${Object.entries(d.skills as Record<string, number>).map(([k, v]) => `${k}:${v}`).join(', ') || '-'}` : '',
     ];
     this.text.text = lines.join('\n');

@@ -25,7 +25,7 @@ const isWorld = (d: Area | WorldDef): d is WorldDef => 'areas' in d;
  * Builds a world from data (areas with their maps, zones and objects), with every
  * registered feature plugged in. A single area works too.
  */
-export function createGame(seed = 1, def: Area | WorldDef = WORLD): Game {
+export function createGame(seed = 1, def: Area | WorldDef = WORLD, cls = 'lucha'): Game {
   const wd: WorldDef = isWorld(def) ? def : { id: def.id, areas: [{ area: def, col: 0, row: 0 }] };
   const placed = wd.areas.map((p) => ({ ...p, ox: p.col * TS, oy: p.row * TS }));
   const shift = <T extends { x: number; y: number }>(o: T, ox: number, oy: number): T => ({ ...o, x: o.x + ox, y: o.y + oy });
@@ -68,7 +68,7 @@ export function createGame(seed = 1, def: Area | WorldDef = WORLD): Game {
   }
   for (const p of placed) for (const o of p.area.objects ?? []) spawn(world, shiftObject(o, p.ox, p.oy));
 
-  const pl = makePlayer(world, start?.x ?? 80, start?.y ?? 0);
+  const pl = makePlayer(world, start?.x ?? 80, start?.y ?? 0, cls);
   pl.onGround = true;
   return { world, playerId: pl.id };
 }

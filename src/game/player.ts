@@ -6,7 +6,7 @@ import type { Behavior, World } from '../sim/world';
 import { COLORS, releaseHeld } from './combat';
 import { carrierHurt, carryChest, useAction } from './loot';
 import { runCommand } from './registry';
-import { boost, starterHats } from './gear';
+import { boost, HAT_HEAT_SECONDS, starterHat, wornHatSteps } from './gear';
 
 /**
  * What a class plugs into the shared player. Every class moves, jumps, drops and
@@ -36,14 +36,11 @@ export interface PlayerClass {
   credit?(p: Entity, n: number): void;
   /** The class's one weapon, kept forever, and the fixed slots its attachments go in. */
   weapon?: { name: string; slots: string[] };
-  /** Reset class-specific state, e.g. when switching class. */
-  reset?(w: World, p: Entity): void;
 }
 
+import { heatPause } from './showstopper';
 import { CLASSES } from './registry';
 export { CLASSES };
-/** Skills a player starts with in this test build. The skill trees will hand these out later. */
-export const STARTING_SKILLS: Record<string, number> = { roll: 1 };
 export const hasSkill = (p: Entity, s: string) => ((p.data.skills as Record<string, number>)[s] ?? 0) > 0;
 
 const BUFFER = 0.12;
@@ -72,8 +69,10 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       dashDir: 1,
       cd: 0,
       regen: 0,
-      buf: { jump: 0, action: 0, sig: 0, dash: 0, use: 0, swap: 0 },
-      skills: { ...STARTING_SKILLS },
+      buf: { jump: 0, action: 0, sig: 0, dash: 0, use: 0 },
+      level: 1,
+      xp: 0,
+      skills: {},
       // pirate
       charging: false,
       ch: 0,
@@ -104,8 +103,8 @@ export function makePlayer(w: World, x: number, y: number, cls = 'lucha'): Entit
       diveY: 0,
     },
   });
-  // Everyone starts with each class's level 1 hat.
-  starterHats(p);
+  // Wear the chosen class’s first hat.
+  starterHat(p);
   return p;
 }
 
@@ -116,16 +115,6 @@ export const power = (e: Entity) => (e.kind === 'player' ? classOf(e).power(e) :
 export function credit(p: Entity, n: number) {
   if (p.kind !== 'player' || p.data.dead > 0) return;
   classOf(p).credit?.(p, n);
-}
-
-function switchClass(w: World, p: Entity) {
-  const names = Object.keys(CLASSES);
-  const next = names[(names.indexOf(p.data.cls) + 1) % names.length];
-  dropHeld(w, p, 0.4);
-  classOf(p).reset?.(w, p);
-  p.data.cls = next;
-  classOf(p).reset?.(w, p);
-  w.emit({ t: 'float', x: p.x, y: p.y - 96, text: CLASSES[next].name, color: COLORS.gold, size: 22 });
 }
 
 export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: number, ky: number, lock: number) {
@@ -174,7 +163,7 @@ export const playerBehavior: Behavior = {
     const inp = w.input(p.id);
 
     for (const c of inp.cmds ?? []) runCommand(w, p, c);
-    for (const k of ['jump', 'action', 'sig', 'dash', 'use', 'swap'] as const) {
+    for (const k of ['jump', 'action', 'sig', 'dash', 'use'] as const) {
       d.buf[k] = inp.pressed[k] ? BUFFER : Math.max(0, d.buf[k] - dt);
     }
 
@@ -190,12 +179,13 @@ export const playerBehavior: Behavior = {
       return;
     }
 
-    if (d.buf.swap > 0) {
-      d.buf.swap = 0;
-      switchClass(w, p);
-    }
     const cls = classOf(p);
-    for (const k of ['inv', 'lock', 'cd', 'sq', 'dashCd', 'heatT'] as const) d[k] = Math.max(0, d[k] - dt);
+    for (const k of ['inv', 'lock', 'cd', 'sq', 'dashCd'] as const) d[k] = Math.max(0, d[k] - dt);
+    if (d.heatT > 0) {
+      const base = heatPause(p);
+      const extension = d.cls === 'lucha' ? wornHatSteps(p) * HAT_HEAT_SECONDS : 0;
+      d.heatT = Math.max(0, d.heatT - dt * base / (base + extension));
+    }
     d.coyote = p.onGround ? 0.09 : Math.max(0, d.coyote - dt);
     if (d.swing >= 0) {
       d.swing += dt / 0.18;

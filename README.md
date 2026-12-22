@@ -28,7 +28,6 @@ Tap A twice to start a chain throw, H to refill heat and R to reset the room.
 | S | Y | Signature move |
 | D or Shift | B | Dash |
 | F | RB | Use: talk, go through doors, pick up / set down a chest or relic; ↓+F opens a chest with a key |
-| C | LB | Switch class (luchador / pirate / beekeeper) |
 | K | Start | Skill trees (arrows move, A learn, S take back, K close) |
 | I | RT | Gear: what you wear, your bag, your adventurer level |
 | V | | Camera panel for Low graphics, perspective, angle and depth |
@@ -43,7 +42,7 @@ terrain. See ART.md, Performance.
 thumb is a stick that appears wherever you touch the left side: left and right move,
 up and down aim and do the ↑/↓ moves (↓ + Use opens a chest). The right thumb has
 Jump and the class's action (Grab, Fire, Bee; hold to charge), with Dash, Sig and Use
-around them. Camera, Class, Gear and Skills are at the top. In a menu the stick moves,
+around them. Camera, Gear and Skills are at the top. In a menu the stick moves,
 Choose learns, Undo takes back and Close closes. The page can't be zoomed, scrolled
 or have its text selected while you play (`src/client/touch.ts`).
 
@@ -242,23 +241,23 @@ names one runs it instead of its usual walk.
 
 ## Adventurer level, gear and crafting
 
-**Adventurer level** comes from fighting (by monster toughness; bosses and golems
-give more), quests, and discovering named places. It gives no power; it gates
-gear. The gate is built into every check (wearing, crafting) but not enforced yet:
-`LEVELS.enforceGates` in `game/levels.ts` turns it on. Screens show "Lv 5 (not
-enforced)" meanwhile.
+Choose one of three local character slots on launch. A new character commits to Luchador,
+Pirate or Beekeeper and starts with that class’s first hat. The game autosaves on this
+device and resumes at the last town checkpoint. Practice rooms use separate, temporary characters.
+
+Fights, quests and first discoveries grant Adventurer XP. Level 1 starts with one skill
+point. Each new level adds one more. Going from level 1 to 2 costs 100 XP. Each following
+level costs 60 more XP than the previous one. Adventurer level unlocks recipes and gear
+at levels 1, 5 and 10. Crafting at a town workbench spends ingredients.
 
 **Gear** comes in two kinds:
 - **Adventure gear** (any class): a cape, earring or boots in the back, ear and
   feet slots. Each gives one mild boost (jump height, dash length, run speed),
   and every boost has a cap (`BOOST_CAPS` in `game/gear.ts`).
 - **Class gear** (one class): a hat, and attachments for the fixed slots on the
-  class's weapon (each class lists its weapon's slots). Kept per class, so
-  switching class switches it. What hats and attachments do isn't designed yet.
-
-**Crafting** happens at a workbench in each town (F): ingredients into either
-kind, in three tiers that cost more and need a higher level. Chests hold the same
-gear. The tables (tiers, costs, slots, boosts) are data in `content/gear.ts`.
+  class's weapon. Hat ranks 1–5 require Adventurer levels 1, 5, 10, 15 and 20.
+  Each worn rank above the first adds 0.25 seconds of heat retention for Luchadors,
+  5% reload speed for Pirates or 5% downed-bee recovery speed for Beekeepers.
 
 **Chest drops:** a defeated monster drops a chest 15% of the time (30% for big
 ones) for each player who hit it, with the tier set by its toughness
@@ -276,10 +275,10 @@ sack, 5–14 wooden, 15–29 silver, 30+ gold.
 
 ## Skill trees
 
-`src/game/skills.ts`: two paths per class, rows that open as you spend points
-in a path (or a straight chain), prerequisites and ranks. Skills in a path build
-on each other, and no skill ever takes away something you could already do.
-Points are free for testing (K).
+Press K to spend points. Each path has three tiers with two skills apiece. Learn either
+skill in a tier to open both in the next one. Three points reach the bottom of a path
+and six buy every skill. Refunds are free while every learned tier keeps a skill in
+the tier above. Each consecutive pair below forms a tier.
 
 **Pirate, Gunner path** (real, in order; tuning numbers in `GUNNER`, `game/pirate.ts`):
 1. **Hot-Shot**: a quarter of your cannonballs come out red hot and hit 1.5× harder.
@@ -313,26 +312,26 @@ can be both): with both they shredded everything.
 Ball speeds for every pirate are in `BALLS` (`game/pirate.ts`): launch speed,
 how quickly rolling balls slow down, and the top speed of a ridden ball.
 
-**Luchador, Grappler** starts with **Dash Grab**. Dash empty-handed to pick up
+**Luchador, Grappler** opens with **Dash Grab** and **Pogo Pile Drive**. Dash empty-handed to pick up
 the first eligible enemy ahead automatically, keeping your dash speed. Heavy
 enemies still require a stun or 40 heat. Crates and shields use the usual grab.
 
-**Pogo Pile Drive** comes second. A ground or diving ↓+A slam keeps its
+**Pogo Pile Drive** works from the first tier. A ground or diving ↓+A slam keeps its
 shockwave and bounces you up with any surviving enemies once per grab.
 Press ↓+A again in the air for a second slam. Signature slams finish normally.
 
-**Unlimited Slam** comes third. Above 50 heat, press grab on solid ground
+**Unlimited Slam** shares the middle tier with **En Fuego**. Above 50 heat, press grab on solid ground
 with nothing to grab or chop to pull up a rock. It crumbles after two seconds
 or on impact. Throws and regular slams deal half damage. An empty rock slam
 earns no heat. A dive already in progress can finish before the rock breaks.
 
-**En Fuego** comes fourth. Start a signature slam at 75 heat or higher to ignite
+**En Fuego**. Start a signature slam at 75 heat or higher to ignite
 enemies inside its impact ring, including any you slam directly. The slam
 still costs 50 heat. Fire deals 2.5% of max health every half second for
 three seconds, subject to rounding and boss resistance. Another fiery slam
 refreshes the burn.
 
-**Ring Out** comes fifth. Hold A while carrying an enemy to bring the ring
+**Ring Out** shares the final tier with **Double Trouble**. Hold A while carrying an enemy to bring the ring
 3D ropes in from ten tiles to two over 1.35 seconds. Release A to throw and lock
 the rebound point. A tap still uses six tiles or the screen edge, whichever
 comes first. The ropes stretch on impact, then snap
@@ -341,7 +340,7 @@ the enemy toward your position at release. A rebound deals 20% of max health onc
 **Double Trouble** completes the path.
 While carrying an enemy, hold A for 150 ms facing a second enemy to grab it.
 Release after the second grab to keep both. Continue holding for another
-quarter second to start aiming the ropes, or tap A again to throw one.
+quarter second to start aiming the ropes if you know Ring Out, or tap A again to throw one.
 ↑+A tosses one straight up. Holding left or right adds a little drift.
 Grab a second enemy and the falling one lands in your free hand. On keyboard,
 you can press A near the jump apex to grab a nearby enemy as you descend. ↓+A and signature slams hit both held enemies.

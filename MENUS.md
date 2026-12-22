@@ -18,7 +18,7 @@ Open the local URL printed by Vite. Use arrows or the D-pad to move and A to con
 | Menu | Open | Check |
 | --- | --- | --- |
 | Inventory | I | Collect two keys of one tier. They share one tile. Select gear to wear or remove it. Only owned items appear. |
-| Skills | K | Switch to Pirate before opening. Learn a playable skill with A and refund with S. Flowers frame the paths. Green dots identify implemented skills. |
+| Skills | K | Choose a Pirate character at launch. Learn a playable skill with A and refund with S. Flowers frame the paths. Green dots identify implemented skills. |
 | Workbench | F at a town workbench with free hands | The header counts common, uncommon and rare drops. Small dots indicate gear tier. Move down past the third row to reveal more recipes. Check costs and level warnings before crafting. |
 | Bank | F at the counter with free hands | Move between chest, carried key and stored key shelves. Carry a chest to the counter and press F to deposit it. After withdrawal use down + F to open it on the ground. |
 

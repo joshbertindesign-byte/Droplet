@@ -1,3 +1,4 @@
+import { HAT_RECOVERY_RATE, wornHatSteps } from './gear';
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import { GRAVITY, moveEntity } from '../sim/physics';
@@ -232,7 +233,7 @@ export const pirate: PlayerClass = {
 
   beforeMove(w, p, inp, dt) {
     const d = p.data;
-    d.reload = Math.max(0, d.reload - dt);
+    d.reload = Math.max(0, d.reload - dt * (1 + wornHatSteps(p) * HAT_RECOVERY_RATE));
     if (p.onGround) d.lifted = false;
     const dir = inp.ax > 0.05 ? 1 : inp.ax < -0.05 ? -1 : 0;
 
@@ -311,9 +312,6 @@ export const pirate: PlayerClass = {
   onHurt(p) {
     p.data.charging = false;
     p.data.ch = 0;
-  },
-  reset(_w, p) {
-    Object.assign(p.data, { charging: false, ch: 0, reload: 0, kick: 0 });
   },
 };
 
@@ -473,5 +471,5 @@ function unskewer(m: Entity, dir: number) {
 /** Only someone with the "roll" skill can stay on a ball while it rolls. */
 export function canStandOn(stander: Entity, top: Entity): boolean {
   if (top.kind !== 'ball' || Math.abs(top.vx) <= ROLL_SPEED) return true;
-  return stander.kind === 'player' && hasSkill(stander, 'roll');
+  return stander.kind === 'player' && (hasSkill(stander, 'roll') || hasSkill(stander, 'sealegs'));
 }

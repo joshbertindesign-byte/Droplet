@@ -38,6 +38,8 @@ it('enables workbench commands only for affordable recipes', () => {
   expect(rows.filter((r) => r.slot === 'hat').map((r) => r.tier)).toEqual([1, 2, 3, 4]);
   expect(rows.find((r) => r.slot === 'hat')?.cmd).toBeUndefined();
   p.data.ing = [20, 4, 0];
+  expect(MENUS.craft.rows(p).find(r => r.slot === 'hat')?.cmd).toBeUndefined();
+  p.data.level = 5;
   rows = MENUS.craft.rows(p);
   expect(rows.find((r) => r.slot === 'hat')?.cmd).toBe('craft:1:hat');
   expect(rows.filter((r) => r.slot === 'hat').map((r) => r.model)).toEqual(['pirate2', 'pirate3', 'pirate4', 'pirate5']);

@@ -19,7 +19,7 @@ const costText = (cost: number[]) =>
     .join(' · ');
 const gateWarn = (p: Entity, need: number) => {
   const g = levelGate(p, need);
-  return g.met ? undefined : `Lv ${need}${g.allowed ? ' (not enforced)' : ''}`;
+  return g.met ? undefined : `Needs Lv ${need}`;
 };
 const itemDetail = (it: Item) => `${it.effect ?? ''}${it.level > 1 ? ` · needs Lv ${it.level}` : ''}`;
 
@@ -51,6 +51,7 @@ MENUS.gear = {
       const slot = slotKey(it);
       const worn = eq[slot] === it;
       const own = it.cls === 'any' || it.cls === p.data.cls;
+      const usable = own && levelGate(p, it.level).allowed;
       rows.push({
         label: it.name,
         // A class hat shows itself (a picture per level: its look); other gear, its kind.
@@ -58,9 +59,9 @@ MENUS.gear = {
         worn,
         detail: [it.cls === 'any' ? 'Adventure gear' : CLASSES[it.cls]?.name, itemDetail(it)].filter(Boolean).join(' · '),
         warn: worn ? undefined : gateWarn(p, it.level),
-        dim: !own,
-        action: worn ? 'Take off' : 'Wear',
-        cmd: worn ? 'gear:off:' + slot : 'gear:wear:' + i,
+        dim: !usable,
+        action: worn ? 'Take off' : usable ? 'Wear' : 'Locked',
+        cmd: worn ? 'gear:off:' + slot : usable ? 'gear:wear:' + i : undefined,
       });
     });
     return rows;
@@ -83,9 +84,9 @@ MENUS.craft = {
         tier: r.tier,
         // Hat recipes count up the hat ladder: tier 1 is the level 2 hat.
         model: r.cls === 'any' ? 'equipment' : r.slot === 'hat' ? (HATS[r.cls] ? `${r.cls}${r.tier + 1}` : (hats[r.cls] ?? 'hat')) : 'attachment',
-        detail: who + ' · ' + costText(r.cost),
+        detail: [r.effect ?? who, costText(r.cost)].join(' · '),
         warn: gateWarn(p, r.level),
-        dim: !ok,
+        dim: !ok || !gate.allowed,
         action: !gate.allowed ? 'Level too low' : ok ? 'Craft' : 'Need more',
         cmd: ok && gate.allowed ? `craft:${r.tier}:${r.slot}${r.cls === 'any' ? ':any' : ''}` : undefined,
       };

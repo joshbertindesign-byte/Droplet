@@ -6,14 +6,14 @@ import type { InputSource, TouchState } from './input';
  *
  * Left thumb: a stick that appears where you touch (left/right to move, up/down
  * for aiming, ↑/↓ moves and opening chests). Right thumb: Jump and the class's
- * action, with Dash, Signature and Use (F) around them. Top: swap class, gear and
+ * action, with Dash, Signature and Use (F) around them. Top: gear and
  * skills. While a menu is open the stick steps through it, the action button
  * chooses, Signature takes back and Dash closes.
  *
  * They show on touch screens (or after the first touch) and stay out of the way
  * of the HUD, which keeps the top-left and top-right corners.
  */
-type Button = keyof TouchState | 'sig' | 'dash' | 'use' | 'swap' | 'skills' | 'gear';
+type Button = keyof TouchState | 'sig' | 'dash' | 'use' | 'skills' | 'gear';
 
 /** What the action and signature buttons say, per class (anything unlisted shows the generic names). */
 const LABELS: Record<string, { action: string; sig: string }> = {
@@ -89,8 +89,6 @@ export class TouchControls {
     // Top, under the quest tracker.
     this.button('skills', 'Skills', 'small', `right: calc(14px + ${R}); top: 50px`);
     this.button('gear', 'Gear', 'small', `right: calc(72px + ${R}); top: 50px`);
-    this.button('swap', 'Class', 'small', `right: calc(130px + ${R}); top: 50px`);
-    this.buttons.swap!.classList.add('nomenu');
 
     // Show on touch screens, or as soon as anyone touches.
     if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) this.show();

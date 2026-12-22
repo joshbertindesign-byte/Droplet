@@ -25,6 +25,7 @@ export function createGrapplerTest(mode: 'showstopper' | 'grappler' | 'luchador'
       for (const skill of path.skills) p.data.skills[skill.id] = 1;
     }
   }
+  p.data.level = Object.keys(p.data.skills).length;
   p.data.heat = 100;
   p.data.heatT = mode === 'grappler' ? 60 : heatPause(p);
 

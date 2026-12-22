@@ -1,0 +1,29 @@
+.characters {
+  position: fixed; inset: 0; overflow-y: auto; display: grid; place-items: safe center;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-left));
+  background: linear-gradient(#06253555, #09251ed9), url('../assets/loading/valley.webp') center/cover;
+  color: #fff3cb; font: 600 15px/1.45 system-ui, sans-serif;
+}
+.characters, .characters * { touch-action: pan-y; box-sizing: border-box; }
+.characters section { width: min(780px, 100%); margin: auto; padding: clamp(16px, 4vw, 44px); border-radius: 22px; background: #15392ff5; border: 2px solid #b8ac70; box-shadow: 0 12px 42px #071d28aa; }
+.characters h1 { font: bold clamp(24px, 4vw, 40px)/1.1 Georgia, serif; margin: 0; }
+.characters p { margin: 8px 0 18px; color: #dfebce; }
+.characters p:last-child:empty { display: none; }
+.character-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.characters button { cursor: pointer; font: inherit; color: inherit; border-radius: 12px; border: 1px solid #81947c; background: #214d42; padding: 10px 14px; }
+.character-cards button { width: 100%; height: 100%; min-height: 72px; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+.character-cards > div { display: flex; flex-direction: column; gap: 4px; }
+.character-cards .erase { font-size: 12px; color: #d8e7d8; background: transparent; border: 0; min-height: 28px; height: auto; }
+.characters button:focus-visible { outline: 3px solid #ffce73; outline-offset: 2px; }
+.characters button[aria-pressed=true] { background: #38644e; border-color: #ffce73; }
+.characters button:disabled { opacity: .5; cursor: default; }
+.character-cards img { width: clamp(48px, 11vh, 88px); height: auto; object-fit: contain; }
+.character-cards strong { font-family: Georgia, serif; font-size: 20px; }
+.character-cards small { margin-top: 5px; font-weight: 500; }
+.character-actions { display: flex; justify-content: space-between; gap: 12px; }
+.character-actions:not(:empty) { margin-top: 14px; }
+.save-notice:not(:empty) { position: fixed; z-index: 60; bottom: 8px; left: 8px; padding: 8px; background: #2b302a; color: white; font: 14px system-ui; }
+@media (max-width: 530px) and (orientation: portrait) {
+  .character-cards { grid-template-columns: 1fr; }
+  .character-cards img { width: 46px; }
+}

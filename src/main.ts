@@ -8,7 +8,7 @@ import { InputSource } from './client/input';
 import { lockPage, TouchControls } from './client/touch';
 import { CameraPanel } from './client/camerapanel';
 import { menuPointer } from './client/menupointer';
-import { createGame } from './game';
+import { chooseCharacter } from './client/characters';
 import { createPhysicsTest } from './game/physicsTest';
 import { heatPause } from './game/showstopper';
 import { createGrapplerTest } from './game/grapplerTest';
@@ -21,6 +21,10 @@ import { MENUS } from './render/menus';
 import { LoadingScreen } from './client/loading';
 
 async function boot() {
+  const test = new URLSearchParams(location.search).get('test');
+  const practice = test === 'physics' ? createPhysicsTest :
+    test === 'grappler' || test === 'showstopper' || test === 'luchador' ? () => createGrapplerTest(test) : null;
+  const { world, playerId } = practice ? practice() : await chooseCharacter();
   // The painted loading screen, first thing, until the game's ready to draw.
   const loading = new LoadingScreen();
   document.body.appendChild(loading.root);
@@ -44,13 +48,8 @@ async function boot() {
   new ResizeObserver(() => app.resize()).observe(box);
   addEventListener('orientationchange', () => setTimeout(() => app.resize(), 300));
 
-  const test = new URLSearchParams(location.search).get('test');
-  const practice = test === 'physics' ? createPhysicsTest :
-    test === 'grappler' || test === 'showstopper' || test === 'luchador' ? () => createGrapplerTest(test) : null;
-  const { world, playerId } = practice ? practice() : createGame(Date.now() >>> 0);
-  // Classes can switch and deploy instantly. Load their props and hazards before play.
   const me = world.get(playerId)!;
-  const start = [...new Set([...['lucha', 'pirate', 'bee'].flatMap(dropletNeeds), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
+  const start = [...new Set([...dropletNeeds(me.data.cls), ...DEPLOYABLE_MODELS, ...SPIKE_MODELS, ...needsIn(world.ents, me.x - 1400, me.y - 900, me.x + 1400, me.y + 600)])];
   // Progress: each start model counts one, and the 2D art, sky and UI art one each.
   let done = 0;
   const total = start.length + 3;

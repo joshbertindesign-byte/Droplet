@@ -25,8 +25,7 @@ export const ADVENTURE_SLOTS: Record<string, { noun: string; boost: string; amou
 /**
  * Class hats: five levels per class, on their own ladder (not the three gear
  * tiers). Each level needs a higher adventurer level to wear. Everyone starts
- * with level 1 of every class; the rest come from chests and the workbench.
- * A hat is a look for now: what hats do isn't designed yet.
+ * with the first hat for their chosen class. Higher ranks come from chests and the workbench.
  *
  * To add a class's hats: a row in HATS (and their models: render3d/equipment.ts).
  * To add a sixth level: a row in HAT_LEVELS and a name in each class's row.

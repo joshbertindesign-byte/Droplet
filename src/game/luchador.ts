@@ -428,7 +428,4 @@ export const luchador: PlayerClass = {
     p.data.heat = Math.min(100, p.data.heat + n);
     p.data.heatT = heatPause(p);
   },
-  reset(_w, p) {
-    Object.assign(p.data, { heat: 0, heatT: 0, dive: null, swing: -1, grabT: 0, holdT: 0 });
-  },
 };

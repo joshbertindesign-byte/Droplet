@@ -28,7 +28,6 @@ import { craftingFeature } from './crafting';
 /**
  * Every part of the game, as a list. To add something new (a class, a monster,
  * an object, a system), write a Feature in its own file and add it here.
- * Order matters only for classes: the switch key cycles them in this order.
  */
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' ? v : d);

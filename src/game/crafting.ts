@@ -11,8 +11,7 @@ import type { Feature } from './registry';
  *   adventure gear  any class: a cape, earring or boots, each with one capped boost
  *   class gear      your current class: its hat (five levels, on their own
  *                   ladder), or an attachment for one of the fixed slots on its weapon
- * Each tier costs more ingredients and needs a higher adventurer level (the gate
- * isn't enforced yet; see game/levels.ts). Costs and tiers are in content/gear.ts.
+ * Each tier costs more ingredients and needs a higher adventurer level. Costs and tiers are in content/gear.ts.
  *
  * Level data: { kind: 'bench' }. Command: craft:<tier>:<slot>[:any]
  */
@@ -23,6 +22,7 @@ export interface Recipe {
   cls: string;
   name: string;
   cost: number[];
+  effect?: string;
   level: number;
 }
 
@@ -35,7 +35,9 @@ export function recipesFor(p: Entity): Recipe[] {
   });
   // Hats: their own ladder, from level 2 (everyone starts with level 1). `tier` counts up the ladder.
   HAT_LEVELS.forEach((H, tier) => {
-    if (tier > 0) out.push({ tier, slot: 'hat', cls: p.data.cls, name: makeGear(tier, 'hat', p.data.cls).name, cost: H.cost, level: H.level });
+    if (tier === 0) return;
+    const hat = makeGear(tier, 'hat', p.data.cls);
+    out.push({ tier, slot: 'hat', cls: p.data.cls, name: hat.name, effect: hat.effect, cost: H.cost, level: H.level });
   });
   return out;
 }

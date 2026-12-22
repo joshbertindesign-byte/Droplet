@@ -1,3 +1,4 @@
+import { HAT_RECOVERY_RATE, wornHatSteps } from './gear';
 import type { Entity } from '../sim/entity';
 import { clamp, sign } from '../sim/math';
 import { impactImpulse, moveEntity, REBOUND } from '../sim/physics';
@@ -281,7 +282,7 @@ export const beekeeper: PlayerClass = {
     slots(p).forEach((s, i) => {
       if (out.has(i)) return;
       if (s.down > 0) {
-        s.down -= dt;
+        s.down -= dt * (1 + wornHatSteps(p) * HAT_RECOVERY_RATE);
         if (s.down <= 0) s.hp = 50;
       } else s.hp = Math.min(100, s.hp + 12 * dt);
     });
@@ -300,10 +301,6 @@ export const beekeeper: PlayerClass = {
   busy: () => false,
   power: () => 1,
   onHurt() {},
-  reset(w, p) {
-    packHive(w, p);
-    slots(p);
-  },
 };
 
 // ---------------------------------------------------------------- hive

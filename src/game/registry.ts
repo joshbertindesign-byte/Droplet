@@ -55,7 +55,7 @@ export interface Feature {
   spawners?: Record<string, Spawner>;
   /** Level-grid characters that place one of the spawners above, e.g. { c: 'crate' }. */
   markers?: Record<string, string>;
-  /** Player classes, in the order the switch key cycles through them. */
+  /** Playable character classes. */
   classes?: Record<string, PlayerClass>;
   /** Monster types, for regions and burrows. */
   monsters?: Record<string, MonsterMaker>;

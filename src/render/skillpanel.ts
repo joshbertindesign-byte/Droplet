@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Entity } from '../sim/entity';
 import { CLASSES } from '../game/player';
-import { findSkill, gateOf, pointsLeft, rankOf, SKILL_TREES, skillState, type Skill, type SkillPath } from '../game/skills';
+import { canForget, pointsLeft, rankOf, SKILL_TREES, skillState, type Skill, type SkillPath } from '../game/skills';
 import { icon } from './enamel';
 import { Hits } from './hits';
 import { Deck } from './uiart';
@@ -147,10 +147,11 @@ export class SkillPanel {
 
     const clsName = CLASSES[p.data.cls]?.name ?? p.data.cls;
     this.text(`${clsName} skills`, ox + 42, oy + 46, 20, 0xffffff, 0, '900');
-    this.text(`${pointsLeft(p)} points to spend (test points)`, ox + pw - 38, oy + 46, 13, 0xffd84a, 1);
+    const points = pointsLeft(p);
+    this.text(`${points} skill point${points === 1 ? '' : 's'}`, ox + pw - 38, oy + 46, 13, 0xffd84a, 1);
     const paths = this.paths(p);
-    if (paths.some((pa) => pa.skills.some((s) => !s.real)))
-      this.text('Green dots mark playable skills. Others are previews.', ox + 42, oy + 76, 11, 0xead2ae, 0);
+    const preview = paths.every(path => path.skills.every(s => !s.real));
+    this.text(preview ? 'Beekeeper skills are in development. Earned points stay available.' : 'Learn either skill in a tier to open the next pair.', ox + 42, oy + 76, 12, 0xead2ae, 0);
     const colW = pw / paths.length;
     const top = oy + 96;
     const nodeW = 110;
@@ -163,22 +164,14 @@ export class SkillPanel {
     paths.forEach((path, pi) => {
       const cx = ox + colW * pi + colW / 2;
       this.text(path.name, cx, top, 14, 0xe1f7a6, 0.5, '900');
-      // Row gates.
-      const gate = gateOf(path);
-      if (gate)
-        for (let r = 1; r <= Math.max(...path.skills.map((s) => s.row)); r++)
-          this.text(`${r * gate} pts`, ox + colW * pi + colW / 2, top + 42 + r * rowH - rowH / 2, 9, 0xffd9a4, 0.5);
-      // Links to prerequisites.
-      for (const s of path.skills)
-        for (const q of s.requires ?? []) {
-          const a = pos(pi, s);
-          const f = findSkill(q);
-          if (!f) continue;
-          const b = pos(pi, f.skill);
-          g.moveTo(b.x, b.y + nodeH / 2)
-            .lineTo(a.x, a.y - nodeH / 2)
-            .stroke({ width: 3, color: rankOf(p, q) > 0 ? 0xffd84a : 0x9ab864 });
+      for (const s of path.skills.filter(s => s.row > 0)) {
+        const a = pos(pi, s);
+        for (const previous of path.skills.filter(q => q.row === s.row - 1)) {
+          const b = pos(pi, previous);
+          g.moveTo(b.x, b.y + nodeH / 2).lineTo(a.x, a.y - nodeH / 2)
+            .stroke({ width: 2, color: rankOf(p, previous.id) ? 0xffd84a : 0x748557 });
         }
+      }
       for (const s of path.skills) {
         const { x, y } = pos(pi, s);
         const st = skillState(p, s.id);
@@ -212,22 +205,15 @@ export class SkillPanel {
     const by = oy + ph - 77;
     if (s) {
       const st = skillState(p, s.id);
-      const path = findSkill(s.id)?.path;
-      const need = path ? s.row * gateOf(path) : 0;
-      const why =
-        st === 'locked'
-          ? rankOf(p, s.id)
-            ? ''
-            : need
-              ? ` · needs ${need} points above it in this path${s.requires?.length ? ' and the skill above' : ''}`
-              : ' · needs the skill above'
-          : '';
-      const title = this.text(`${s.name}${s.real ? '  (real)' : ''}  ·  rank ${rankOf(p, s.id)} of ${s.ranks}${why}`, ox + 10, by - 4, 13, 0xffffff, 0);
+      const why = !s.real ? 'In development' : st === 'locked'
+        ? pointsLeft(p) === 0 ? 'Earn another Adventurer level' : 'Learn a skill in the previous tier'
+        : st === 'maxed' ? 'Learned' : '1 skill point';
+      const title = this.text(`${s.name}  ·  Tier ${s.row + 1}  ·  ${why}`, ox + 10, by - 4, 13, 0xffffff, 0);
       if (title.width > 520) title.scale.set(520 / title.width);
       // Learn and Take back as buttons (A and S on the keys).
       const r = rankOf(p, s.id);
       this.button('Learn', ox + pw - 150, by - 4, 70, st === 'available' && r < s.ranks, () => this.send(`learn:${s.id}`));
-      this.button('Take back', ox + pw - 62, by - 4, 90, r > 0, () => this.send(`forget:${s.id}`));
+      this.button('Take back', ox + pw - 62, by - 4, 90, canForget(p, s.id), () => this.send(`forget:${s.id}`));
       const description = this.text(s.desc, ox + 10, by + 15, 12, 0xe1f7a6, 0, '400');
       description.scale.set(1);
       if (description.width > 655) description.scale.set(655 / description.width);

@@ -5,15 +5,10 @@ import type { Feature } from './registry';
 import { zoneAt } from './towns';
 
 /**
- * Adventurer level: how much you've explored, fought and quested. It gives no
- * power by itself; it gates which gear you can wear and craft.
- *
- * The gate is built but not enforced yet: LEVELS.enforceGates is false, so gear
- * above your level can still be worn and crafted, and screens just show the level
- * it needs. Turn it on and every check (wear, craft) starts refusing.
+ * Adventurer level: how much you've explored, fought and quested. Each level grants a
+ * skill point and can unlock new recipes and wearable gear.
  */
 export const LEVELS = {
-  enforceGates: false,
   /** XP from one level to the next. */
   xpToNext: (level: number) => 100 + 60 * (level - 1),
   xp: {
@@ -33,7 +28,7 @@ export const levelOf = (p: Entity): number => p.data.level ?? 1;
 /** Can this player use something that needs `need`? `met` is the truth; `allowed` is whether the gate lets it through. */
 export function levelGate(p: Entity, need: number): { met: boolean; allowed: boolean } {
   const met = levelOf(p) >= need;
-  return { met, allowed: met || !LEVELS.enforceGates };
+  return { met, allowed: met };
 }
 
 export function gainXp(w: World, p: Entity, n: number) {
@@ -44,7 +39,7 @@ export function gainXp(w: World, p: Entity, n: number) {
   while (d.xp >= LEVELS.xpToNext(d.level)) {
     d.xp -= LEVELS.xpToNext(d.level);
     d.level++;
-    w.emit({ t: 'float', x: p.x, y: p.y - 150, text: `Adventurer level ${d.level}!`, color: COLORS.gold, size: 26 });
+    w.emit({ t: 'float', x: p.x, y: p.y - 150, text: `Adventurer level ${d.level}! +1 skill point`, color: COLORS.gold, size: 26 });
     w.emit({ t: 'ring', x: p.x, y: p.y - 30, r: 90, color: COLORS.gold });
   }
 }
