@@ -6,6 +6,7 @@ import { village } from '../basin/village.js';
 import { OVERWORLD } from '../content/overworld';
 import { MODELS } from './models';
 import { depthOnLayer } from './layers';
+import { bankPaint, quarryPaint, QUARRY_BLEND } from './terrainPaint';
 import { hillside, hillMaterial } from './hills';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
@@ -142,7 +143,7 @@ export function solidRects(room: Box, map: TileMap): SolidRect[] {
         let b = r;
         while (b < r1 && solid(c, b) && spiky(c, b) === spike) b++;
         const kind = kindOf(c, r);
-        const key = `${r}:${b}:${kind}:${spike}:${!cave && inQuarry(c * TS, r * TS)}`;
+        const key = `${r}:${b}:${kind}:${spike}`;
         next.set(key, open.get(key) ?? { x0: c * TS, x1: 0, top: r * TS, bottom: b * TS, kind, spike });
         r = b - 1;
       }
@@ -184,9 +185,11 @@ export const isShelf = (s: SolidRect) => !s.spike && s.bottom - s.top <= 2 * TS 
 export const backOf = (kind: string) => (DEPTH.ground[kind] ?? DEPTH.ground.dirt)[2];
 
 // Reuse the dry face from the model atlas with Rill's repeating ground UVs.
-let drySlate: MeshStandardMaterial | undefined;
-function quarryGround(base: MeshStandardMaterial) {
-  if (drySlate) return drySlate;
+let drySlate: Texture | undefined;
+function quarryGround(base: MeshStandardMaterial, piece: BackPiece) {
+  if (piece.kind !== 'stone' || piece.top < quarry.y0 || piece.top > quarry.y1 ||
+      piece.x1 < quarry.x0 - QUARRY_BLEND || piece.x0 > quarry.x1 + QUARRY_BLEND) return base;
+  if (drySlate) return quarryPaint(base, drySlate, quarry.x0, quarry.x1);
   const bank = MODELS[QUARRY_FILE]?.scene.getObjectByName('quarryBank') as Mesh | undefined;
   if (!bank) return base;
   const atlas = (bank.material as MeshStandardMaterial).map!;
@@ -196,14 +199,14 @@ function quarryGround(base: MeshStandardMaterial) {
   const paint = new CanvasTexture(canvas);
   paint.colorSpace = SRGBColorSpace;
   paint.wrapS = paint.wrapT = MirroredRepeatWrapping;
-  drySlate = base.clone();
-  drySlate.map = paint;
-  return drySlate;
+  drySlate = paint;
+  return quarryPaint(base, paint, quarry.x0, quarry.x1);
 }
 
 /** The painted-ground kit (Rill): see kits.ts. */
 interface GroundKit {
-  ground(width: number, height: number, front: number, back: number, kind?: string, worldX?: number): Object3D;
+  surfaceMaterial(kind: string): MeshStandardMaterial;
+  ground(width: number, height: number, front: number, back: number, kind?: string, worldX?: number, worldTop?: number): Object3D;
   shrub: Object3D;
 }
 
@@ -220,12 +223,19 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
   out.name = 'painted ground';
   const CHUNK = 1280;
   const chunks = new Map<number, Map<Material, BufferGeometry[]>>();
-  const add = (chunk: number, mesh: Mesh, at: Matrix4, dry: boolean) => {
+  const add = (chunk: number, mesh: Mesh, at: Matrix4, piece: SolidRect) => {
     let byMat = chunks.get(chunk);
     if (!byMat) chunks.set(chunk, (byMat = new Map()));
     const source = mesh.material as MeshStandardMaterial;
-    const base = dry ? quarryGround(source) : source;
-    const mat = room.style === 'cave' ? base : outdoorGroundMaterial(base);
+    let mat = source;
+    if (room.style !== 'cave') {
+      mat = outdoorGroundMaterial(source);
+      if (mesh.geometry.hasAttribute('bankLayer')) {
+        mat = bankPaint(mat, outdoorGroundMaterial(art.surfaceMaterial('dirt')), outdoorGroundMaterial(art.surfaceMaterial('stone')));
+      } else {
+        mat = quarryGround(mat, piece);
+      }
+    }
     let list = byMat.get(mat);
     if (!list) byMat.set(mat, (list = []));
     mesh.updateMatrix();
@@ -254,11 +264,10 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
     // Spike tiles keep the ground in front like the rest (their thorns are also
     // drawn along the front edge: spikes3d.ts), so the path's ground never breaks.
     const f = shelf ? Math.min(front, 40) : front;
-    const g = art.ground(s.x1 - s.x0, s.bottom - s.top, f, back, s.kind, s.x0);
+    const g = art.ground(s.x1 - s.x0, s.bottom - s.top, f, back, s.kind, s.x0, s.top);
     const at = new Matrix4().makeTranslation(s.x0, -s.top, 0);
     const chunk = Math.floor(s.x0 / CHUNK);
-    const dry = s.kind === 'stone' && inQuarry(s.x0, s.top);
-    g.traverse((o) => (o as Mesh).isMesh && add(chunk, o as Mesh, at, dry));
+    g.traverse((o) => (o as Mesh).isMesh && add(chunk, o as Mesh, at, s));
     // Sparse shrubs just inside the front lip, when there's room for them.
     if (f > 38 && !shelf && s.kind === 'dirt')
       for (let x = s.x0 + between(r, 60, 260); x < s.x1 - 40; x += between(r, 260, 620)) {
@@ -557,7 +566,8 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
     for (const p of land) {
       const geo = hillside(p, land, backOf(p.kind), DEPTH.farRow.drop, room.y1 + 400);
       const paint = outdoorGroundMaterial(art.surfaceMaterial(p.kind));
-      far.add(new Mesh(geo, hillMaterial(paint, art.surfaceMaterial('dirt').map!)));
+      const hills = hillMaterial(paint, art.surfaceMaterial('dirt').map!);
+      far.add(new Mesh(geo, quarryGround(hills, p)));
     }
     out.add(mergeStatic(far));
   }
