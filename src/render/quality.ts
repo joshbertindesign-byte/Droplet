@@ -1,3 +1,17 @@
+// Independent of camera presets and the release's camera reset.
+const KEY = 'droplet-low-graphics';
+export const graphics = { low: false };
+try {
+  graphics.low = localStorage.getItem(KEY) === '1';
+} catch { /* Storage is optional. */ }
+
+export function setLowGraphics(low: boolean) {
+  graphics.low = low;
+  try {
+    localStorage.setItem(KEY, low ? '1' : '0');
+  } catch { /* Keep the live selection in private mode. */ }
+}
+
 /**
  * Adaptive render resolution. The game starts at 1× (one pixel per CSS pixel)
  * and only climbs toward the screen's own density (up to 2×) while the device
@@ -59,14 +73,24 @@ export class AdaptiveQuality {
   }
 
   private fixed = 0;
+  private low = false;
+
+  // Pause the adaptive ladder while Low is active. Keep its learned ceiling.
+  setLow(low: boolean) {
+    if (low === this.low) return;
+    this.low = low;
+    this.frames = [];
+    this.t = this.steady = 0;
+    this.onChange(this.scale);
+  }
 
   get scale() {
-    return this.fixed || QUALITY.levels[this.level];
+    return this.fixed || (this.low ? 0.8 : QUALITY.levels[this.level]);
   }
 
   /** Feed one frame's interval (seconds). */
   frame(dt: number) {
-    if (!this.adaptive) return;
+    if (!this.adaptive || this.low) return;
     // Ignore hiccups from a hidden tab or a pause.
     if (dt <= 0 || dt > 0.1) return;
     this.frames.push(dt * 1000);

@@ -6,7 +6,7 @@ import { DebugOverlay } from './debug';
 import { Fx } from './fx';
 import { Hud } from './hud';
 import { Scene3D } from '../render3d/scene3d';
-import { AdaptiveQuality } from './quality';
+import { AdaptiveQuality, graphics } from './quality';
 import { option } from '../client/options';
 import { CameraDirector } from './moments';
 import { PerfReadout } from './perf';
@@ -74,7 +74,8 @@ export class Renderer {
       if (app.renderer.resolution !== res) app.renderer.resize(app.screen.width, app.screen.height, res);
     };
     this.quality.onChange = apply;
-    apply(this.quality.scale);
+    if (graphics.low) this.quality.setLow(true);
+    else apply(this.quality.scale);
     this.cam.addChild(this.spikes.g, this.fx.under, this.entLayer, this.rings.root, this.fx.over, this.debug.world);
     app.stage.addChild(this.cam, this.fade, this.hud.root, this.skills.root, this.menu.root, this.debug.screen, this.perf.root);
   }
@@ -106,6 +107,7 @@ export class Renderer {
   /** alpha: how far we are between the last tick and the next (0..1), for smooth motion. */
   draw(alpha: number, dt: number, simMs: number) {
     const w = this.world;
+    this.quality.setLow(graphics.low);
     const sw = this.app.screen.width;
     const sh = this.app.screen.height;
     const k = Math.min(sw / MIN_VIEW_W, sh / MIN_VIEW_H);

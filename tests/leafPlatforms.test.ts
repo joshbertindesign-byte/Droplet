@@ -72,3 +72,24 @@ it('flexes only the touched leaf, sprays four beads and returns to rest', () => 
   expect(motion.blades.attributes.position.array).toEqual(rest);
   expect(motion.stems.attributes.position.array).toEqual(stems);
 });
+
+it('draws only nearby leaf indices and keeps offscreen landings animated', () => {
+  const map = new TileMap('....\n....\n....\n....\n####', [{x:10,y:20,w:120}]);
+  const leaf = map.ledges[0];
+  const far = { ...leaf, x: 900, id: 100 };
+  const motion = leafGeometry(map, [far, leaf]);
+  const count = motion.blades.index!.count / 2;
+  motion.frameX(0, 200, 0, .06);
+  expect(motion.blades.drawRange).toEqual({ start: 0, count });
+  expect(motion.stems.drawRange.count).toBeGreaterThan(0);
+  motion.frameX(400, 200, 0, .06);
+  expect(motion.blades.drawRange.count).toBe(0);
+  expect(motion.stems.drawRange.count).toBe(0);
+  motion.land(far.id, 600, 0);
+  motion.update(.05);
+  motion.frameX(850, 200, 0, .06);
+  expect(motion.blades.drawRange).toEqual({ start: count, count });
+  expect(motion.offset(far.id)).toBeGreaterThan(4);
+  motion.frameX(0, 700, 1100, 1);
+  expect(motion.blades.drawRange.count).toBe(2 * count);
+});

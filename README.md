@@ -28,7 +28,7 @@ Then open the address it prints (usually http://localhost:5173).
 | C | LB | Switch class (luchador / pirate / beekeeper) |
 | K | Start | Skill trees (arrows move, A learn, S take back, K close) |
 | I | RT | Gear: what you wear, your bag, your adventurer level |
-| V | | Camera panel: try perspective, angle and depth while you play |
+| V | | Camera panel for Low graphics, perspective, angle and depth |
 | ` (backtick) | Select / View | Toggle the debug overlay |
 | F11 | | Browser full screen |
 

@@ -1,3 +1,4 @@
+import { graphics } from '../render/quality';
 import { cover } from '../kits/sedge/cover.js';
 import { solidRects } from './depth';
 import { KITS } from './kits';
@@ -108,9 +109,12 @@ export class Garden {
     }
     if (this.fringe) this.fringe.position.z = VIEW.D ? depthOnLayer('scenery', CAMERA.spread) : LAYERS.scenery.flatZ;
     const dressed = !VIEW.D || CAMERA.dressing;
+    // Thin only repeated grass clumps. Keep landmarks, flowers and dripping vines.
+    let grass = 0;
     for (const v of this.rows) {
-      v.obj.visible = dressed;
-      if (dressed) placeBorder(v);
+      const thin = graphics.low && v.plant.key === 'sedge' && grass++ % 2 === 1;
+      v.obj.visible = dressed && !thin;
+      if (v.obj.visible) placeBorder(v);
     }
     for (const [layer, batch] of this.water) {
       batch.root.visible = layer === 'play' || layer === 'scenery' || dressed;

@@ -108,16 +108,38 @@ function stem(out: Patches, l: Surface, root: Vector3) {
 export function leafGeometry(map: TileMap, ledges: Surface[]) {
   const blades = new Patches(), stems = new Patches();
   const spans = new Map<number, { leaf: Surface; start: number; end: number; stalk: number; stop: number; base: number }>();
-  for (const l of ledges) {
+  // Keep each batch in horizontal order so the camera can draw a contiguous
+  // index range without rebuilding geometry or adding a draw per platform.
+  const ranges: { left: number; right: number; bladeStart: number; bladeEnd: number; stemStart: number; stemEnd: number }[] = [];
+  for (const l of [...ledges].sort((a, b) => a.x - b.x)) {
     if (l.style === 'island') continue;
+    const bladeStart = blades.indices.length, stemStart = stems.indices.length;
     const start = blades.positions.length / 3, stalk = stems.positions.length / 3;
     blade(blades, l);
     const root = stemRoot(map, l);
     if (root) stem(stems, l, root);
+    ranges.push({ left: l.x, right: l.x + l.w, bladeStart, stemStart,
+      bladeEnd: blades.indices.length, stemEnd: stems.indices.length });
     spans.set(l.id, { leaf: l, start, end: blades.positions.length / 3, stalk, stop: stems.positions.length / 3, base: root?.y ?? -l.y });
   }
   const bladeMesh = blades.finish(), stemMesh = stems.finish();
   const active = new Map<number, { time: number; strength: number; offset: number }>();
+
+  function frameX(x: number, width: number, distance: number, stemScale: number) {
+    // Allow for the curved stalk (48 px), side leaves (37 px), and the
+    // perspective frustum widening behind the play plane at the deepest root.
+    const extra = 96 + (distance ? width / 2 * LAYERS.back.depth * stemScale / distance : 0);
+    const left = x - extra, right = x + width + extra;
+    let first, last;
+    for (const r of ranges) {
+      if (r.left > right) break;
+      if (r.right < left) continue;
+      first ??= r;
+      last = r;
+    }
+    bladeMesh.setDrawRange(first?.bladeStart ?? 0, first && last ? last.bladeEnd - first.bladeStart : 0);
+    stemMesh.setDrawRange(first?.stemStart ?? 0, first && last ? last.stemEnd - first.stemStart : 0);
+  }
 
   function land(id: number, impact: number, time: number) {
     if (!spans.has(id)) return;
@@ -156,5 +178,5 @@ export function leafGeometry(map: TileMap, ledges: Surface[]) {
       if (t >= .62) active.delete(id);
     }
   }
-  return { blades: bladeMesh, stems: stemMesh, land, update, offset: (id: number) => active.get(id)?.offset ?? 0 };
+  return { blades: bladeMesh, stems: stemMesh, frameX, land, update, offset: (id: number) => active.get(id)?.offset ?? 0 };
 }

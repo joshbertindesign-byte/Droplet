@@ -1,3 +1,4 @@
+import { graphics, setLowGraphics } from '../render/quality';
 import { CAMERA, FLAT, SLIDERS, SUGGESTED, TOGGLES, saveCamera, type CameraSettings } from '../render3d/camera';
 import { KITS } from '../render3d/kits';
 
@@ -25,6 +26,7 @@ const CSS = `
   box-shadow: 0 4px 0 rgba(9,29,52,.6); font: 700 12px system-ui, sans-serif; color: #fff3cf; }
 .campanel.open { display: block; }
 .campanel .head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 800; margin-bottom: 4px; }
+.campanel .low-graphics { margin-left: auto; margin-right: 8px; padding: 4px 9px; font: 700 11px system-ui; color: inherit; }
 .campanel .x { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
   background: rgba(255,243,207,.1); font-size: 16px; }
 .campanel .row { margin: 4px 0 2px; }
@@ -62,6 +64,16 @@ const CSS = `
   .campanel .btn { padding: 6px 4px; }
   .campanel .note { margin-top: 4px; font-size: 10px; }
 }
+@media (max-height: 440px) {
+  .campanel { top: max(4px, min(44px, 100vh - 342px)); }
+  .campanel .row { display: grid; grid-template-columns: 148px 1fr; align-items: center; }
+  .campanel .top { display: block; line-height: 13px; }
+  .campanel .val { display: block; }
+  .campanel .track { margin: 0 6px; }
+}
+@media (max-height: 350px) {
+  .campanel .note { display: none; }
+}
 `;
 
 const el = (cls: string, parent?: HTMLElement, text?: string) => {
@@ -94,6 +106,22 @@ export class CameraPanel {
     this.panel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 
     const head = el('head', this.panel, 'Camera');
+    const low = document.createElement('button');
+    low.type = 'button';
+    low.className = 'chip low-graphics';
+    head.appendChild(low);
+    const toggleLow = () => {
+      setLowGraphics(!graphics.low);
+      this.redraw();
+    };
+    tap(low, toggleLow);
+    // Keyboard activation produces a click without a pointerdown.
+    low.addEventListener('click', ev => { if (ev.detail === 0) toggleLow(); });
+    this.redraws.push(() => {
+      low.textContent = graphics.low ? 'Low graphics · On' : 'Low graphics · Off';
+      low.classList.toggle('on', graphics.low);
+      low.setAttribute('aria-pressed', String(graphics.low));
+    });
     tap(el('x', head, '×'), () => this.toggle(false));
 
     for (const s of SLIDERS) {
@@ -178,10 +206,12 @@ export class CameraPanel {
   private redraw() {
     for (const r of this.redraws) r();
     this.note.textContent =
-      CAMERA.fov === 0
-        ? 'Raise Perspective to try depth. Angle and scenery depth need it.'
-        : !KITS.rill
-          ? 'Loading the painted ground…'
-          : 'Perspective runs a little slower on phones than the flat view.';
+      graphics.low
+        ? 'Low keeps the HUD sharp and draws a softer world with fewer background plants.'
+        : CAMERA.fov === 0
+          ? 'Raise Perspective to try depth. Angle and scenery depth need it.'
+          : !KITS.rill
+            ? 'Loading the painted ground…'
+            : 'Perspective runs a little slower on phones than the flat view.';
   }
 }

@@ -1,3 +1,4 @@
+import { graphics } from '../render/quality';
 import { leafGeometry, leafPaint } from './leafPlatforms';
 import { Garden } from './garden';
 import { LEAF_FILES } from './underleaf';
@@ -172,6 +173,13 @@ export class Scene3D {
     this.frame++;
     this.T = T;
     if (this.gl.getPixelRatio() !== this.scale) this.gl.setPixelRatio(this.scale);
+    // Keep the canopy, haze and contrast shader. Skip the extra multisample
+    // buffers and their color/depth resolves in Low, even at a pinned scale.
+    const samples = graphics.low ? 0 : 4;
+    if (this.post.target.samples !== samples) {
+      this.post.target.dispose();
+      this.post.target.samples = samples;
+    }
     this.gl.info.reset();
     const size = this.gl.getSize(new Vector2());
     if (size.x !== screenW || size.y !== screenH) this.gl.setSize(screenW, screenH);
@@ -199,6 +207,7 @@ export class Scene3D {
     this.spikes.update(map, camX, camY, camX + viewW, camY + viewH, this.ctx.w.time, perspectiveOn() ? CAMERA.front : 0);
     this.gates.update(map, this.depth);
     if (this.depth) this.beginDepth(map, camX, camY, viewW, viewH, room);
+    this.leaves?.frameX(camX, viewW, VIEW.D, this.stemScale);
     this.garden?.draw(T);
     this.leaves?.update(T, this.garden?.spray);
     if (this.depth) {
@@ -302,6 +311,10 @@ export class Scene3D {
       }
   }
 
+  private get stemScale() {
+    return this.depth ? Math.min(1.2, Math.max(.45, CAMERA.spread)) : .06;
+  }
+
   /** Procedural leaves and Reach islands, cached per room until the terrain changes. */
   private platforms(map: TileMap, room: { id?: string; x0: number; y0: number; x1?: number; y1: number }) {
     wantKit('reach');
@@ -352,7 +365,7 @@ export class Scene3D {
       v.blades.visible = v.stems.visible = k === here;
       v.blades.position.z = z;
       v.stems.position.z = z;
-      v.stems.scale.z = this.depth ? Math.min(1.2, Math.max(.45, CAMERA.spread)) : .06;
+      v.stems.scale.z = this.stemScale;
       if (v.island) {
         v.island.visible = k === here;
         v.island.position.z = z;
