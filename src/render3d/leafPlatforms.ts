@@ -10,7 +10,7 @@ export const leafPaint = new MeshStandardMaterial({ vertexColors: true, side: Do
 const tiles = { leaf: [6,6,308,404], stem: [326,6,84,404], petal: [422,6,148,244] };
 const { sin, cos, PI } = Math;
 
-class Patches {
+export class Patches {
   positions: number[] = [];
   colors: number[] = [];
   uv: number[] = [];

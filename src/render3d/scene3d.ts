@@ -1,3 +1,4 @@
+import { Foreground } from './foreground';
 import { ArenaFlags, PENNON } from './arenaFlags';
 import { RingRopes } from './ringRopes';
 import { graphics } from '../render/quality';
@@ -97,6 +98,7 @@ export class Scene3D {
   private gates = new GateFixtures();
   readonly ropes = new RingRopes();
   private flags?: ArenaFlags;
+  private foreground = new Foreground();
   private optsKey = '';
   /** The one-way ledges per room (Reach kit), and the map version they were built from. */
   private leaves?: ReturnType<typeof leafGeometry>;
@@ -146,7 +148,7 @@ export class Scene3D {
     this.canvas = this.gl.domElement;
     lighting(this.scene);
     this.terrain = new TerrainCards(this.gl, this.scene, lighting);
-    this.scene.add(this.spikes.group, this.gates.group, this.ropes.group);
+    this.scene.add(this.spikes.group, this.gates.group, this.ropes.group, this.foreground.group);
     this.flat.position.z = 1500;
   }
 
@@ -175,6 +177,7 @@ export class Scene3D {
   /** Start a frame: size, camera (in world pixels), sky and terrain. */
   begin(map: TileMap, camX: number, camY: number, viewW: number, viewH: number, room: { id?: string; x0: number; x1: number; y0: number; y1: number; style?: string }, T: number, screenW: number, screenH: number, zoom = 1) {
     this.frame++;
+    const elapsed = T - this.T;
     this.T = T;
     if (this.gl.getPixelRatio() !== this.scale) this.gl.setPixelRatio(this.scale);
     // Keep the haze and contrast shader. Skip the extra multisample
@@ -220,6 +223,9 @@ export class Scene3D {
     }
     this.flags?.update(T);
     if (this.depth) this.beginDepth(map, camX, camY, viewW, viewH, room);
+    const plants = this.depth && room.id === 'overworld' && leafPaint.map;
+    this.foreground.update(map, plants ? this.ctx.w.get(this.ctx.me) : undefined,
+      this.persp, camY + viewH, viewW, viewH, elapsed);
     this.leaves?.frameX(camX, viewW, VIEW.D, this.stemScale);
     this.garden?.draw(T);
     this.leaves?.update(T, this.garden?.spray);
