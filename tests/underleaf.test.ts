@@ -4,8 +4,9 @@ import { makePlayer } from '../src/game/player';
 import { makeCrate } from '../src/game/props';
 import { makeZombie } from '../src/game/zombie';
 import { useDoor } from '../src/game/rooms';
-import { planting, borders } from '../src/render3d/underleaf';
-import { solidRects } from '../src/render3d/depth';
+import { planting, borders, seatBorder, borderDepth, type Plant } from '../src/render3d/underleaf';
+import { CAMERA, VIEW } from '../src/render3d/camera';
+import { backland, backOf, DEPTH, solidRects } from '../src/render3d/depth';
 import { below, poolBounds } from '../src/render3d/runoff';
 import { TileMap } from '../src/sim/tiles';
 
@@ -63,4 +64,36 @@ describe('Underleaf village', () => {
     expect(poolBounds(map, decks, 72, 10, -150, 240, 80)).toBeUndefined();
     expect(poolBounds(map, decks, 72, 10, -15, 240, 80)).toEqual({ x: 100, y: 80, w: 110, z: -30, d: 50 });
   });
+});
+
+
+it('keeps scenery on the valley floor, its rear terrace and the elevated lookout deck', () => {
+  const { world } = createGame();
+  const room = world.state.rooms.find((r: { id: string }) => r.id === 'overworld');
+  const decks = solidRects(room, world.map);
+  const land = backland(room, world.map);
+  const plants = borders(false, (x, y) => below(world.map, x, y, true)!.y);
+  const at = (x: number): Plant => {
+    const p = plants.find(plant => plant.x === x)!;
+    expect(seatBorder(p, decks, land)).toBe(true);
+    return p;
+  };
+  const daisy = at(5300);
+  const reeds = at(5875 + 256);
+  const lookout = at(7400 + 256);
+  expect([daisy.y, reeds.y, lookout.y]).toEqual([1520, 1520 + DEPTH.farRow.drop, 720]);
+  const spread = CAMERA.spread, distance = VIEW.D;
+  try {
+    VIEW.D = 1400;
+    for (const value of [0, 1.2, 3]) {
+      CAMERA.spread = value;
+      for (const p of [daisy, lookout]) expect(-borderDepth(p.layer, p.bed)).toBeLessThan(backOf('stone'));
+      const rearDepth = -borderDepth(reeds.layer, reeds.bed);
+      expect(rearDepth).toBeGreaterThan(backOf('stone'));
+      expect(rearDepth).toBeLessThan(1650);
+    }
+  } finally {
+    CAMERA.spread = spread;
+    VIEW.D = distance;
+  }
 });

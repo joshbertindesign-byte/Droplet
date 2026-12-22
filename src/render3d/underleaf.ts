@@ -4,6 +4,8 @@ import type { Entity } from '../sim/entity';
 import { CAMERA, VIEW } from './camera';
 import { depthOnLayer, layerOf, LAYERS, type LayerName } from './layers';
 import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
+import { BANK_RUN } from './hills';
+import { backOf, DEPTH, isShelf, type SolidRect, type BackPiece } from './depth';
 import { MODELS } from './models';
 
 export const LEAF_FILES = ['Bramble.Bramble', 'Copse.Copse'];
@@ -42,6 +44,37 @@ export interface Plant {
   yaw: number;
   layer: LayerName;
   tilt?: number;
+  /** Hanging vines share the root arch's support and keep their authored offset. */
+  anchor?: { x: number; y: number };
+  bed?: PlantBed;
+}
+
+interface PlantBed { near: number; far: number }
+
+/** Seat outdoor border models on the same surfaces dressRoom and paintedGround draw. */
+export function seatBorder(p: Plant, decks: SolidRect[], land: BackPiece[]) {
+  const { x, y } = p.anchor ?? p;
+  const far = land.find(piece => x >= piece.x0 && x < piece.x1);
+  const deck = decks.reduce<SolidRect | undefined>((best, d) => {
+    if (d.spike || x < d.x0 || x >= d.x1) return best;
+    return !best || Math.abs(d.top - y) < Math.abs(best.top - y) ? d : best;
+  }, undefined);
+  const depth = deck ? (isShelf(deck) ? 80 : backOf(deck.kind)) : 0;
+  const beyondDeck = p.layer === 'back' && deck?.top === far?.top && depth < LAYERS.back.depth;
+  if (far && (p.layer === 'far' || beyondDeck)) {
+    p.y += far.top + DEPTH.farRow.drop - y;
+    p.bed = { near: backOf(far.kind) + BANK_RUN, far: -DEPTH.farRow.z1 + 60 };
+  } else if (deck) {
+    p.y += deck.top - y;
+    p.bed = { near: 0, far: depth - 24 };
+  } else return false;
+  return true;
+}
+
+export function borderDepth(layer: LayerName, bed?: PlantBed) {
+  if (!VIEW.D) return LAYERS[layer].flatZ;
+  const z = depthOnLayer(layer, CAMERA.spread);
+  return bed ? Math.min(-bed.near, Math.max(z, -bed.far)) : z;
 }
 
 const homes: Record<number, [string, number, number]> = {
@@ -106,11 +139,13 @@ export class PlantView {
 export function borders(cave: boolean, floor: (x: number, y: number) => number): Plant[] {
   const out: Plant[] = [];
   function add(key: string, x: number, y: number, scale = 1, yaw = 0, layer: LayerName = 'back', tilt = 0) {
-    out.push({ key, x, y, scale, yaw, layer, tilt });
+    const plant: Plant = { key, x, y, scale, yaw, layer, tilt };
+    out.push(plant);
+    return plant;
   }
   function arch(x: number, y: number, scale: number) {
     add('root', x, y, scale);
-    for (let j = 0; j < 5; j++) add('trailingVine', x - 130 + j * 54, y - 255 * scale, .8 + .2 * Math.sin(j));
+    for (let j = 0; j < 5; j++) add('trailingVine', x - 130 + j * 54, y - 255 * scale, .8 + .2 * Math.sin(j)).anchor = { x, y };
   }
   if (cave) {
     arch(573, 360, .82);
@@ -146,6 +181,6 @@ export function borders(cave: boolean, floor: (x: number, y: number) => number):
 }
 
 export function placeBorder(view: PlantView) {
-  view.obj.position.z = VIEW.D ? depthOnLayer(view.layer, CAMERA.spread) : LAYERS[view.layer].flatZ;
+  view.obj.position.z = borderDepth(view.layer, view.plant.bed);
   view.beforeRender();
 }

@@ -80,7 +80,7 @@ export class Sky3D {
     const depth = Math.min(1, Math.max(0, y / Math.max(1, rh - h)));
     const underground = style === 'cave';
     const tex = underground ? wall : leaves;
-    // One mirrored canvas, with the same UV transform used by the distance pass.
+    // Pan the mirrored painting with the camera.
     const W = underground ? Math.max(w * 1.13, h * 2.12) : h * 1170 / 540;
     const H = h * (underground ? 1.15 : 605 / 540);
     tex.repeat.set(w / W, h / H);

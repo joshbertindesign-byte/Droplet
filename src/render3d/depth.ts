@@ -1,10 +1,11 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, SRGBColorSpace, type Texture } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SRGBColorSpace, type Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cover, scatter } from '../kits/sedge/cover.js';
 import { finish, group, kit } from '../basin/tools.js';
 import { village } from '../basin/village.js';
 import { MODELS } from './models';
 import { depthOnLayer } from './layers';
+import { hillside, hillMaterial } from './hills';
 import type { Room } from '../game/rooms';
 import { Rng } from '../sim/math';
 import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
@@ -28,7 +29,7 @@ import { TILE_BY_ID, TS, type TileMap } from '../sim/tiles';
 export const DEPTH = {
   /** Background rows: on the deck, and a far row beyond it in the haze. */
   nearRow: { z0: -360, z1: -650, step: [420, 680] },
-  farRow: { z0: -1150, z1: -1550, step: [460, 760], drop: 130 },
+  farRow: { z0: -1150, z1: -1550, step: [460, 760], drop: 45 },
   /** Grass tufts along the ground's front edge, just in front of the play plane. */
   tufts: { z0: 18, z1: 34, step: [40, 120] },
   /** Scattered tufts and flowers on the deck (per 100 px of run, per 100 px of depth); fewer in caves. */
@@ -65,13 +66,6 @@ export const DEPTH = {
    * Contrast behind the path setting scales it.
    */
   contrast: { start: 50, length: 700, most: 0.7, mid: { outdoor: 0.65, cave: 0.22 }, backdrop: 1200 },
-  /**
-   * A curtain of haze standing at the far ground's back edge: haze-coloured at
-   * the bottom, clearing upwards over `height`, its foot easing between levels over `ramp` either side of a step. Where the 3D world ends the sky
-   * just above it is hazy too, so the edge melts into the backdrop instead of
-   * cutting across it. Outdoors only (in caves the painted wall is the distance).
-   */
-  horizon: { height: 420, alpha: 0.75, curve: 1.6, ramp: 160 },
   /**
    * The far ground (outdoors): one continuous strip per room that follows the
    * ground's real level (see backland), so the landscape never has holes.
@@ -204,23 +198,13 @@ export function paintedGround(room: Box, map: TileMap, art: GroundKit, front: nu
     let byMat = chunks.get(chunk);
     if (!byMat) chunks.set(chunk, (byMat = new Map()));
     const base = mesh.material as MeshStandardMaterial;
-    const mat = room.style === 'cave' ? base : damp(base);
+    const mat = room.style === 'cave' ? base : outdoorGroundMaterial(base);
     let list = byMat.get(mat);
     if (!list) byMat.set(mat, (list = []));
     mesh.updateMatrix();
     list.push(mesh.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(at, mesh.matrix)));
     mesh.geometry.dispose();
   };
-  // Rill materials are shared with the underground kit. Tint only outdoor chunks.
-  function damp(base: MeshStandardMaterial) {
-    let mat = dampMaterials.get(base);
-    if (!mat) {
-      mat = base.clone();
-      mat.color.setHex(base.name === 'Grass' ? 0x63bb91 : base.name === 'Slate' ? 0xc8d6e8 : 0xa896ae);
-      dampMaterials.set(base, mat);
-    }
-    return mat;
-  }
   const r = rng(91 + room.x0);
   const rects = solidRects(room, map);
   // Outdoors, the path's ground carries on past the room's ends at the level of
@@ -307,7 +291,18 @@ export function depthOf(z: number, spread = 1): number {
   return depthOnLayer('scenery', spread) - (-z - 480) * 8 * spread;
 }
 
+// The path and its continuation use the same tinted Rill paint at the join.
 const dampMaterials = new WeakMap<MeshStandardMaterial, MeshStandardMaterial>();
+function outdoorGroundMaterial(base: MeshStandardMaterial) {
+  let mat = dampMaterials.get(base);
+  if (!mat) {
+    mat = base.clone();
+    mat.color.setHex(base.name === 'Grass' ? 0x63bb91 : base.name === 'Slate' ? 0xc8d6e8 : 0xa896ae);
+    dampMaterials.set(base, mat);
+  }
+  return mat;
+}
+
 const rng = (seed: number) => new Rng(seed >>> 0);
 const protos = new Map<string, Object3D>();
 /**
@@ -328,7 +323,7 @@ const between = (r: Rng, a: number, b: number) => a + r.next() * (b - a);
 
 /** The painted-ground kit's pieces the dressing uses. */
 export interface DressKit {
-  ground(width: number, height: number, front: number, back: number, kind?: string, worldX?: number): Object3D;
+  surfaceMaterial(kind: string): MeshStandardMaterial;
   bank: Object3D;
   stack: Object3D;
 }
@@ -361,63 +356,12 @@ export function mergeStatic(root: Object3D): Group {
 /**
  * The colour the haze actually shows as. three.js mixes fog in after the
  * colour is made sRGB, towards the fog colour's linear working values, so a
- * haze of #a8cfd0 shows as a deeper teal. The curtain and backdrop haze use
+ * haze of #a8cfd0 shows as a deeper teal. The backdrop haze uses
  * this so they match the hazed scenery exactly.
  */
 export function hazeShown(hex: number): Color {
   const working = new Color(hex);
   return new Color().setRGB(working.r, working.g, working.b, SRGBColorSpace);
-}
-
-/** Shared by every curtain; its opacity follows the Haze setting (scene3d.ts). */
-export const HORIZON = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
-
-/**
- * The horizon's haze curtain (DEPTH.horizon): one strip along the far ground's
- * back edge, just in front of it. Haze from well below the edge up to it, then
- * clearing upwards over `height`. Where the far ground steps between levels
- * the curtain's foot eases from one level to the other over `ramp` either side
- * (the part inside the higher ground is hidden by it), so the haze has no seams.
- * steps: the far ground's pieces in order (x0, x1, top: its top, down
- * positive); z: how far back its edge is; bottom: well below everything.
- */
-export function horizonCurtain(steps: { x0: number; x1: number; top: number }[], z: number, bottom: number): Mesh {
-  const { height, alpha, curve, ramp } = DEPTH.horizon;
-  // The foot of the curtain along the edge: level along each piece, easing across each step.
-  const foot: [number, number][] = [];
-  steps.forEach((p, i) => {
-    const w = p.x1 - p.x0;
-    const inL = i > 0 && steps[i - 1].top !== p.top ? Math.min(ramp, w / 2) : 0;
-    const inR = i < steps.length - 1 && steps[i + 1].top !== p.top ? Math.min(ramp, w / 2) : 0;
-    if (!inL) foot.push([p.x0, p.top]);
-    foot.push([p.x0 + inL, p.top], [p.x1 - inR, p.top]);
-    if (!inR) foot.push([p.x1, p.top]);
-  });
-  const levels: [number, number][] = [[NaN, alpha]];
-  for (let i = 0; i <= 6; i++) levels.push([(i / 6) * height, alpha * (1 - i / 6) ** curve]);
-  const pos: number[] = [];
-  const col: number[] = [];
-  const index: number[] = [];
-  const c = hazeShown(DEPTH.haze.outdoor);
-  const R = levels.length;
-  foot.forEach(([x, top], i) => {
-    for (const [up, a] of levels) {
-      pos.push(x, Number.isNaN(up) ? -bottom : -top + up, -z + 2);
-      col.push(c.r, c.g, c.b, a);
-    }
-    if (i)
-      for (let k = 0; k < R - 1; k++) {
-        const q = (i - 1) * R + k;
-        index.push(q, q + R, q + R + 1, q, q + R + 1, q + 1);
-      }
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 4));
-  g.setIndex(index);
-  const m = new Mesh(g, HORIZON);
-  m.name = 'horizon';
-  return m;
 }
 
 /** One level piece of the far ground: x0..x1 at top (down positive), and what it's made of. */
@@ -554,28 +498,17 @@ export function dressRoom(room: Room, map: TileMap, tree: ((seed: number, plane:
     }
   };
   back(DEPTH.nearRow, 11);
-  back(DEPTH.farRow, 23);
+  back(cave ? { ...DEPTH.farRow, drop: 130 } : DEPTH.farRow, 23);
   out.add(mergeStatic(rows));
-  // The far ground (not in caves: there the painted cave wall is the distance):
-  // one strip across the whole room and past its ends, following the ground's
-  // real level a little lower (see backland), from just behind the path's
-  // ground back past the far row, and down below everything, so it has no holes
-  // and steps between levels are closed cliffs. (The path's own ground carries
-  // on past the room's ends too: see paintedGround.)
+  // Continue the deck into the scenery bed and the textured hills behind it.
   if (art && !cave && land.length) {
-    const drop = DEPTH.farRow.drop ?? 0;
-    const end = -DEPTH.farRow.z1 + 100;
-    const bottom = room.y1 + 400;
     const far = new Group();
     for (const p of land) {
-      const front = backOf(p.kind) + 20;
-      const g = art.ground(p.x1 - p.x0, Math.max(60, bottom - p.top - drop), 0, Math.max(560, end - front), p.kind, p.x0);
-      g.position.set(p.x0, -(p.top + drop), -front);
-      far.add(g);
+      const geo = hillside(p, land, backOf(p.kind), DEPTH.farRow.drop, room.y1 + 400);
+      const paint = outdoorGroundMaterial(art.surfaceMaterial(p.kind));
+      far.add(new Mesh(geo, hillMaterial(paint, art.surfaceMaterial('dirt').map!)));
     }
     out.add(mergeStatic(far));
-    // Every piece's back edge is at the same depth (end), the deepest path ground being well in front of it.
-    if (room.id !== 'overworld') out.add(horizonCurtain(land.map((p) => ({ x0: p.x0, x1: p.x1, top: p.top + drop })), Math.max(end, backOf('dirt') + 20 + 560), bottom));
   }
 
   // Small things on the ground: tufts along the front edge (characters walk just

@@ -173,7 +173,7 @@ export class Scene3D {
     this.frame++;
     this.T = T;
     if (this.gl.getPixelRatio() !== this.scale) this.gl.setPixelRatio(this.scale);
-    // Keep the canopy, haze and contrast shader. Skip the extra multisample
+    // Keep the haze and contrast shader. Skip the extra multisample
     // buffers and their color/depth resolves in Low, even at a pinned scale.
     const samples = graphics.low ? 0 : 4;
     if (this.post.target.samples !== samples) {
@@ -192,7 +192,7 @@ export class Scene3D {
     setWind(T);
     this.depth = perspectiveOn();
     if (!this.depth) VIEW.D = 0;
-    // The outdoor pass always blends distant ground into the canopy, even at zero contrast.
+    // The outdoor pass keeps haze bounded even at zero contrast.
     this.scene.fog = this.depth && room.style === 'cave' && CAMERA.haze > 0 && CAMERA.contrast <= 0 ? this.fog : null;
     if (this.gardenRoom !== room.id || this.garden?.version !== map.version) {
       this.garden?.dispose();
@@ -256,7 +256,6 @@ export class Scene3D {
     // See HAZE_FRAGMENT: near is where the haze starts, far its length.
     this.fog.near = D + DEPTH.haze.start;
     this.fog.far = DEPTH.haze.length / Math.max(0.05, CAMERA.haze);
-    // The outdoor panel also supplies the distance pass with its exact UVs.
     this.sky.draw(camX - room.x0, camY - room.y0, viewW, viewH, room.y1 - room.y0, this.T, room.style ?? 'outdoor', { color: cave ? HAZE_SHOWN.cave : HAZE_SHOWN.outdoor, amount: CAMERA.haze });
     this.terrain.hide();
     const here = room.id ?? 'world';

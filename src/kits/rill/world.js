@@ -73,5 +73,5 @@ export function kit([land,bark,leaves]){
  const bank=cluster([[0,23,0,61,32,40,.23],[48,11,8,29,21,26],[-44,10,22,27,19,21]],2)
  const stack=cluster([[0,57,0,52,86,53,-.26],[52,29,5,35,54,41,-.45],[-29,25,10,46,44,40]],2)
  stack.add(cluster([[21,133,0,37,17,39,-.19],[67,77,4,21,9,23]],0))
- return {ground,tree,bank,stack,shrub:shrub()}
+ return {ground,tree,bank,stack,shrub:shrub(),surfaceMaterial:kind=>materials[kind==='dirt'?0:2]}
 }

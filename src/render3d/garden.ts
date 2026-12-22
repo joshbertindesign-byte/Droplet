@@ -1,6 +1,6 @@
 import { graphics } from '../render/quality';
 import { cover } from '../kits/sedge/cover.js';
-import { solidRects } from './depth';
+import { backland, solidRects } from './depth';
 import { KITS } from './kits';
 import { Group, type InstancedMesh, type Material, Object3D, Vector3 } from 'three';
 import { rainGarden } from '../../assets/Underleaf/water.js';
@@ -10,7 +10,7 @@ import type { TileMap } from '../sim/tiles';
 import type { Entity } from '../sim/entity';
 import { CAMERA, VIEW } from './camera';
 import { layerOf, LAYERS, depthOnLayer, type LayerName } from './layers';
-import { borders, planting, PlantView, placeBorder, type Plant } from './underleaf';
+import { borders, borderDepth, seatBorder, planting, PlantView, placeBorder, type Plant } from './underleaf';
 import { below, poolBounds } from './runoff';
 import paths from './drips.json';
 
@@ -25,29 +25,32 @@ export class Garden {
   private homes: Plant[] = [];
   private fringe?: InstancedMesh;
   private rows: PlantView[] = [];
-  private water = new Map<LayerName, ReturnType<typeof rainGarden>>();
+  private water = new Map<string, { layer: LayerName; bed?: Plant['bed']; batch: ReturnType<typeof rainGarden> }>();
   readonly version: number;
   constructor(map: TileMap, room: RoomBox, entities: Entity[]) {
     this.version = map.version;
     const { x0, y0, x1 } = room;
     const cave = room.style === 'cave';
     const floor = (x: number, y: number) => (below(map, x0 + x, y0 + y, true)?.y ?? y0 + y) - y0;
-    const garden = (layer: LayerName) => {
-      let batch = this.water.get(layer);
+    const decks = solidRects(room, map);
+    const land = cave ? [] : backland(room, map);
+    const garden = (layer: LayerName, bed?: Plant['bed']) => {
+      const key = bed ? `${layer}/${bed.near}/${bed.far}` : layer;
+      let batch = this.water.get(key)?.batch;
       if (!batch) {
         batch = rainGarden(Infinity);
-        this.water.set(layer, batch);
+        this.water.set(key, { layer, bed, batch });
         this.root.add(batch.root);
       }
       return batch;
     };
-    const track = (layer: LayerName, points: Vector3[], size: number, index: number) => {
+    const track = (layer: LayerName, points: Vector3[], size: number, index: number, bed?: Plant['bed']) => {
       const tip = points[points.length - 1];
       if (tip.x < x0 || tip.x >= x1) return;
       const hit = below(map, tip.x, -tip.y);
       if (!hit || hit.y >= room.y1) return;
       const phase = Math.abs(Math.sin(tip.x * .011 + index * 2.4));
-      garden(layer).track(points, -hit.y, size, phase, 3.1 + phase + index * .42);
+      garden(layer, bed).track(points, -hit.y, size, phase, 3.1 + phase + index * .42);
     };
     const source = (p: Plant) => {
       if (!creases[p.key]) return;
@@ -58,12 +61,17 @@ export class Garden {
       pivot.updateMatrix();
       creases[p.key].forEach((route, i) => {
         const pts = route.map(a => new Vector3().fromArray(a).applyMatrix4(pivot.matrix));
-        track(p.layer, pts, route.length > 3 ? 7 : 5, i);
+        track(p.layer, pts, route.length > 3 ? 7 : 5, i, p.bed);
       });
     };
     for (const p of borders(cave, floor)) {
       p.x += x0;
       p.y += y0;
+      if (p.anchor) {
+        p.anchor.x += x0;
+        p.anchor.y += y0;
+      }
+      if (!cave && !seatBorder(p, decks, land)) continue;
       const view = new PlantView(p);
       this.rows.push(view);
       this.root.add(view.obj);
@@ -84,7 +92,6 @@ export class Garden {
       }
     }
     // routes.js uses offsets from each reference camera. Resolve once into map space.
-    const decks = solidRects(room, map);
     zones.forEach(([cx, cy], i) => {
       if (cave !== (i >= 8)) return;
       const pool = (dx: number, y: number, z: number, w: number, d: number, k: number) => {
@@ -94,7 +101,7 @@ export class Garden {
       routes({ pool }, i, () => y0 + Number(cy) - 220);
     });
     garden('play');
-    for (const batch of this.water.values()) batch.finish();
+    for (const { batch } of this.water.values()) batch.finish();
   }
   draw(time: number) {
     if (this.homes.length && !this.fringe && KITS.sedge) {
@@ -116,15 +123,15 @@ export class Garden {
       v.obj.visible = dressed && !thin;
       if (v.obj.visible) placeBorder(v);
     }
-    for (const [layer, batch] of this.water) {
+    for (const { layer, bed, batch } of this.water.values()) {
       batch.root.visible = layer === 'play' || layer === 'scenery' || dressed;
-      batch.root.position.z = VIEW.D ? depthOnLayer(layer, CAMERA.spread) : LAYERS[layer].flatZ;
+      batch.root.position.z = borderDepth(layer, bed);
       if (batch.root.visible) batch.update(time);
     }
   }
   // Append to the same instanced water batch after the ambient drops are updated.
   spray = (x: number, y: number, radius: number, stretch: number) => {
-    this.water.get('play')?.bead(x, y, 22, radius, stretch);
+    this.water.get('play')?.batch.bead(x, y, 22, radius, stretch);
   };
   dispose() {
     this.root.removeFromParent();
@@ -133,6 +140,6 @@ export class Garden {
       (this.fringe.material as Material).dispose();
       this.fringe.dispose();
     }
-    for (const batch of this.water.values()) batch.dispose();
+    for (const { batch } of this.water.values()) batch.dispose();
   }
 }

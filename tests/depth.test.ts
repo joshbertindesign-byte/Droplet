@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TileMap, TS } from '../src/sim/tiles';
+import { hillside, BANK_RUN } from '../src/render3d/hills';
 import { solidRects } from '../src/render3d/depth';
 
 // The painted perspective ground is built from these rectangles: every solid
@@ -40,32 +41,26 @@ describe('painted ground rectangles', () => {
   });
 });
 
-describe('horizon curtain', () => {
-  it('is haze below the far edge, clear at the top, and eases across steps', async () => {
-    const { horizonCurtain, DEPTH } = await import('../src/render3d/depth');
-    const m = horizonCurtain(
-      [
-        { x0: 0, x1: 1000, top: 900 },
-        { x0: 1000, x1: 2000, top: 1200 },
-      ],
-      1650,
-      2400,
-    );
-    const pos = m.geometry.getAttribute('position');
-    const col = m.geometry.getAttribute('color');
-    const { alpha, height, ramp } = DEPTH.horizon;
-    const xs = new Set<number>();
-    for (let i = 0; i < pos.count; i++) {
-      xs.add(pos.getX(i));
-      expect(pos.getZ(i)).toBe(-1648);
-      if (pos.getY(i) === -2400) expect(col.getW(i)).toBeCloseTo(alpha);
+it('continues the painted deck into a level scenery bed and a rolling skyline', () => {
+  const p = { x0: 0, x1: 2500, top: 1520, kind: 'stone' };
+  const geometry = hillside(p, [p], 300, 130, 2300);
+  const pos = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  const hillCover = geometry.getAttribute('hillCover');
+  const peaks = new Map<number, number>();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), depth = -pos.getZ(i);
+    if (x === p.x0 || x === p.x1) continue;
+    if (depth === 300) {
+      expect(y).toBe(-p.top);
+      expect(uv.getX(i)).toBeCloseTo(x / 220);
+      expect(uv.getY(i)).toBeCloseTo(-300 / 220);
     }
-    // Level along each piece, a ramp either side of the step, no vertical seam.
-    expect([...xs].sort((a, b) => a - b)).toEqual([0, 1000 - ramp, 1000 + ramp, 2000]);
-    let top = -Infinity;
-    for (let i = 0; i < pos.count; i++) if (pos.getX(i) === 0) top = Math.max(top, pos.getY(i));
-    expect(top).toBeCloseTo(-900 + height);
-  });
+    if (depth >= 300 + BANK_RUN && depth <= 1650) expect(y).toBe(-1650);
+    if (hillCover.getX(i) > 0.95) peaks.set(x, Math.max(peaks.get(x) ?? -Infinity, y));
+  }
+  expect(Math.max(...peaks.values())).toBeGreaterThan(-1650);
+  expect(Math.max(...peaks.values()) - Math.min(...peaks.values())).toBeGreaterThan(100);
 });
 
 describe('far ground level', () => {
