@@ -1,3 +1,4 @@
+import { adventureArt } from './adventure';
 import type { MenuRow } from './listmenu';
 import { HATS } from '../content/gear';
 import type { Entity } from '../sim/entity';
@@ -54,8 +55,7 @@ MENUS.gear = {
       const usable = own && levelGate(p, it.level).allowed;
       rows.push({
         label: it.name,
-        // A class hat shows itself (a picture per level: its look); other gear, its kind.
-        model: it.type === 'hat' ? (it.look ?? hats[it.cls] ?? 'hat') : it.type,
+        model: it.type === 'equipment' ? (adventureArt(it) ?? 'equipment') : it.type === 'hat' ? (it.look ?? hats[it.cls] ?? 'hat') : it.type,
         worn,
         detail: [it.cls === 'any' ? 'Adventure gear' : CLASSES[it.cls]?.name, itemDetail(it)].filter(Boolean).join(' · '),
         warn: worn ? undefined : gateWarn(p, it.level),
@@ -83,7 +83,7 @@ MENUS.craft = {
         slot: r.slot,
         tier: r.tier,
         // Hat recipes count up the hat ladder: tier 1 is the level 2 hat.
-        model: r.cls === 'any' ? 'equipment' : r.slot === 'hat' ? (HATS[r.cls] ? `${r.cls}${r.tier + 1}` : (hats[r.cls] ?? 'hat')) : 'attachment',
+        model: r.cls === 'any' ? (adventureArt(r) ?? 'equipment') : r.slot === 'hat' ? (HATS[r.cls] ? `${r.cls}${r.tier + 1}` : (hats[r.cls] ?? 'hat')) : 'attachment',
         detail: [r.effect ?? who, costText(r.cost)].join(' · '),
         warn: gateWarn(p, r.level),
         dim: !ok || !gate.allowed,

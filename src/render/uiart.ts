@@ -38,7 +38,7 @@ export async function loadUiArt() {
 }
 
 /** Icons by the words in a label ("Wooden key", "Iron Belly", "Cape of ...") or a skill id. */
-const ALIAS: Record<string, string> = { cape: 'back', earring: 'ear', boots: 'feet', keys: 'key', hot: 'hotshot', skewer: 'spikes' };
+const ALIAS: Record<string, string> = { cape: 'back', earring: 'ear', keys: 'key', hot: 'hotshot', skewer: 'spikes' };
 export function iconFor(label: string): string | undefined {
   for (const w of label.toLowerCase().split(/[^a-z]+/)) {
     const k = ALIAS[w] ?? w;

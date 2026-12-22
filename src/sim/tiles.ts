@@ -34,6 +34,8 @@ export interface Surface {
   ent?: number; // set when the surface is the top of an entity
   /** How a ledge looks: 'plank' (default) or 'island'. */
   style?: string;
+  /** Length in pixels of a climbable vine at the centre of this ledge. */
+  vine?: number;
 }
 
 export interface Marker {
@@ -47,6 +49,8 @@ export interface LedgeSpec {
   y: number;
   w: number;
   style?: string;
+  /** Length in pixels of a climbable vine at the centre of this ledge. */
+  vine?: number;
 }
 
 /** Parses a level grid into rows. Only the line break right after the opening backtick is skipped: blank rows at the top are sky. */
@@ -126,7 +130,7 @@ export class TileMap {
         }
       }
     }
-    for (const l of extraLedges) this.ledges.push({ id: 0, x: l.x, y: l.y, w: l.w, floor: false, style: l.style });
+    for (const l of extraLedges) this.ledges.push({ id: 0, x: l.x, y: l.y, w: l.w, floor: false, style: l.style, vine: l.vine });
 
     // Ground-top runs: solid cells with open air above, merged left to right.
     for (let r = 0; r < this.rows; r++) {

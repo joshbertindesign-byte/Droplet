@@ -176,7 +176,7 @@ export interface Item {
   /** The class it belongs to, or 'any' for adventure gear. */
   cls: string;
   name: string;
-  /** Where it goes: back / ear / feet for adventure gear; hat or a weapon slot for class gear. */
+  /** Where it goes: back / ear for adventure gear; hat or a weapon slot for class gear. */
   slot: string;
   /** Adventurer level needed to wear it. */
   level: number;

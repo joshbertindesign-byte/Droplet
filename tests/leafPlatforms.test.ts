@@ -8,7 +8,18 @@ it('grows every non-island platform from solid terrain behind the player', () =>
   for (const l of map.ledges) {
     const { blades, stems } = leafGeometry(map, [l]);
     if (l.style === 'island') {
-      expect(blades.attributes.position.count + stems.attributes.position.count).toBe(0);
+      expect(stems.attributes.position.count).toBe(0);
+      if (!l.vine) expect(blades.attributes.position.count).toBe(0);
+      else {
+        // Vines share the painted blade batch but have no supporting stalk.
+        blades.computeBoundingBox();
+        const box = blades.boundingBox!;
+        expect(box.max.y).toBe(-l.y);
+        expect(box.min.y).toBeLessThanOrEqual(-l.y - l.vine);
+        expect(box.min.x).toBeLessThan(l.x + l.w/2);
+        expect(box.max.x).toBeGreaterThan(l.x + l.w/2);
+        expect(blades.attributes.uv.array.every(v => v > 0 && v < 1)).toBe(true);
+      }
       continue;
     }
     const root = stemRoot(map, l)!;

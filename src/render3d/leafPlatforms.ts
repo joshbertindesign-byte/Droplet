@@ -105,6 +105,34 @@ function stem(out: Patches, l: Surface, root: Vector3) {
   }
 }
 
+// A twisted runner on the play plane. Paired young leaves distinguish the
+// free end from the receding support stalks on the walkable leaf platforms.
+function vine(out: Patches, l: Surface, length: number) {
+  const x = l.x + l.w / 2;
+  const axis = (t: number) => new Vector3(x + 3*sin(t*9 + x), -l.y - length*t, -9);
+  const steps = Math.ceil(length/9);
+  for (const side of [-1,1]) {
+    out.patch('stem', 3, steps, (u,t) => {
+      const p = axis(t);
+      const twist = t*length*.085;
+      p.x += side*2.8*cos(twist) + (u-.5)*(7-2*t);
+      p.z += side*2.8*sin(twist) + 2*sin(PI*u);
+      return p;
+    }, side > 0 ? 0xffeb81 : 0xc5ff88, u => .85 + .47*sin(u*PI));
+  }
+  function sprout(t: number, side: number, size: number) {
+    const p = axis(t);
+    out.patch('leaf', 2, 5, (u,v) => {
+      const fold = sin(PI*v)*(2*u-1);
+      return new Vector3(p.x + side*size*v, p.y + size*(.25*sin(PI*v)-.34*v+.33*fold),
+        p.z + 6 - 4*Math.abs(fold) + 2*v);
+    }, 0xecff92, (u,v) => .8 + .5*v + .35*sin(PI*u));
+  }
+  for (let i=0; i*31+45 < length-16; i++) sprout((i*31+45)/length, i%2 ? 1 : -1, 22);
+  sprout(.97, -1, 18);
+  sprout(.97, 1, 23);
+}
+
 export function leafGeometry(map: TileMap, ledges: Surface[]) {
   const blades = new Patches(), stems = new Patches();
   const spans = new Map<number, { leaf: Surface; start: number; end: number; stalk: number; stop: number; base: number }>();
@@ -112,8 +140,15 @@ export function leafGeometry(map: TileMap, ledges: Surface[]) {
   // index range without rebuilding geometry or adding a draw per platform.
   const ranges: { left: number; right: number; bladeStart: number; bladeEnd: number; stemStart: number; stemEnd: number }[] = [];
   for (const l of [...ledges].sort((a, b) => a.x - b.x)) {
-    if (l.style === 'island') continue;
     const bladeStart = blades.indices.length, stemStart = stems.indices.length;
+    if (l.style === 'island') {
+      if (l.vine) {
+        vine(blades, l, l.vine);
+        ranges.push({ left: l.x, right: l.x+l.w, bladeStart, stemStart,
+          bladeEnd: blades.indices.length, stemEnd: stemStart });
+      }
+      continue;
+    }
     const start = blades.positions.length / 3, stalk = stems.positions.length / 3;
     blade(blades, l);
     const root = stemRoot(map, l);

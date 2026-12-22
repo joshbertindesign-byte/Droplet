@@ -8,7 +8,7 @@ import type { Feature } from './registry';
 
 /**
  * Crafting, at a workbench in town: ingredients into gear. Two kinds:
- *   adventure gear  any class: a cape, earring or boots, each with one capped boost
+ *   adventure gear  any class: a cape or earring, each with one capped boost
  *   class gear      your current class: its hat (five levels, on their own
  *                   ladder), or an attachment for one of the fixed slots on its weapon
  * Each tier costs more ingredients and needs a higher adventurer level. Costs and tiers are in content/gear.ts.

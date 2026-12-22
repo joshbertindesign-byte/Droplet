@@ -18,3 +18,9 @@ const scratch = new THREE.Vector3()
 follow(mesh, camera, scratch)
 ```
 Both signed morph weights move vertices vertically while keeping the footprint fixed. At elevation above about 29 degrees they return to zero. For a static overhead view set both weights to zero. Avoid baking these meshes into terrain cards. Viewer.html isolates states in an orthographic turntable. Run python3 build.py with Three.js, esbuild on PATH, Python Playwright and Chromium installed to regenerate.
+
+## Ground contact
+
+The outer two rings break up the ground edge. Five folded roots and eight loose pieces of crust reuse the existing painted atlas. Their camera morph offsets are zero so the opening can turn toward the camera independently. The rare versions have shorter roots to accommodate the 1.35× game scale.
+
+Each model uses one material and one primitive. The rumbling variants use 326 triangles each, the open variants 362 each, and the sealed sprout 210. Inspect the four camera elevations in Front.png, Trail.png, High.png and Top.png. In game, check the opening during a spawn, follow the brood threads, then block the nest and check the seal ring and fade.

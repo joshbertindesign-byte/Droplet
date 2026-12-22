@@ -1,5 +1,6 @@
 import { Float32BufferAttribute, type Mesh, type Object3D, SkinnedMesh, Uint16BufferAttribute } from 'three';
 import { findNode, MODELS } from './models';
+import { ADVENTURE_ART } from '../render/adventure';
 import type { Rig } from './rig';
 
 /**
@@ -39,6 +40,11 @@ export interface Equipment {
 export const EQUIPMENT: Record<string, Equipment> = {
   elder: { file: 'elderKit', mount: 'Body', slot: 'face' },
 };
+
+for (const [slot, files] of Object.entries(ADVENTURE_ART)) {
+  const mount = slot === 'back' ? 'BackSocket' : 'Crest';
+  for (const file of files) EQUIPMENT[file] = { file, mount, slot };
+}
 
 /**
  * Class hats (the Regalia kit): one model per class and hat level, named by the

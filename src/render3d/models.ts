@@ -58,6 +58,8 @@ for (const [path, url] of Object.entries(REVISED)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(KIT)) URLS[kitName(path)] = url;
 for (const [path, url] of Object.entries(REPLACING)) URLS[nameOf(path)] = url;
 for (const [path, url] of Object.entries(HEADGEAR)) URLS['hat.' + nameOf(path)] = url;
+const PETAL = import.meta.glob('../../assets/Petal/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+for (const [path, url] of Object.entries(PETAL)) URLS[nameOf(path)] = url;
 URLS.boss = mantleBoss;
 // The keeper's hive (the Mead kit) answers to 'hive', over the motion library's and Tributary's.
 URLS.hive = meadHive;

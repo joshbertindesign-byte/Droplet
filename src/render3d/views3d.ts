@@ -14,6 +14,8 @@ import { chooseLevel, ESTUARY_DETAIL, GROVE_DETAIL } from './lod';
 import { groveFile, groveLoaded, groveTree, groveWind, speciesFor, type Species, wantGrove } from './grove';
 import { depthOf, inQuarry, QUARRY_FILE } from './depth';
 import { follow } from '../kits/hollow/drive.js';
+import { adventureArt, PendantSwing } from '../render/adventure';
+import type { Item } from '../game/loot';
 import { equipmentFiles, hatId, takeOff, wear, wornBy } from './equipment';
 import { LAYERS, type LayerName, layerOf } from './layers';
 
@@ -144,10 +146,17 @@ const BODY = 'player';
 function wornOn(e: Entity): string[] {
   const cls = e.data.cls as string;
   if (e.kind !== 'player') return wornBy(cls);
-  const hat = (e.data.equip as Record<string, { look?: string }> | undefined)?.[`${cls}:hat`];
-  if (!hat) return wornBy(cls, [], ['hat']);
-  const id = hatId(hat.look);
-  return wornBy(cls, id ? [id] : []);
+  const gear = e.data.equip as Record<string, Item> | undefined;
+  const hat = gear?.[`${cls}:hat`];
+  const extra: string[] = [];
+  const id = hatId(hat?.look);
+  if (id) extra.push(id);
+  for (const slot of ['back', 'ear']) {
+    const item = gear?.[slot];
+    const art = item && adventureArt(item);
+    if (art) extra.push(art);
+  }
+  return wornBy(cls, extra, hat ? [] : ['hat']);
 }
 const HUE: Record<string, number> = { pink: 0.35, teal: -0.09, green: -0.24, purple: 0.19, orange: -0.48 };
 const PX_PER_UNIT = 25;
@@ -175,6 +184,8 @@ export class DropletView extends RigView {
   private shade = new Mesh(new CircleGeometry(1, 24), new MeshBasicMaterial({ color: 0x271734, transparent: true, opacity: 0.31, depthWrite: false }));
   private cannon?: Object3D;
   private socket?: Object3D;
+  private hands: (Object3D | undefined)[];
+  private climbTurn = 0;
   private at = new Vector3();
   constructor(cls: string, tint: string | undefined, private ctx: View3DContext) {
     super(BODY, { scale: PX_PER_UNIT, turn: SIDE_TURN });
@@ -184,6 +195,7 @@ export class DropletView extends RigView {
     this.shade.scale.set(27, 4, 1);
     this.obj.add(this.shade);
     this.socket = findNode(this.rig.root, 'KeyringSocket');
+    this.hands = ['HandL', 'HandR'].map(name => findNode(this.rig.root, name));
     if (cls === 'pirate') {
       this.cannon = prop('cannon');
       this.obj.add(this.cannon);
@@ -193,6 +205,7 @@ export class DropletView extends RigView {
   /** What it has on (equipment IDs), and the pieces on the body. */
   private worn = '';
   private bagSeen = 0;
+  private pendant?: { node: Object3D; swing: PendantSwing };
   private pieces: Object3D[] = [];
   /**
    * Put on exactly these (a player changing hats): only once every model is
@@ -208,6 +221,8 @@ export class DropletView extends RigView {
     }
     takeOff(this.rig, this.pieces);
     this.pieces = ids.flatMap((id) => wear(this.rig, id));
+    const node = this.rig.root.getObjectByName('DewPendant');
+    this.pendant = node ? { node, swing: new PendantSwing() } : undefined;
     this.worn = want;
   }
 
@@ -222,12 +237,12 @@ export class DropletView extends RigView {
     const d = e.data;
     const isPlayer = e.kind === 'player';
     this.dress(wornOn(e));
-    // The hats in a player's bag load as they arrive, so putting one on is instant.
-    const bag = isPlayer ? (d.bag as { look?: string }[] | undefined) : undefined;
+    // The wearables in a player's bag load as they arrive, so putting one on is instant.
+    const bag = isPlayer ? (d.bag as Item[] | undefined) : undefined;
     if (bag && bag.length !== this.bagSeen) {
       this.bagSeen = bag.length;
       for (const it of bag) {
-        const id = hatId(it.look);
+        const id = it.type === 'equipment' ? adventureArt(it) : hatId(it.look);
         if (id) request(id);
       }
     }
@@ -252,7 +267,7 @@ export class DropletView extends RigView {
       // wrapper is mirrored when facing left, so undo that for the cannon's own turn.
       const c = v.cannon;
       const f = e.face || 1;
-      this.cannon.visible = isPlayer && !(d.dead > 0) && !!c;
+      this.cannon.visible = isPlayer && !d.vine && !(d.dead > 0) && !!c;
       if (c) {
         this.cannon.position.set((c.x - x) * f, -(c.y - y), perspectiveOn() ? -6 : 220 - z);
         this.cannon.rotation.z = -c.rotation * f;
@@ -262,6 +277,27 @@ export class DropletView extends RigView {
     this.animate(e, T);
     this.rig.glow(isPlayer && d.inv > 0 && d.dead <= 0 && d.lock > 0 && Math.sin(T * 40) > 0 ? 0x553333 : 0);
     super.sync(e, v, x, y, T, dt);
+    // The Idle clip writes both hand positions every frame. Pose over it after
+    // the mixer, with alternating reaches tied to distance so a pause holds.
+    this.climbTurn += Math.max(-dt * 6, Math.min(dt * 6, (d.vine ? 1 : 0) - this.climbTurn));
+    const turn = this.climbTurn;
+    const phase = y * Math.PI / 24;
+    // Stay on the camera side of the island lip until the feet clear it.
+    this.inner.position.z = perspectiveOn() ? 32 * turn : 0;
+    this.inner.rotation.y = SIDE_TURN + (Math.PI - SIDE_TURN) * turn;
+    this.inner.rotation.z = turn * .075 * Math.sin(phase);
+    if (d.vine) this.hands.forEach((hand, i) => {
+      if (!hand) return;
+      const side = i ? -1 : 1;
+      const lift = side * Math.sin(phase);
+      hand.position.set(side * (1.16 - lift * .09), 1.16 + .51 * lift, .54);
+    });
+    if (this.pendant) {
+      const { node, swing } = this.pendant;
+      const crest = node.parent?.parent;
+      const tilt = (crest?.rotation.z ?? 0) + (crest?.parent?.rotation.z ?? 0);
+      node.rotation.z = swing.update(dt, e.vx, e.face || 1, tilt);
+    }
   }
 
   private animate(e: Entity, T: number) {
@@ -274,6 +310,10 @@ export class DropletView extends RigView {
       Object.assign(m, { ground, grab: d.grab ?? 0, carry: d.carry ?? 0, hive: d.hive ?? 0, kick: d.kick ?? 0, lock: d.lock ?? 0, dive: d.dive ?? null, swing: d.swing ?? -1, calling: !!d.calling, recalled: d.recalled ?? 0 });
     };
 
+    if (d.vine) {
+      r.play('Idle');
+      return remember();
+    }
     // Knocked out, then hurt: these interrupt anything.
     if (d.dead > 0) {
       if (r.current !== 'Knockout') r.play('Knockout', { fade: 0.05 });
@@ -334,7 +374,7 @@ export class DropletView extends RigView {
 
   /** The keyring socket on the body, projected to world pixels (the camera is orthographic, so depth drops out). */
   anchor(name: string) {
-    if (name !== 'keyring' || !this.socket || !this.obj.visible) return undefined;
+    if (name !== 'keyring' || this.climbTurn > .35 || !this.socket || !this.obj.visible) return undefined;
     this.socket.updateWorldMatrix(true, false);
     this.socket.getWorldPosition(this.at);
     return { x: this.at.x, y: -this.at.y };

@@ -66,7 +66,7 @@ export const ELDER_QUEST: QuestDef = {
       goal: { type: 'kill', kind: 'matriarch', n: 1, zone: 'nest' },
       summon: { boss: 'matriarch', zone: 'nest' },
       nag: "The Matriarch waits at the very bottom. Knock her out of the air: hit her with anything you can throw, roll or fly, and she'll come crashing down.",
-      done: { item: { type: 'equipment', cls: 'any', slot: 'back', level: 1, name: 'Bat Wings', boosts: { jump: 25 }, effect: '+25 jump height' }, at: 'wings', xp: 200 },
+      done: { item: { type: 'equipment', cls: 'any', slot: 'back', level: 1, name: 'Bat Wings', look: 'batWings', boosts: { jump: 25 }, effect: '+25 jump height' }, at: 'wings', xp: 200 },
     },
     {
       track: 'Return to Elder Drip',

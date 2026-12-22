@@ -1,3 +1,4 @@
+import { climbing, moveOnVine } from './vines';
 import type { Entity } from '../sim/entity';
 import type { Input } from '../sim/input';
 import { clamp } from '../sim/math';
@@ -127,6 +128,7 @@ export function hurtPlayer(w: World, p: Entity, dmg: number, dir: number, kx: nu
   cls.onHurt(p);
   p.hp -= dmg;
   carrierHurt(w, p, dmg);
+  d.vine = 0;
   d.lock = lock;
   d.regen = 2;
   d.swing = -1;
@@ -194,10 +196,11 @@ export const playerBehavior: Behavior = {
 
     // Carrying a chest: slower, lower jumps, no dash and no class actions.
     const carrying = !!d.chest;
-    if (d.lock <= 0 && !cls.busy(p)) {
+    const vine = climbing(w, p, inp);
+    if (!vine && d.lock <= 0 && !cls.busy(p)) {
       const ax = clamp(inp.ax, -1, 1);
       const dir = ax > 0.05 ? 1 : ax < -0.05 ? -1 : 0;
-      p.vx += (ax * (RUN + boost(p, 'speed')) * (carrying ? 0.6 : cls.runFactor(p)) - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 9));
+      p.vx += (ax * RUN * (carrying ? 0.6 : cls.runFactor(p)) - p.vx) * Math.min(1, dt * (p.onGround ? 18 : 9));
       if (dir) p.face = dir as 1 | -1;
 
       if (d.buf.jump > 0 && inp.down && p.onGround && p.ground && !p.ground.floor) {
@@ -234,7 +237,8 @@ export const playerBehavior: Behavior = {
       p.vx = d.dashDir * 640;
       p.vy = 0;
     }
-    w.move(p);
+    if (vine) moveOnVine(w, p, vine, inp.up, dt);
+    else w.move(p);
     const ledge = p.ground;
     if (p.impact > 90 && ledge && !ledge.floor && !ledge.ent && ledge.style !== 'island') {
       w.emit({ t: 'leaf', surface: ledge.id, impact: p.impact });

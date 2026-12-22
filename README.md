@@ -23,6 +23,7 @@ Tap A twice to start a chain throw, H to refill heat and R to reset the room.
 | Keyboard | Gamepad | Does |
 | --- | --- | --- |
 | ← → | Left stick / D-pad | Move |
+| Hold ↑ by a hanging vine | Stick or D-pad up | Climb facing the platform. Release to hang, move sideways or down to let go. |
 | ↑ or Space | A | Jump (↓ + jump drops through a ledge) |
 | A | X | Main action (pirate: hold to charge, release to fire) |
 | S | Y | Signature move |
@@ -251,8 +252,8 @@ level costs 60 more XP than the previous one. Adventurer level unlocks recipes a
 at levels 1, 5 and 10. Crafting at a town workbench spends ingredients.
 
 **Gear** comes in two kinds:
-- **Adventure gear** (any class): a cape, earring or boots in the back, ear and
-  feet slots. Each gives one mild boost (jump height, dash length, run speed),
+- **Adventure gear** (any class): a cape for jump height in the back slot or
+  an earring for dash length in the ear slot. You can wear both,
   and every boost has a cap (`BOOST_CAPS` in `game/gear.ts`).
 - **Class gear** (one class): a hat, and attachments for the fixed slots on the
   class's weapon. Hat ranks 1–5 require Adventurer levels 1, 5, 10, 15 and 20.

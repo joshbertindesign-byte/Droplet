@@ -10,7 +10,7 @@ import { CLASSES, type Feature } from './registry';
 /**
  * Gear: what a player wears, and the boosts it gives.
  *
- * Adventure gear (any class) goes in the back, ear and feet slots and gives mild
+ * Adventure gear (any class) goes in the back and ear slots and gives mild
  * boosts. Every boost has a cap, so gear is about choosing which boosts you want,
  * never about growing them forever. Class gear belongs to one class: a hat, and
  * attachments in the fixed slots of that class's weapon (each class lists its
@@ -20,7 +20,7 @@ import { CLASSES, type Feature } from './registry';
  *
  * Commands: gear:wear:<bag index> · gear:off:<slot key>
  */
-export const BOOST_CAPS: Record<string, number> = { jump: 40, speed: 30, dash: 30, range: 40 };
+export const BOOST_CAPS: Record<string, number> = { jump: 40, dash: 30, range: 40 };
 
 /** Where an item goes: adventure slots by name, class slots as "class:slot". */
 export const slotKey = (it: Item) => (it.cls === 'any' ? it.slot : `${it.cls}:${it.slot}`);
@@ -85,6 +85,7 @@ export function rollGear(rng: Rng, cls: string, tier: number): Item {
 /** Put on an item (replacing what's in its slot). Returns why not, if it can't. */
 export function wear(p: Entity, item: Item): string | null {
   if (item.cls !== 'any' && item.cls !== p.data.cls) return `requires ${CLASSES[item.cls]?.name ?? item.cls}`;
+  if (item.cls === 'any' && !Object.hasOwn(ADVENTURE_SLOTS, item.slot)) return 'unknown adventure gear';
   const gate = levelGate(p, item.level ?? 1);
   if (!gate.allowed) return `needs adventurer level ${item.level}`;
   equipOf(p)[slotKey(item)] = item;

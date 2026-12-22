@@ -3,7 +3,7 @@
  * (game/gear.ts, game/crafting.ts) reads these.
  *
  * Two kinds of gear, both gated by adventurer level:
- *   adventure gear  any class; mild boosts, each capped (back, ear and feet slots)
+ *   adventure gear  any class; mild boosts, each capped (back and ear slots)
  *   class gear      one class; a hat and the attachments that go on the class's
  *                   weapon (its slots are listed by each class)
  */
@@ -19,7 +19,6 @@ export const GEAR_TIERS = [
 export const ADVENTURE_SLOTS: Record<string, { noun: string; boost: string; amount: number[] }> = {
   back: { noun: 'cape', boost: 'jump', amount: [8, 15, 22] },
   ear: { noun: 'earring', boost: 'dash', amount: [6, 12, 18] },
-  feet: { noun: 'boots', boost: 'speed', amount: [8, 14, 20] },
 };
 
 /**
@@ -53,4 +52,4 @@ export const HAT_IN_CHEST = [
 ];
 
 /** Boost names as players read them. */
-export const BOOST_NAMES: Record<string, string> = { jump: 'jump height', speed: 'run speed', dash: 'dash length' };
+export const BOOST_NAMES: Record<string, string> = { jump: 'jump height', dash: 'dash length' };

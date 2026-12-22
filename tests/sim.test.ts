@@ -2381,12 +2381,12 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     const { w, p } = town();
     const bench = w.ents.find((e) => e.kind === 'bench')!;
     const r = recipesFor(p);
-    expect(r.filter((q) => q.cls === 'any').length).toBe(9); // 3 slots × 3 tiers
+    expect(r.filter((q) => q.cls === 'any').length).toBe(6); // 2 slots × 3 tiers
     expect(r.filter((q) => q.cls === 'lucha').length).toBe(19); // 5 belt slots × 3 tiers, and hat levels 2 to 5
     p.data.ing = [20, 0, 0];
-    expect(craft(w, p, 0, 'feet', 'any')).toBe(false); // not at the bench
+    expect(craft(w, p, 0, 'ear', 'any')).toBe(false); // not at the bench
     Object.assign(p, { x: bench.x, px: bench.x, y: bench.y, py: bench.y });
-    expect(craft(w, p, 0, 'feet', 'any')).toBe(true);
+    expect(craft(w, p, 0, 'ear', 'any')).toBe(true);
     expect(p.data.ing).toEqual([8, 0, 0]);
     expect(canAfford(p, GEAR_TIERS[0].cost)).toBe(false);
     expect(craft(w, p, 0, 'buckle', 'lucha')).toBe(false); // not enough left
@@ -2397,7 +2397,7 @@ describe('adventurer level, gear, crafting and chest drops', () => {
     // Through the command, as the menu sends it: a belt attachment for the luchador.
     run(w, 1, p.id, { ...emptyInput(), cmds: ['craft:1:buckle'] });
     const names = (p.data.bag as { name: string; cls: string; slot: string }[]).map((i) => `${i.name}/${i.cls}/${i.slot}`);
-    expect(names.slice(1)).toEqual(['Plain boots/any/feet', 'Fine buckle/lucha/buckle']); // after the starter hat
+    expect(names.slice(1)).toEqual(['Plain earring/any/ear', 'Fine buckle/lucha/buckle']); // after the starter hat
     // And wear it from the bag.
     run(w, 1, p.id, { ...emptyInput(), cmds: ['gear:wear:2'] });
     expect(equipOf(p)['lucha:buckle']?.name).toBe('Fine buckle');

@@ -21,7 +21,6 @@ export function pearl(g: Graphics, x: number, y: number, r: number, color = mint
 const silhouettes: Record<string, number[]> = {
   back: [-4, -7, 4, -7, 8, 7, 0, 4, -8, 7],
   ear: [0, -8, 6, 2, 0, 8, -6, 2],
-  feet: [-6, -7, 1, -7, 1, 1, 7, 3, 7, 7, -6, 7],
   hat: [-8, 3, -5, 1, -4, -5, 4, -5, 5, 1, 8, 3, 8, 5, -8, 5],
   buckle: [-7, -5, 7, -5, 7, 5, -7, 5],
   strap: [-8, -2, 6, -5, 8, 1, -6, 5],
@@ -53,9 +52,9 @@ export function icon(g: Graphics, label: string, x: number, y: number) {
       .toLowerCase()
       .replace(/keys/g, 'key')
       .split(/[^a-z]+/)
-      .find((w) => w in silhouettes || ['cape', 'earring', 'boots', 'wheels', 'whirlwind', 'shadowbox', 'heel', 'bigstar', 'starpower', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
+      .find((w) => w in silhouettes || ['cape', 'earring', 'wheels', 'whirlwind', 'shadowbox', 'heel', 'bigstar', 'starpower', 'dashgrab', 'pogo', 'unlimited', 'ringout', 'double', 'grape', 'shadow', 'roll', 'belly', 'wrought'].includes(w)) ||
     '';
-  const key = ({ cape: 'back', earring: 'ear', boots: 'feet' } as Record<string, string>)[name] || name;
+  const key = ({ cape: 'back', earring: 'ear' } as Record<string, string>)[name] || name;
   const color = /wooden/i.test(label) ? 0xdb9154 : /grand|gold/i.test(label) ? brass : /fine|silver/i.test(label) ? ivory : mint;
   g.circle(x, y, 11).fill(pool).stroke({ width: 1, color: 0x417180 });
   if (key === 'bigstar' || key === 'starpower') {
