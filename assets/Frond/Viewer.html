@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Droplet · Frond</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse at 50% 20%,#385057,#16262f);color:#f9f2d8;font:600 2vw system-ui;cursor:grab}
+canvas{display:block;width:100%;touch-action:none}
+footer{display:flex;justify-content:space-around;text-align:center;margin-top:-1vw;padding-bottom:3vw}
+div{width:33%}small{display:block;font-size:1.15vw;font-weight:400;color:#b7cecb;margin-top:.45vw}
+</style>
+<canvas width="1800" height="620"></canvas>
+<footer></footer>
+<script type="module">
+import { Scene, WebGLRenderer, OrthographicCamera, Mesh, HemisphereLight, DirectionalLight } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FrondDew } from '../../src/render3d/frondDew.ts';
+import { rainGarden } from '../Underleaf/water.js';
+import { frondModels } from '../../src/render3d/fronds.ts';
+import { leafPaint } from '../../src/render3d/leafPlatforms.ts';
+const canvas = document.querySelector('canvas');
+const renderer = new WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true});
+const scene = new Scene();
+const camera = new OrthographicCamera(-300,300,152,-54.667,1,1500);
+camera.position.z = 500;
+scene.add(new HemisphereLight(0xfffaff,0xd5c5fe,1.65));
+for (const [x,y,z,color,power] of [[-3,6,4,0xfff3da,1.99],[2,2,-4,0xffefac,2.35]]) {
+  const sun = new DirectionalLight(color,power);
+  sun.position.set(x,y,z);
+  scene.add(sun);
+}
+const kit = await new GLTFLoader().loadAsync('../Bramble/Bramble.glb');
+leafPaint.map = kit.scene.getObjectByName('acorn_L0').material.map;
+const plants = frondModels.map((make,i)=>{
+  const geometry = make();
+  const mesh = new Mesh(geometry,leafPaint);
+  mesh.position.x = (i-1)*200;
+  scene.add(mesh);
+  const title = ['Grass blades','Clover','Fern'][i];
+  document.querySelector('footer').insertAdjacentHTML('beforeend','<div>'+title+'<small>'+geometry.index.count/3+' triangles</small></div>');
+  return mesh;
+});
+const water = rainGarden(Infinity);
+scene.add(water.root);
+const dew = plants.map((_,i)=>new FrondDew(i,27+i*13));
+let last = performance.now();
+renderer.setAnimationLoop(time=>{
+  water.update(time/1000);
+  plants.forEach((mesh,i)=>dew[i].draw(mesh,(time-last)/1000,water.bead));
+  last = time;
+  renderer.render(scene,camera);
+});
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{
+  if (!canvas.hasPointerCapture(e.pointerId)) return;
+  for (const plant of plants) plant.rotation.y+=e.movementX*.015;
+};
+</script>

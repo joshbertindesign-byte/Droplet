@@ -4,6 +4,7 @@
  *
  * | layer   | depth behind the path      | can be used | shows text       | what's on it                                      |
  * |---------|----------------------------|-------------|------------------|---------------------------------------------------|
+ * | foreground | 430 in front           | no          | no               | rising trail foliage and its dew                  |
  * | play    | 0 (the activity plane)     | yes         | yes              | droplets, monsters, field objects, chests, ledges, monster nests (burrows) |
  * | path    | 40                         | yes         | yes, on it       | doors, bank, altar, workbench, hive               |
  * | props   | 80                         | no          | yes, on it       | signs, signposts, lamps, flags, fountain, fire    |
@@ -32,7 +33,7 @@
  * scenery); a placed object can name its own (`layer` in the map data), and the
  * rules above follow from whichever it's on.
  */
-export type LayerName = 'play' | 'path' | 'props' | 'scenery' | 'back' | 'far';
+export type LayerName = 'foreground' | 'play' | 'path' | 'props' | 'scenery' | 'back' | 'far';
 
 export interface Layer {
   /** Px behind the activity plane in perspective (at Scenery depth 1). */
@@ -46,6 +47,7 @@ export interface Layer {
 }
 
 export const LAYERS: Record<LayerName, Layer> = {
+  foreground: { depth: -430, flatZ: 180, use: false, text: false },
   play: { depth: 0, flatZ: 40, use: true, text: true },
   path: { depth: 40, flatZ: -145, use: true, text: true },
   props: { depth: 80, flatZ: -340, use: false, text: true },
@@ -66,6 +68,7 @@ export const KIND_LAYER: Record<string, LayerName> = {
 };
 /** Scenery (kind 'decor') by its type (anything not listed is scenery). */
 export const DECOR_LAYER: Record<string, LayerName> = {
+  frond: 'foreground',
   sign: 'props',
   post: 'props',
   lamp: 'props',

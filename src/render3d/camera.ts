@@ -23,7 +23,7 @@
  * - Contrast behind the path: full contrast on the activity plane, darks and
  *   lights drifting towards a middle value further back, so the eye settles on
  *   the line of action (post.ts). 0 turns it off (a little faster).
- * - Back rows (trees and rocks behind the path, and a far row on its own
+ * - Scenery rows (foreground plants, trees and rocks behind the path, and a far row on its own
  *   ground) and zoom on big moves: each on its own switch. The
  *   ground itself is the painted ground (render3d/kits.ts, depth.ts).
  *
@@ -72,7 +72,7 @@ export const SLIDERS: { key: NumKey; label: string; min: number; max: number; st
 
 /** The panel's switches. */
 export const TOGGLES: { key: BoolKey; label: string; needsPerspective?: boolean }[] = [
-  { key: 'dressing', label: 'Back rows', needsPerspective: true },
+  { key: 'dressing', label: 'Scenery rows', needsPerspective: true },
   { key: 'moments', label: 'Zoom on big moves' },
 ];
 

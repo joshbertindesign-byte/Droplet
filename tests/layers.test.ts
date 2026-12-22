@@ -7,7 +7,7 @@ import { DECOR_LAYER, KIND_LAYER, LAYER_NAMES, LAYERS, layerOf } from '../src/re
 const USED = ['door', 'bank', 'altar', 'bench', 'burrow', 'hive', 'chest', 'barrel', 'key', 'pickup', 'item', 'relic', 'crate', 'sack', 'token', 'ball', 'shield'];
 
 describe('layers', () => {
-  it('run from the play plane back, in order, each further than the last', () => {
+  it('run from the foreground back, in order, each further than the last', () => {
     for (let i = 1; i < LAYER_NAMES.length; i++) {
       expect(LAYERS[LAYER_NAMES[i]].depth).toBeGreaterThan(LAYERS[LAYER_NAMES[i - 1]].depth);
       expect(LAYERS[LAYER_NAMES[i]].flatZ).toBeLessThan(LAYERS[LAYER_NAMES[i - 1]].flatZ);

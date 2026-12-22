@@ -223,11 +223,12 @@ export class Scene3D {
     }
     this.flags?.update(T);
     if (this.depth) this.beginDepth(map, camX, camY, viewW, viewH, room);
-    const plants = this.depth && room.id === 'overworld' && leafPaint.map;
+    const plants = this.depth && CAMERA.dressing && room.id === 'overworld' && leafPaint.map;
     this.foreground.update(map, plants ? this.ctx.w.get(this.ctx.me) : undefined,
       this.persp, camY + viewH, viewW, viewH, elapsed);
     this.leaves?.frameX(camX, viewW, VIEW.D, this.stemScale);
     this.garden?.draw(T);
+    if (this.garden) this.foreground.drawDew(elapsed, this.garden.foregroundBead);
     this.leaves?.update(T, this.garden?.spray);
     if (this.depth) {
       this.gl.info.reset();

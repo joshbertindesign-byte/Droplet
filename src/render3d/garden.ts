@@ -101,6 +101,7 @@ export class Garden {
       routes({ pool }, i, () => y0 + Number(cy) - 220);
     });
     garden('play');
+    if (!cave) garden('foreground');
     for (const { batch } of this.water.values()) batch.finish();
   }
   draw(time: number) {
@@ -129,6 +130,11 @@ export class Garden {
       if (batch.root.visible) batch.update(time);
     }
   }
+  // Moving foliage supplies world coordinates after the batch reset in draw().
+  foregroundBead = (x: number, y: number, z: number, radius: number, stretch: number) => {
+    const batch = this.water.get('foreground')?.batch;
+    if (batch?.root.visible) batch.bead(x, y, z - batch.root.position.z, radius, stretch);
+  };
   // Append to the same instanced water batch after the ambient drops are updated.
   spray = (x: number, y: number, radius: number, stretch: number) => {
     this.water.get('play')?.batch.bead(x, y, 22, radius, stretch);

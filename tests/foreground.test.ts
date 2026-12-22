@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { makePlayer } from '../src/game/player';
-import { aimPerspective } from '../src/render3d/camera';
+import { FrondDew } from '../src/render3d/frondDew';
+import { frondModels } from '../src/render3d/fronds';
+import { aimPerspective, CAMERA } from '../src/render3d/camera';
 import { Foreground } from '../src/render3d/foreground';
 import { TileMap } from '../src/sim/tiles';
 import { World } from '../src/sim/world';
@@ -59,6 +61,53 @@ it.each([[1280,720,35,15],[640,360,60,45],[1800,900,12,-20],[480,800,40,0]])(
         if (Math.abs(p.x)<=1) highest = Math.max(highest,(p.y+1)/2);
       }
     }
-    expect(highest).toBeGreaterThan(0);
-    expect(highest).toBeLessThanOrEqual(.10);
+    expect(highest).toBeGreaterThan(w >= h ? .07 : .025);
+    expect(highest).toBeLessThanOrEqual(.22);
   });
+
+it('uses the foreground layer spread while keeping beads on the moving row', () => {
+  const saved = CAMERA.spread;
+  try {
+    CAMERA.spread = .6;
+    const { plants, tick, player } = scene(1280,720,22,15);
+    tick(40);
+    const mesh = plants.group.children.find(m => m.visible && Math.abs(m.position.x - 1200) < 230)!;
+    const z = mesh.position.z;
+    expect(z).toBeGreaterThan(CAMERA.front);
+    CAMERA.spread = 1.2;
+    tick(1);
+    expect(mesh.position.z).toBeCloseTo(Math.min(600,z*2));
+    const drops: number[] = [];
+    plants.drawDew(.016, (_x,_y,z) => drops.push(z));
+    expect(drops.length).toBeGreaterThan(0);
+    expect(Math.min(...drops)).toBeGreaterThan(CAMERA.front);
+    player.onGround = false;
+    tick(14);
+    plants.drawDew(.016, () => { throw Error('Invisible row emitted dew'); });
+  } finally {
+    CAMERA.spread = saved;
+  }
+});
+
+it.each(frondModels.map((_,i)=>i))('mirrors the dew cycle with plant %i and releases a drop below the leaves', kind => {
+  const dew = new FrondDew(kind, 17);
+  const mesh = new Mesh(frondModels[kind]());
+  let fell = false;
+  for (let frame=0; frame<100; frame++) {
+    mesh.position.set(0,0,0);
+    mesh.scale.setScalar(1);
+    const local: Vector3[] = [];
+    dew.draw(mesh,.06,(x,y,z)=> {
+      local.push(new Vector3(x,y,z));
+      if (y<0) fell = true;
+    });
+    mesh.position.set(86,-123,211);
+    mesh.scale.set(-2,2,2);
+    dew.draw(mesh,0,(x,y,z)=> {
+      const expected = local.shift()!.multiply(mesh.scale).add(mesh.position);
+      expect(new Vector3(x,y,z).distanceTo(expected)).toBeLessThan(.001);
+    });
+    expect(local).toHaveLength(0);
+  }
+  expect(fell).toBe(true);
+});
