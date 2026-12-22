@@ -104,7 +104,7 @@ function tickBurn(w: World, e: Entity) {
  * A radial shockwave: damages hittable things, and pushes everything that isn't a
  * player or being carried, crates included.
  */
-export function blast(w: World, x: number, y: number, R: number, share: number, force: number, opts: { skip?: number; skipSecond?: number; by?: number; noHeat?: boolean; fire?: boolean; rockDamageScale?: number } = {}) {
+export function blast(w: World, x: number, y: number, R: number, share: number, force: number, opts: { skip?: number; skipSecond?: number; by?: number; noHeat?: boolean; fire?: boolean; rockDamageScale?: number; nestDamageScale?: number } = {}) {
   const by = opts.by ? w.get(opts.by) : undefined;
   const k = (by ? power(by) : 1) * (opts.rockDamageScale ?? 1);
   let n = 0;
@@ -122,7 +122,8 @@ export function blast(w: World, x: number, y: number, R: number, share: number, 
     if (m.id === opts.skip || m.id === opts.skipSecond) continue;
     const dir = sign(m.x - x) || (by ? by.face : 1);
     if (m.flags.hittable && m.hp > 0) {
-      strike(w, m, pct(m, share * k), COLORS.orange, 20, by?.id);
+      const scale = m.data.destructible ? opts.nestDamageScale ?? 1 : 1;
+      strike(w, m, pct(m, share * k) * scale, COLORS.orange, 20, by?.id);
       n++;
     }
     if (m.flags.noPush) continue;

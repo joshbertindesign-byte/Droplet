@@ -184,6 +184,25 @@ it('a bee rebounds from a nest and credits the keeper', () => {
   expect(bee.vy).toBeLessThan(-250); // A glancing hit sends it back up.
 });
 
+it.each(['patrol', 'Dive Bomb'])('deals 9 nest damage on a %s hit', attack => {
+  const { w, p, nest } = trial('bee');
+  const input = emptyInput();
+  input.pressed.action = true;
+  w.step(new Map([[p.id, input]])); // Place the hive.
+  w.step(new Map([[p.id, input]])); // Take a bee.
+  if (attack === 'patrol') {
+    p.x = nest.x - 56;
+    w.step(new Map([[p.id, input]]));
+  } else {
+    p.data.skills.divebomb = 1;
+    p.x = nest.x - 140; // Land within shockwave range and clear of a direct hit.
+    w.step(new Map([[p.id, { ...input, down: true, ax: 1 }]]));
+  }
+  for (let i = 0; i < 20 && nest.hp === nest.maxHp; i++) w.step(new Map());
+  expect(nest.maxHp - nest.hp).toBe(9);
+  expect(nest.data.hitBy).toContain(p.id);
+});
+
 it('a monster thrown into its own nest ricochets instead of being consumed', () => {
   const {w,p,nest} = trial();
   for (let i=0;i<175;i++) w.step();

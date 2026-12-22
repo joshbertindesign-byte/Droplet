@@ -5,7 +5,7 @@ import { impactImpulse, moveEntity, REBOUND } from '../sim/physics';
 import { TS, type Surface } from '../sim/tiles';
 import type { Behavior, World } from '../sim/world';
 import { blast, COLORS, fling, nestDamage, pct } from './combat';
-import { finalSting, honeyNets, hurtBee, liveMonster, splitSwarm, sting, stingsInFlight } from './beeSkills';
+import { BEE_NEST_DAMAGE_SCALE, finalSting, honeyNets, hurtBee, liveMonster, splitSwarm, sting, stingsInFlight } from './beeSkills';
 import { hasSkill, type PlayerClass } from './player';
 
 /**
@@ -593,7 +593,9 @@ export const beeBehavior: Behavior = {
           end = true;
         }
         const hit = ricochet(w, b);
-        if (landed && hasSkill(owner, 'divebomb')) blast(w, b.x, b.y, 95, 0.12, 320, { by: owner.id, noHeat: true });
+        if (landed && hasSkill(owner, 'divebomb')) {
+          blast(w, b.x, b.y, 95, 0.12, 320, { by: owner.id, noHeat: true, nestDamageScale: BEE_NEST_DAMAGE_SCALE });
+        }
         if (hit) return;
         if (end) {
           b.vy = 0;

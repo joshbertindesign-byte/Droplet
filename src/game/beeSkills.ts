@@ -4,6 +4,8 @@ import { TS, type Surface } from '../sim/tiles';
 import { COLORS, pct, strike } from './combat';
 import { hasSkill } from './player';
 
+export const BEE_NEST_DAMAGE_SCALE = 1.25;
+
 export const liveMonster = (m: Entity) => (m.kind === 'zombie' || m.kind === 'bat' || m.flags.boss)
   && !m.gone && !m.heldBy && m.spawn <= 0 && m.hp > 0;
 
@@ -21,7 +23,8 @@ function monsterDistance(m: Entity, x: number, y: number) {
 
 export function sting(w: World, m: Entity, damage: number, by: Entity) {
   const venom = liveMonster(m) && hasSkill(by, 'venom');
-  strike(w, m, damage, COLORS.gold, 19, by.id);
+  const scale = m.data.destructible ? BEE_NEST_DAMAGE_SCALE : 1;
+  strike(w, m, damage * scale, COLORS.gold, 19, by.id);
   if (venom && m.hp > 0) {
     m.data.venom = { by: by.id, until: m.age + 3, next: m.data.venom?.next ?? m.age + 1 };
   }
